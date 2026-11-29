@@ -194,6 +194,7 @@ function resolve(input: string): { id?: string; login?: string } {
 			'deepseek',
 			'glm',
 			'minimax',
+			'grok',
 		].includes(family)
 	)
 		return { id: input }

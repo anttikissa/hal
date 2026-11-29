@@ -48,6 +48,7 @@ export const command: SlashCommand & { levels(id: string): string[] } = {
 				'deepseek',
 				'glm',
 				'minimax',
+				'grok',
 			]),
 		]
 		let word = (id: string) =>

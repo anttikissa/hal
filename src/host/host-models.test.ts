@@ -238,6 +238,7 @@ test('reseller aliases and picker defaults rank versions before general-purpose 
 			kimi: ['moonshotai/kimi-k3', 'moonshotai/kimi-k2.7-code', 'moonshotai/kimi-k2.6'],
 			deepseek: ['deepseek/deepseek-v4.1-flash', 'deepseek/deepseek-v4-pro'],
 			minimax: ['minimax/minimax-m3', 'minimax/minimax-m2.7'],
+			grok: ['x-ai/grok-4.7', 'x-ai/grok-4.6'],
 		}
 		let ids = Object.values(groups)
 			.flat()
