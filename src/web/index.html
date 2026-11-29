@@ -196,17 +196,6 @@
 			html.typing .App {
 				position: absolute;
 			}
-			/* The keyboard closing: the app grows on an S curve in 360 ms (viewport.ts). */
-			@media (prefers-reduced-motion: no-preference) {
-				html.easing .App {
-					transition:
-						height 360ms cubic-bezier(0.65, 0, 0.35, 1),
-						transform 360ms cubic-bezier(0.65, 0, 0.35, 1);
-				}
-				html.easing .Composer {
-					transition: padding-bottom 360ms cubic-bezier(0.65, 0, 0.35, 1);
-				}
-			}
 			/* Zero-height anchor: reload floats over text without moving it. */
 			.source-update {
 				position: relative;
@@ -2055,12 +2044,53 @@
 			}
 			/* Attach on the left; on the right a narrow, quiet pause (turn control)
    apart from the send actions, and steer/send in the accent color. */
-			.entry > button.attach {
+			.entry > .attach {
+				position: relative;
 				order: -1;
-				border-left: 0;
-				border-right: 1px solid color-mix(in oklab, currentColor var(--mix-divider), transparent);
-				padding: 0;
+				display: flex;
+				align-items: center;
+				justify-content: center;
 				width: 44px;
+				min-height: 44px;
+				border-right: 1px solid color-mix(in oklab, currentColor var(--mix-divider), transparent);
+				background: transparent;
+				color: inherit;
+				transition:
+					background-color 120ms var(--ease-out),
+					color var(--snap-ms) var(--ease-out);
+			}
+			.entry > .attach > .icon {
+				pointer-events: none;
+				transition: opacity var(--snap-ms) var(--ease-out);
+			}
+			.entry > .attach > input[type='file'] {
+				position: absolute;
+				inset: 0;
+				width: 100%;
+				height: 100%;
+				margin: 0;
+				padding: 0;
+				opacity: 0;
+				font-size: 0;
+				cursor: pointer;
+			}
+			.entry > .attach > input[type='file']::file-selector-button {
+				cursor: pointer;
+			}
+			.entry > .attach:has(> input:focus-visible) {
+				outline: 1px solid currentColor;
+				outline-offset: -1px;
+			}
+			.entry > .attach:has(> input:disabled) {
+				color: var(--quiet);
+				transition-duration: 120ms, var(--back-ms);
+			}
+			.entry > .attach:has(> input:disabled) > input {
+				cursor: default;
+			}
+			.entry > .attach:has(> input:disabled) > .icon {
+				opacity: 0.4;
+				transition-duration: var(--back-ms);
 			}
 			.entry .actions button {
 				padding: 0 4px;
@@ -2146,7 +2176,6 @@
 				visibility: hidden;
 				pointer-events: none;
 			}
-			.entry > button,
 			.entry .actions button {
 				background: transparent;
 				color: inherit;
@@ -2160,25 +2189,22 @@
 					color var(--snap-ms) var(--ease-out);
 			}
 			@media (hover: hover) and (pointer: fine) {
-				.entry > button:hover:not(:disabled),
+				.entry > .attach:hover:not(:has(> input:disabled)),
 				.entry .actions button:hover:not(:disabled) {
 					background: color-mix(in oklab, currentColor var(--mix-hover), transparent);
 				}
 			}
 			/* Typing turns Send on (frequent) and emptying the box turns it off
    (rare); Nudge the other way round. */
-			.entry > button:disabled,
 			.entry .actions button:disabled {
 				color: var(--quiet);
 				cursor: default;
 				transition-duration: 120ms, var(--back-ms);
 			}
 			/* Faded contents, not the button, so the divider keeps its color. */
-			.entry > button > *,
 			.entry .actions button > * {
 				transition: opacity var(--snap-ms) var(--ease-out);
 			}
-			.entry > button:disabled > *,
 			.entry .actions button:disabled > * {
 				opacity: 0.4;
 				transition-duration: var(--back-ms);
@@ -2375,6 +2401,8 @@
 			@media (prefers-reduced-motion: reduce) {
 				.Card .body,
 				.entry .hint,
+				.entry > .attach,
+				.entry > .attach > .icon,
 				.entry button,
 				.entry button > *,
 				.entry .actions.nudge-actions .toggle,

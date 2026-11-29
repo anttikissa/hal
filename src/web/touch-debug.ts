@@ -112,7 +112,7 @@ function start(): void {
 		serial = 0
 	let label = (target: EventTarget | null) => {
 		let el = target instanceof Element ? target : null
-		let action = el?.closest('.Composer button')?.getAttribute('aria-label')
+		let action = el?.closest('.Composer button, .Composer .attach input')?.getAttribute('aria-label')
 		if (
 			action &&
 			[

@@ -74,10 +74,6 @@ export function Composer(props: {
 			input.selectionStart + text.length,
 		)
 	}
-	// An upload's answer edits the box in place when it has the focus, so
-	// the caret stays where the user is typing.
-	let picker!: HTMLInputElement
-	let typing = false
 	// The box can hold text no handled input event reported (keys.ts does
 	// the same on keydown): Send must use what it shows.
 	let sync = () => {
@@ -354,42 +350,22 @@ export function Composer(props: {
 						</For>
 					</div>
 				)}
-				<input
-					type="file"
-					class="hidden-text"
-					tabindex={-1}
-					aria-hidden="true"
-					accept={attach.accept}
-					multiple
-					onChange={(e) => {
-						attach.files(e.currentTarget.files ?? [], insert)
-						e.currentTarget.value = ''
-						if (typing) input.focus()
-					}}
-					ref={(e) => {
-						picker = e
-						e.addEventListener('cancel', () => {
-							if (typing) input.focus()
-						})
-					}}
-				/>
-				{/* Keep the keyboard: the tap leaves the draft focused, and the
-				    draft takes the focus back when the picker closes. */}
-				<button
-					type="button"
-					class="attach"
-					data-diagnostic-action="attach"
-					aria-label="Attach file"
-					title="Attach file"
-					disabled={!!props.view.form}
-					onPointerDown={(e) => {
-						typing = document.activeElement === input
-						e.preventDefault()
-					}}
-					onClick={() => picker.click()}
-				>
+				<span class="attach">
 					<Icon name="plus" />
-				</button>
+					<input
+						type="file"
+						data-diagnostic-action="attach"
+						aria-label="Attach file"
+						title="Attach file"
+						accept={attach.accept}
+						multiple
+						disabled={!!props.view.form}
+						onChange={(e) => {
+							attach.files(e.currentTarget.files ?? [], insert)
+							e.currentTarget.value = ''
+						}}
+					/>
+				</span>
 				<div class="field">
 					<textarea
 						ref={box}

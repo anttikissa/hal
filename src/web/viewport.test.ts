@@ -62,6 +62,78 @@ test('a stale keyboard-height visual viewport yields to the layout one while no 
 	expect(css['--app-height']).toBe('793px')
 })
 
+test('page does not move the layout on focusout or while panned, and recovers on resume when unpanned', () => {
+	let emitter = () => {
+		let map = new Map<string, Set<() => void>>()
+		return {
+			addEventListener: (t: string, f: () => void) => (map.get(t) ?? map.set(t, new Set()).get(t)!).add(f),
+			removeEventListener: (t: string, f: () => void) => void map.get(t)?.delete(f),
+			emit: (t: string) => map.get(t)?.forEach((f) => f()),
+		}
+	}
+	let g = globalThis as Record<string, unknown>
+	let keys = [
+		'window',
+		'document',
+		'visualViewport',
+		'innerWidth',
+		'innerHeight',
+		'HTMLTextAreaElement',
+		'HTMLInputElement',
+		'HTMLElement',
+	]
+	let saved = Object.fromEntries(keys.map((k) => [k, g[k]]))
+	class FakeElement {
+		isContentEditable = false
+	}
+	class FakeTextArea extends FakeElement {}
+	class FakeInput extends FakeElement {
+		type = 'text'
+	}
+	let css: Record<string, string> = {}
+	let win = emitter(),
+		vv = Object.assign(emitter(), { width: 393, height: 397, offsetLeft: 0, offsetTop: 396, scale: 1 }),
+		doc = Object.assign(emitter(), {
+			activeElement: new FakeTextArea() as FakeElement | null,
+			documentElement: { style: { setProperty: (k: string, v: string | null) => void (css[k] = v ?? '') } },
+		})
+	try {
+		g.window = win
+		g.document = doc
+		g.visualViewport = vv
+		g.innerWidth = 393
+		g.innerHeight = 793
+		g.HTMLElement = FakeElement
+		g.HTMLTextAreaElement = FakeTextArea
+		g.HTMLInputElement = FakeInput
+		let stop = viewport.page()
+		expect(css).toEqual({ '--app-width': '393px', '--app-height': '397px', '--app-left': '0px', '--app-top': '396px' })
+		// Tapping + blurs the composer before click arrives: focusout must leave layout still.
+		doc.activeElement = null
+		doc.emit('focusout')
+		expect(css).toEqual({ '--app-width': '393px', '--app-height': '397px', '--app-left': '0px', '--app-top': '396px' })
+		// While still panned (offsetTop > 0), visualViewport events keep the real pan offset.
+		vv.emit('scroll')
+		expect(css['--app-top']).toBe('396px')
+		// Once the keyboard closes and resets offsetTop to 0, layout returns to full height.
+		vv.height = 793
+		vv.offsetTop = 0
+		vv.emit('resize')
+		expect(css).toEqual({ '--app-width': '393px', '--app-height': '793px', '--app-left': '0px', '--app-top': '0px' })
+		// Resume with a stale unpanned keyboard-height viewport restores innerHeight.
+		vv.height = 485
+		vv.offsetTop = 0
+		doc.emit('visibilitychange')
+		expect(css['--app-height']).toBe('793px')
+		stop()
+	} finally {
+		for (let k of keys) {
+			if (saved[k] === undefined) delete g[k]
+			else g[k] = saved[k]
+		}
+	}
+})
+
 test('statusTap ignores scrollY=0 while settling after blur or resize, and fires after', () => {
 	let emitter = () => {
 		let map = new Map<string, Set<() => void>>()

@@ -58,9 +58,11 @@ function sync(
 	}
 }
 
-// The page's wiring: the layout viewport while no text field has focus;
-// re-read when focus moves, the window resizes and the app resumes,
-// since a stale visual viewport fires no event.
+// The page's wiring: the layout viewport while no text field has focus
+// and the visual viewport is unpanned; re-read on window resize and app
+// resume, since a stale visual viewport fires no event. Never resizes
+// on focusout, so a tap that blurs a field still lands where the user
+// tapped before the keyboard closes.
 function page(): () => void {
 	let vv = visualViewport ?? undefined
 	let typing = () => {
@@ -74,34 +76,13 @@ function page(): () => void {
 	}
 	let unzoomed: Box | undefined
 	let full = () => {
-		if (!vv || typing()) return undefined
+		if (!vv || typing() || vv.offsetTop > 0) return undefined
 		if (vv.scale <= 1.01) unzoomed = { width: innerWidth, height: innerHeight, offsetLeft: 0, offsetTop: 0 }
 		return unzoomed
 	}
-	let root = document.documentElement
-	// The app follows an opening keyboard at once, so the composer is
-	// never hidden; when it closes, html.easing lets the composer glide
-	// down on an S curve (index.html) rather than drop with the
-	// keyboard, so the Send button's flash stays in sight.
-	let last = 0,
-		timer: ReturnType<typeof setTimeout> | undefined
-	let style = {
-		setProperty(k: string, v: string) {
-			if (k === '--app-height') {
-				let h = parseFloat(v)
-				if (last && h > last + 100 && matchMedia('(pointer: coarse)').matches) {
-					root.classList.add('easing')
-					clearTimeout(timer)
-					timer = setTimeout(() => root.classList.remove('easing'), 460)
-				}
-				last = h
-			}
-			root.style.setProperty(k, v)
-		},
-	}
-	return sync(vv, style, full, [
+	return sync(vv, document.documentElement.style, full, [
 		[window, ['resize', 'pageshow']],
-		[document, ['focusin', 'focusout', 'visibilitychange']],
+		[document, ['focusin', 'visibilitychange']],
 	])
 }
 
@@ -112,8 +93,9 @@ function page(): () => void {
 // document, so 0 within 600 ms of one is ignored, then re-parked.
 function statusTap(top: () => void): () => void {
 	let quietUntil = 0
+	let field = () => !!document.activeElement?.matches('textarea, input:not([type="file"])')
 	let park = () => {
-		if (scrollY !== 1 && !document.activeElement?.matches('textarea, input')) scrollTo(0, 1)
+		if (scrollY !== 1 && !field()) scrollTo(0, 1)
 	}
 	let settle = () => {
 		quietUntil = performance.now() + 600
@@ -122,7 +104,7 @@ function statusTap(top: () => void): () => void {
 	// Typing restores the locked layout (index.html, html.typing): the
 	// keyboard must not be able to pan a scrollable document.
 	let typing = () => {
-		let on = !!document.activeElement?.matches('textarea, input')
+		let on = field()
 		if (on === document.documentElement.classList.contains('typing')) return
 		quietUntil = performance.now() + 600
 		if (on) scrollTo(0, 0)
@@ -139,7 +121,7 @@ function statusTap(top: () => void): () => void {
 	let onScroll = () => {
 		if (scrollY > 0) return
 		if (touching || performance.now() < dragUntil) return requestAnimationFrame(park)
-		if (performance.now() > quietUntil && !document.activeElement?.matches('textarea, input')) top()
+		if (performance.now() > quietUntil && !field()) top()
 		requestAnimationFrame(park)
 	}
 	let down = () => (touching = true)

@@ -185,6 +185,7 @@ function target(e: Event): Target {
 			write: (edit, at, from) => editor.write(t, edit, at, from),
 		}
 	}
+	if (t instanceof HTMLInputElement && t.type === 'file') return { kind: 'button', submits: false }
 	if (t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement)
 		return { kind: 'field', cursor: t.selectionStart ?? undefined }
 	// An open sheet keeps its keys (the box behind it is inert).
