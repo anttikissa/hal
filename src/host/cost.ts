@@ -96,11 +96,7 @@ function run(args: string[]): string {
 			throw new Error(`unknown option ${arg}; usage: scripts/cost [--since <time>] [session ids...]`)
 		else ids.push(arg)
 	}
-	if (!ids.length)
-		ids = readdirSync(paths.sessionsDir(), { withFileTypes: true })
-			.filter((d) => d.isDirectory())
-			.map((d) => d.name)
-			.sort()
+	if (!ids.length) ids = readdirSync(paths.sessionsDir()).sort()
 	let totals = cost.totals([...new Set(ids)], since)
 	let money = (n: number) => `$${n.toFixed(4)}`
 	let lines = ['SESSION  PROVIDER/MODEL  ACCOUNT  LIST COST (USD)  ROUNDS  INPUT  OUTPUT  CACHE READ  CACHE WRITE']

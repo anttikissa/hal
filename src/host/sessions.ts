@@ -262,13 +262,11 @@ function openIds(): string[] {
 	return [...sessions.state.open.keys()]
 }
 
-// Every session id on disk, names only (task b4b). Only directories
-// named like a session id are sessions.
+// Every session id on disk, names only (task b4b). Only entries named
+// like a session id are sessions; links count like folders.
 function ids(): string[] {
 	if (!existsSync(paths.sessionsDir())) return []
-	return readdirSync(paths.sessionsDir(), { withFileTypes: true })
-		.filter((e) => e.isDirectory() && session.isId(e.name))
-		.map((e) => e.name)
+	return readdirSync(paths.sessionsDir()).filter((name) => session.isId(name))
 }
 
 // Every session directory on disk, open or not. Read-only: a broken one
@@ -298,11 +296,9 @@ function list(): SessionListing[] {
 // read, and the latest createdAt wins.
 function newest(): string | undefined {
 	if (!existsSync(paths.sessionsDir())) return undefined
-	let dirs = readdirSync(paths.sessionsDir(), { withFileTypes: true }).filter(
-		(e) => e.isDirectory() && /^\d+-/.test(e.name),
-	)
+	let dirs = readdirSync(paths.sessionsDir()).filter((name) => /^\d+-/.test(name))
 	let best: { id: string; at: string } | undefined
-	for (let id of dirs.map((e) => e.name).sort((a, b) => parseInt(b) - parseInt(a))) {
+	for (let id of dirs.sort((a, b) => parseInt(b) - parseInt(a))) {
 		if (best && parseInt(id) < parseInt(best.id)) break
 		let at = sessions.state.open.get(id)?.createdAt
 		if (at === undefined) {

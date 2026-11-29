@@ -4,7 +4,7 @@
 	status: 'done',
 	notes: [
 		'Scale: as a JSON string list an id costs about 9 bytes ("06-lbs" plus quotes and comma): 287 sessions is 2.6 KB, a million about 9 MB on every connect. Packed as a number instead, an id is at most 10^5 days times 26^3 letter triples, about 1.76 billion values: 30.7 bits, so 31 bits or one 4-byte integer (4 MB per million ids). Smaller still: an id is a day number plus one of 856 words (session-words.txt), and days arrive in order, so a per-day word set costs log2(C(856, k)) bits, about 6.6 bits per id today (1,893 bits, 237 bytes, for 287 ids). A million sessions at 50 a day (55 years) is about 0.7 MB at that bound, or 2.1 MB as a plain 856-bit bitmap per day. If first load ever matters, send per-day bitmaps or only recent days.',
-		'Invariant: only directories under sessions/ named like a session id (session.isId) are sessions. sessions.ids() filters by it; list() and the find catalog use ids(), so a stray directory such as sessions/probe cannot fail Find or the session list.'
+		'Invariant: only entries under sessions/ named like a session id (session.isId) are sessions; a link to a session folder counts like the folder, so sessions can live on another disk. sessions.ids() filters by it; list() and the find catalog use ids(), so a stray directory such as sessions/probe cannot fail Find or the session list.'
 	],
 	needs: ['d92'],
 	foldInto: ['d92']
