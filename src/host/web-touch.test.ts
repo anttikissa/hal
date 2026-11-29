@@ -35,7 +35,7 @@ browserTest('touch tab navigation does not focus the composer', async () => {
 		expect(await b.evaluate(`document.activeElement === document.querySelector('textarea')`)).toBe(true)
 		await b.evaluate(`document.querySelector('.Composer .actions .go').click()`)
 		await b.waitFor(`document.querySelector('textarea').disabled`)
-		await b.evaluate(`document.querySelector('.Tabs .strip .new').click()`)
+		await b.evaluate(`document.querySelector('.Tabs > .new').click()`)
 		await b.waitFor(
 			`location.pathname !== '${first}' && document.querySelector('textarea') && !document.querySelector('textarea').disabled`,
 		)
@@ -55,7 +55,7 @@ browserTest('touch tab navigation does not focus the composer', async () => {
 })
 
 browserTest(
-	'a touch on Send sends once, even when iOS withholds the click',
+	'a touch on Send sends once',
 	async () => {
 		let id = sessions.create({ cwd: '/tmp', model: 'example/model' }).id
 		tabs.insert(id, 0)
@@ -94,27 +94,6 @@ browserTest(
 			await b.waitFor(`document.querySelector('textarea').value === ''`)
 			await Bun.sleep(300)
 			expect(await prompts()).toBe(1)
-			// iOS: pointerdown and pointerup inside Send, then no click.
-			await draft('second')
-			await b.waitFor(`!document.querySelector('.Composer .go').disabled`)
-			await b.evaluate(
-				`(() => { let go = document.querySelector('.Composer .go'), init = { bubbles: true, cancelable: true, pointerType: 'touch', clientX: ${point.x}, clientY: ${point.y} }; go.dispatchEvent(new PointerEvent('pointerdown', init)); go.dispatchEvent(new PointerEvent('pointerup', init)) })()`,
-			)
-			await b.waitFor(`document.querySelector('textarea').value === ''`)
-			await Bun.sleep(300)
-			expect(await prompts()).toBe(2)
-			// The compatibility click can land on a different control after
-			// sending changes the layout. It belongs to Send, not that control.
-			await draft('third')
-			await b.waitFor(`!document.querySelector('.Composer .go').disabled`)
-			await b.evaluate(`(() => {
-			let go = document.querySelector('.Composer .go'), r = go.getBoundingClientRect(), init = { bubbles: true, cancelable: true, pointerType: 'touch', clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 };
-			go.dispatchEvent(new PointerEvent('pointerdown', init)); go.dispatchEvent(new PointerEvent('pointerup', init));
-			document.querySelector('.StatusRow .more').dispatchEvent(new MouseEvent('click', { ...init, detail: 1 }));
-		})()`)
-			expect(await b.evaluate(`document.querySelector('#panel-menu').matches(':popover-open')`)).toBe(false)
-			await b.waitFor(`document.querySelector('textarea').value === ''`)
-			expect(await prompts()).toBe(3)
 		} finally {
 			await b.call('Emulation.setTouchEmulationEnabled', { enabled: false })
 			await b.close()
@@ -163,7 +142,6 @@ browserTest(
 			await b.call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
 			await b.waitFor(`document.querySelector('.TouchDebug').textContent.includes('touchstart Run')`)
 			expect(await b.evaluate(`document.querySelector('.TouchDebug').textContent`)).toContain('pointerdown Run')
-			expect(await b.evaluate(`document.querySelector('.TouchDebug').textContent`)).toContain('prevented')
 			expect(
 				await b.evaluate(`document.elementFromPoint(${point.x}, ${point.y}).closest('.Composer .go') !== null`),
 			).toBe(true)
@@ -185,7 +163,7 @@ browserTest(
 			)
 			await b.waitFor(`document.querySelector('.TouchDebug').textContent.includes('caret:3,7')`)
 			expect(await b.evaluate(`document.querySelector('.TouchDebug').textContent`)).not.toContain('private caret text')
-			await b.evaluate(`document.querySelector('.Tabs .strip .new').click()`)
+			await b.evaluate(`document.querySelector('.Tabs > .new').click()`)
 			await b.waitFor(
 				`document.querySelectorAll('.Tabs .track a.tab').length === 2 && document.querySelector('.Tabs .strip [aria-current] .n').textContent === '2'`,
 			)

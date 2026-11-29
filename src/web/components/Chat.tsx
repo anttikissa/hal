@@ -15,6 +15,7 @@ import { app } from '../app.ts'
 import { editor } from '../editor.ts'
 import { keys, type Target } from '../keys.ts'
 import { scroll } from '../scroll.ts'
+import { tabs as tabKeys } from '../tabs.ts'
 import { flash } from '../flash.ts'
 import { viewport } from '../viewport.ts'
 import { Composer } from './Composer.tsx'
@@ -239,21 +240,24 @@ export function Chat() {
 			let where = target(e)
 			if (keys.key(e, where)) e.preventDefault()
 			else if (
-				e.key === 'Home' &&
+				(e.key === 'Home' || e.key === 'End') &&
 				!e.defaultPrevented &&
 				!e.isComposing &&
 				!e.shiftKey &&
 				!e.metaKey &&
 				!e.altKey &&
 				!e.ctrlKey &&
-				where.kind !== 'message' &&
+				(tabKeys.mac() || where.kind !== 'message') &&
 				where.kind !== 'field' &&
 				!app.state.view.modal &&
 				!document.querySelector('dialog[open]') &&
 				app.sessionId()
 			) {
 				e.preventDefault()
-				if (!e.repeat) firstCard()
+				if (!e.repeat) {
+					if (e.key === 'Home') firstCard()
+					else scroll.state.end?.()
+				}
 			}
 			// Show the outcome now, not a microtask later.
 			flush()

@@ -7,14 +7,6 @@
 // properties (--app-height, --app-top) that size and translate the app;
 // without visualViewport the CSS keeps 100dvh. Chrome and Firefox
 // honor the meta tag, and the same numbers are right there too.
-//
-// The iOS Home Screen app's visual viewport can keep a keyboard-reduced
-// height (e.g. 485 of 793 px, offset 0) for minutes after the keyboard
-// is gone, across resumes and even from page load, while innerHeight is
-// right (task m7). A keyboard needs a focused text field, so with none
-// the app fills the layout viewport (`full`) instead. Pinch zoom then
-// only magnifies: the app keeps its unzoomed box (innerWidth shrinks
-// with zoom on iOS) and does not reflow.
 
 export type Box = { width: number; height: number; offsetLeft: number; offsetTop: number }
 
@@ -35,55 +27,24 @@ function css(box: Box): Record<string, string> {
 	}
 }
 
-// Mirrors `source` into `style` now and on every change, or `full()`
-// when it answers a box; `also` lists other targets and events that
-// call for a fresh look. Answers the function that stops.
-function sync(
-	source: Source | undefined,
-	style: Pick<CSSStyleDeclaration, 'setProperty'>,
-	full: () => Box | undefined = () => undefined,
-	also: [Events, string[]][] = [],
-): () => void {
+// Mirrors `source` into `style` now and on every change. Answers the
+// function that stops.
+function sync(source: Source | undefined, style: Pick<CSSStyleDeclaration, 'setProperty'>): () => void {
 	if (!source) return () => {}
 	let write = () => {
-		for (let [k, v] of Object.entries(css(full() ?? source))) style.setProperty(k, v)
+		for (let [k, v] of Object.entries(css(source))) style.setProperty(k, v)
 	}
 	write()
 	// Safari reports the keyboard as a resize, then the offset as it
 	// settles as a scroll.
-	let on: [Events, string[]][] = [[source, ['resize', 'scroll']], ...also]
-	for (let [target, types] of on) for (let type of types) target.addEventListener(type, write)
+	for (let type of ['resize', 'scroll']) source.addEventListener(type, write)
 	return () => {
-		for (let [target, types] of on) for (let type of types) target.removeEventListener(type, write)
+		for (let type of ['resize', 'scroll']) source.removeEventListener(type, write)
 	}
 }
 
-// The page's wiring: the layout viewport while no text field has focus
-// and the visual viewport is unpanned; re-read on window resize and app
-// resume, since a stale visual viewport fires no event. Never resizes
-// on focusout, so a tap that blurs a field still lands where the user
-// tapped before the keyboard closes.
 function page(): () => void {
-	let vv = visualViewport ?? undefined
-	let typing = () => {
-		let e = document.activeElement
-		return (
-			e instanceof HTMLTextAreaElement ||
-			(e instanceof HTMLInputElement &&
-				!['button', 'checkbox', 'radio', 'file', 'submit', 'reset', 'range', 'color'].includes(e.type)) ||
-			(e instanceof HTMLElement && e.isContentEditable)
-		)
-	}
-	let unzoomed: Box | undefined
-	let full = () => {
-		if (!vv || typing() || vv.offsetTop > 0) return undefined
-		if (vv.scale <= 1.01) unzoomed = { width: innerWidth, height: innerHeight, offsetLeft: 0, offsetTop: 0 }
-		return unzoomed
-	}
-	return sync(vv, document.documentElement.style, full, [
-		[window, ['resize', 'pageshow']],
-		[document, ['focusin', 'visibilitychange']],
-	])
+	return sync(visualViewport ?? undefined, document.documentElement.style)
 }
 
 // iOS scrolls the document to its top when the status bar is tapped,

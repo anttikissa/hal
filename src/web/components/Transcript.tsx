@@ -137,8 +137,10 @@ export function Transcript(props: {
 				})
 			}
 		}
+		scroll.state.end = jumpEnd
 		return () => {
 			scroll.state.showEnd = undefined
+			scroll.state.end = undefined
 			dispose()
 		}
 	})
@@ -148,16 +150,19 @@ export function Transcript(props: {
 	let [away, setAway] = createSignal(false)
 	let [pressed, setPressed] = createSignal(false)
 	let released: ReturnType<typeof setTimeout> | undefined
-	function end() {
+	function jumpEnd() {
 		props.onEnd?.()
 		scroll.note('end')
-		setPressed(true)
-		flush()
 		if (el && start() + limit >= all().length && scroll.near(scroll.gap(el))) scroll.bottom(true)
 		else {
 			scroll.dim()
 			scroll.land(() => scroll.bottom())
 		}
+	}
+	function end() {
+		setPressed(true)
+		flush()
+		jumpEnd()
 		clearTimeout(released)
 		released = setTimeout(() => setPressed(false), 150)
 	}

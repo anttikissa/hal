@@ -2053,15 +2053,9 @@
 				width: 44px;
 				min-height: 44px;
 				border-right: 1px solid color-mix(in oklab, currentColor var(--mix-divider), transparent);
-				background: transparent;
-				color: inherit;
-				transition:
-					background-color 120ms var(--ease-out),
-					color var(--snap-ms) var(--ease-out);
 			}
 			.entry > .attach > .icon {
 				pointer-events: none;
-				transition: opacity var(--snap-ms) var(--ease-out);
 			}
 			.entry > .attach > input[type='file'] {
 				position: absolute;
@@ -2077,20 +2071,12 @@
 			.entry > .attach > input[type='file']::file-selector-button {
 				cursor: pointer;
 			}
+			.entry > .attach > input:disabled {
+				cursor: default;
+			}
 			.entry > .attach:has(> input:focus-visible) {
 				outline: 1px solid currentColor;
 				outline-offset: -1px;
-			}
-			.entry > .attach:has(> input:disabled) {
-				color: var(--quiet);
-				transition-duration: 120ms, var(--back-ms);
-			}
-			.entry > .attach:has(> input:disabled) > input {
-				cursor: default;
-			}
-			.entry > .attach:has(> input:disabled) > .icon {
-				opacity: 0.4;
-				transition-duration: var(--back-ms);
 			}
 			.entry .actions button {
 				padding: 0 4px;
@@ -2176,17 +2162,20 @@
 				visibility: hidden;
 				pointer-events: none;
 			}
+			.entry > .attach,
 			.entry .actions button {
 				background: transparent;
 				color: inherit;
+				transition:
+					background-color 120ms var(--ease-out),
+					color var(--snap-ms) var(--ease-out);
+			}
+			.entry .actions button {
 				font-weight: 600;
 				letter-spacing: 0.1em;
 				text-transform: uppercase;
 				padding: 0 2ch;
 				border-left: 1px solid color-mix(in oklab, currentColor var(--mix-divider), transparent);
-				transition:
-					background-color 120ms var(--ease-out),
-					color var(--snap-ms) var(--ease-out);
 			}
 			@media (hover: hover) and (pointer: fine) {
 				.entry > .attach:hover:not(:has(> input:disabled)),
@@ -2196,15 +2185,18 @@
 			}
 			/* Typing turns Send on (frequent) and emptying the box turns it off
    (rare); Nudge the other way round. */
+			.entry > .attach:has(> input:disabled),
 			.entry .actions button:disabled {
 				color: var(--quiet);
 				cursor: default;
 				transition-duration: 120ms, var(--back-ms);
 			}
 			/* Faded contents, not the button, so the divider keeps its color. */
+			.entry > .attach > .icon,
 			.entry .actions button > * {
 				transition: opacity var(--snap-ms) var(--ease-out);
 			}
+			.entry > .attach:has(> input:disabled) > .icon,
 			.entry .actions button:disabled > * {
 				opacity: 0.4;
 				transition-duration: var(--back-ms);

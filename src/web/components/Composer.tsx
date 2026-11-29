@@ -132,37 +132,6 @@ export function Composer(props: {
 		// document syncs first, so Send is enabled before the tap ends.
 		document.addEventListener('pointerdown', sync, true)
 		document.addEventListener('touchstart', sync, { capture: true, passive: true })
-		let touched: { button: Element; at: number; x: number; y: number } | undefined
-		let remember = (e: PointerEvent) => {
-			let button =
-				e.target instanceof Element && e.target.closest('.Composer .actions button, .Composer .completions button')
-			touched =
-				e.pointerType === 'touch' && button ? { button, at: e.timeStamp, x: e.clientX, y: e.clientY } : undefined
-		}
-		let misplaced = (e: MouseEvent) => {
-			let tap = touched
-			touched = undefined
-			if (
-				!tap ||
-				e.detail === 0 ||
-				e.timeStamp - tap.at > 1000 ||
-				Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 24 ||
-				tap.button.contains(e.target as Node)
-			)
-				return
-			e.preventDefault()
-			e.stopImmediatePropagation()
-		}
-		document.addEventListener('pointerdown', remember, true)
-		document.addEventListener('click', misplaced, true)
-		let finished = (e: PointerEvent) => {
-			if (touched && e.pointerType === 'touch') {
-				touched.at = e.timeStamp
-				touched.x = e.clientX
-				touched.y = e.clientY
-			}
-		}
-		document.addEventListener('pointerup', finished, true)
 		// A new width can change how the text wraps.
 		let width = 0
 		let resized = new ResizeObserver(() => {
@@ -179,9 +148,6 @@ export function Composer(props: {
 			document.removeEventListener('selectionchange', moved)
 			document.removeEventListener('pointerdown', sync, true)
 			document.removeEventListener('touchstart', sync, true)
-			document.removeEventListener('pointerdown', remember, true)
-			document.removeEventListener('click', misplaced, true)
-			document.removeEventListener('pointerup', finished, true)
 			document.removeEventListener('pointerdown', outside, true)
 			document.removeEventListener('focusin', outside)
 			document.removeEventListener('focusout', leaving)
@@ -231,7 +197,6 @@ export function Composer(props: {
 	let Action = (p: { kind: keyof typeof BUTTONS; class?: string; disabled?: boolean; onClick: () => void }) => {
 		let b = () => BUTTONS[p.kind]
 		let show = () => explains.matches && setCaption(b().caption)
-		let { up, click } = tap(p.onClick)
 		return (
 			<button
 				type="button"
@@ -240,13 +205,11 @@ export function Composer(props: {
 				aria-label={b().label}
 				aria-description={b().caption}
 				disabled={p.disabled}
-				onPointerDown={(e) => e.preventDefault()}
 				onPointerEnter={show}
 				onFocus={show}
 				onPointerLeave={() => setCaption('')}
 				onBlur={() => setCaption('')}
-				onPointerUp={up}
-				onClick={click}
+				onClick={p.onClick}
 			>
 				<Icon name={b().icon} />
 				<small>{b().name}</small>
@@ -324,29 +287,24 @@ export function Composer(props: {
 			<div class={['entry input', { dropping: props.dropping }]}>
 				{props.menu && (
 					<div ref={(e) => (suggestions = e)} class="completions" role="listbox" aria-label="Completions">
-						{/* Keep the editor focused: iOS may blur without focusing the button,
-						    dismissing the menu before its click. Choose on a touch lifted
-						    inside (tap), so scrolling and canceled touches remain harmless. */}
+						{/* Keep the editor focused so tapping an item does not blur and
+						    dismiss the menu before click arrives. */}
 						<For each={props.menu.choices}>
-							{(choice, index) => {
-								let { up, click } = tap(() => {
-									app.choose(index())
-									input.focus()
-								})
-								return (
-									<button
-										type="button"
-										role="option"
-										aria-selected={props.menu?.selected === index() ? 'true' : 'false'}
-										onPointerDown={(e) => e.preventDefault()}
-										onPointerUp={up}
-										onClick={click}
-									>
-										<strong>{choice.label}</strong>
-										{choice.description && <span>{choice.description}</span>}
-									</button>
-								)
-							}}
+							{(choice, index) => (
+								<button
+									type="button"
+									role="option"
+									aria-selected={props.menu?.selected === index() ? 'true' : 'false'}
+									onPointerDown={(e) => e.preventDefault()}
+									onClick={() => {
+										app.choose(index())
+										input.focus()
+									}}
+								>
+									<strong>{choice.label}</strong>
+									{choice.description && <span>{choice.description}</span>}
+								</button>
+							)}
 						</For>
 					</div>
 				)}
@@ -404,9 +362,6 @@ export function Composer(props: {
 					<Show when={busy() && !props.view.editing && !view.commandDraft(props.text)}>
 						<Action kind="queue" disabled={!props.text.trim() || !!props.view.form} onClick={() => send(true)} />
 					</Show>
-					{/* The tap must not blur the draft before click: on iOS the blur
-					    starts hiding the keyboard and moving the composer, and the
-					    click was lost. send() blurs afterwards. */}
 					<Action
 						kind={action()}
 						class="go"
@@ -469,28 +424,3 @@ const BUTTONS = {
 	save: { icon: 'send', name: 'Save', label: 'Save queued message', caption: 'Keep its place in the queue.' },
 	amend: { icon: 'edit', name: 'Amend', label: 'Amend prompt', caption: 'Replace the prompt and run it again.' },
 } satisfies Record<string, { icon: IconName; name: string; label: string; caption: string }>
-
-// iOS can finish a touch on a button without a click (task qp9): a touch
-// lifted inside acts at once; the click after it is ignored.
-function tap(act: () => void) {
-	let tapped = -Infinity
-	let up = (e: PointerEvent & { currentTarget: HTMLButtonElement }) => {
-		let r = e.currentTarget.getBoundingClientRect()
-		if (
-			e.pointerType === 'mouse' ||
-			e.currentTarget.disabled ||
-			e.clientX < r.left ||
-			e.clientX > r.right ||
-			e.clientY < r.top ||
-			e.clientY > r.bottom
-		)
-			return
-		tapped = e.timeStamp
-		act()
-	}
-	let click = (e: MouseEvent) => {
-		if (e.timeStamp - tapped < 1000) tapped = -Infinity
-		else act()
-	}
-	return { up, click }
-}

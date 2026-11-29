@@ -215,6 +215,7 @@ export const scroll = {
 	nearTop: 800,
 	state: {
 		showEnd: undefined as (() => void) | undefined,
+		end: undefined as (() => void) | undefined,
 		note: undefined as ((why: string) => void) | undefined,
 		moving: undefined as (() => boolean) | undefined,
 		pageReady: undefined as (() => void) | undefined,

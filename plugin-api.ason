@@ -1,5 +1,5 @@
 {
-	version: 65,
+	version: 66,
 	changes: [
 		{
 			version: 2,
@@ -1246,6 +1246,22 @@
 					kind: 'compatible',
 					target: 'host/compact.retry',
 					description: 'Accepts RetryState for multi-step 413 escalation'
+				}
+			]
+		},
+		{
+			version: 66,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'web/scroll.scroll',
+					description: 'Adds state.end'
+				},
+				{
+					kind: 'breaking',
+					target: 'web/viewport.viewport',
+					description: 'Drops full and also parameters from sync',
+					port: 'Pass only source and style to viewport.sync'
 				}
 			]
 		}
