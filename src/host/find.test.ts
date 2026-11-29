@@ -323,3 +323,47 @@ test('overlapping searches iterate SQLite candidates independently', () => {
 	}
 	db.close()
 })
+
+test('recency boosts recent tabs over stale titles without letting chatter beat authorship', async () => {
+	let ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+	let day = 86_400_000
+	let oldTitle = sessions.create({ cwd: '/example/fanco16', model: 'example/model', name: 'FANCO procedural demos' })
+	appendFileSync(
+		history.file(oldTitle.id),
+		lines.encode({ type: 'user', blocks: [{ type: 'text', text: 'initial work' }], ts: ago(40 * day) }),
+	)
+	let freshCwd = sessions.create({ cwd: '/example/fanco16', model: 'example/model', name: 'V9: pixel font reference' })
+	appendFileSync(
+		history.file(freshCwd.id),
+		lines.encode({ type: 'user', blocks: [{ type: 'text', text: 'font table' }], ts: ago(5 * 60_000) }),
+	)
+	let oldCommit = sessions.create({ cwd: '/example/other', model: 'example/model', name: 'Other work' })
+	appendFileSync(
+		history.file(oldCommit.id),
+		lines.encode({
+			type: 'output',
+			text: 'abcd1234 Fix fanco font\n+1 -0 a.ts',
+			commit: { hash: 'abcd1234ff', short: 'abcd1234', subject: 'Fix fanco font', files: [] },
+			ts: ago(40 * day),
+		}),
+	)
+	let freshReply = sessions.create({ cwd: '/example/other', model: 'example/model', name: 'Unrelated chat' })
+	appendFileSync(
+		history.file(freshReply.id),
+		lines.encode({
+			type: 'assistant',
+			block: { type: 'text', text: 'fanco mentioned in passing' },
+			ts: ago(1000),
+		}),
+	)
+	let ready = caughtUp()
+	find.init()
+	await ready
+	let rows = await find.top('fanco')
+	expect(rows.map((r) => [r.sessionId, r.why])).toEqual([
+		[freshCwd.id, 'cwd'],
+		[oldTitle.id, 'title'],
+		[oldCommit.id, 'commit'],
+		[freshReply.id, 'reply'],
+	])
+}, 10000)

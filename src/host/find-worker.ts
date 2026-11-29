@@ -87,7 +87,7 @@ function hit(row: FindRow, c: Context): FindResult | undefined {
 		count: 0,
 		age,
 		snippet: match.snippet,
-		score: findQuery.weights[label]! * match.quality,
+		score: findQuery.weights[label]! * match.quality * findQuery.recency(age),
 		href: `/${row.sessionId}${block ? '#' + block : ''}`,
 	}
 }
@@ -127,8 +127,7 @@ function scope(q: FindQuery, here: string | undefined, tabs: string[]): Set<stri
 	return ids
 }
 
-// Score order: relevance first; recency breaks ties between scores that
-// round alike.
+// Score order: relevance boosted by recency; age breaks remaining ties.
 function order(a: FindResult, b: FindResult): number {
 	return Math.round(b.score) - Math.round(a.score) || a.age - b.age || a.href.localeCompare(b.href)
 }

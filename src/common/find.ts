@@ -125,8 +125,12 @@ function bounded(lower: string, pos: number, length: number): number {
 		end = !/[\p{L}\p{N}_]/u.test(lower[pos + length] ?? '')
 	return start ? (end ? 3 : 2) : 1
 }
-// Match quality (word boundaries, phrase) and a snippet. Recency is not
-// part of it: callers use it only to break ties (task yhm).
+// Smooth recency multiplier: up to 1 + recencyBoost when brand new,
+// halving its boost at recencyHalfLifeMs and settling toward 1.
+function recency(age: number): number {
+	return 1 + findQuery.recencyBoost / (1 + Math.max(0, age) / findQuery.recencyHalfLifeMs)
+}
+// Match quality (word boundaries, phrase) and a snippet.
 function match(
 	text: string,
 	words: string[],
@@ -180,4 +184,15 @@ function match(
 	return { quality, snippet: lead.padStart(21) + flat(text.slice(at, to)) + (to < text.length ? '…' : '') }
 }
 
-export const findQuery = { tiers, filters, groups, weights, parse, bounded, match }
+export const findQuery = {
+	tiers,
+	filters,
+	groups,
+	weights,
+	recencyBoost: 2,
+	recencyHalfLifeMs: 86_400_000,
+	parse,
+	bounded,
+	recency,
+	match,
+}
