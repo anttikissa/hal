@@ -62,7 +62,9 @@ export function Picker(props: { modal: ModalState | undefined }) {
 	// A new query reorders the list, so scroll from the top as the TUI
 	// does: the rows above the selection stay in view. More rows arriving
 	// leave the reader's scroll position alone.
-	let query: string | undefined, shown: number | undefined, rows: string[] | undefined
+	let query: string | undefined,
+		shown: number | undefined,
+		rows = ''
 	createEffect(
 		() => ({ selected: props.modal?.selected, query: props.modal?.query, items: props.modal?.items }),
 		({ selected, query: q }) => {
@@ -77,23 +79,14 @@ export function Picker(props: { modal: ModalState | undefined }) {
 					box.showModal()
 					;(props.modal?.form && search ? search : list).focus()
 				})
+			let it = untrack(() => props.modal?.items ?? []),
+				changed = rows !== (rows = it.join('\n')),
+				opened = q === query && changed && !!untrack(() => props.modal?.tree)
 			if (q !== query) {
 				query = q
 				list.scrollTop = 0
-			} else if (selected === shown) {
-				// A category opened: scroll its rows into view, keeping its own row.
-				let it = untrack(() => props.modal?.items ?? []),
-					d = (s = '') => s.length - s.trimStart().length,
-					end = selected + 1
-				if (rows === (rows = it) || !untrack(() => props.modal?.tree)) return
-				while (end < it.length && d(it[end]) > d(it[selected])) end++
-				let over = list.children[end - 1]!.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom
-				let room = list.children[selected]!.getBoundingClientRect().top - list.getBoundingClientRect().top
-				if (over > 0) list.scrollTop += Math.min(over + 30, room)
-				return
-			}
+			} else if (selected === shown && !opened) return
 			shown = selected
-			rows = untrack(() => props.modal?.items)
 			// Moves only the list: scrollIntoView also scrolls the dialog and
 			// page while iOS sets up the list's touch scrolling on open.
 			let row = list.children[selected]
@@ -102,6 +95,12 @@ export function Picker(props: { modal: ModalState | undefined }) {
 				l = list.getBoundingClientRect()
 			if (r.top < l.top) list.scrollTop += r.top - l.top
 			else if (r.bottom > l.bottom) list.scrollTop += r.bottom - l.bottom
+			// A category opened: scroll its rows into view, keeping its own row.
+			let d = (s = '') => s.length - s.trimStart().length,
+				end = selected + 1
+			while (opened && end < it.length && d(it[end]) > d(it[selected])) end++
+			let over = list.children[end - 1]!.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom
+			if (opened && over > 0) list.scrollTop += Math.min(over + 30, row.getBoundingClientRect().top - l.top)
 		},
 	)
 	// The preview scrolls its hit a third down (task w17).
