@@ -341,6 +341,16 @@ test('a 401 tells the provider which account was rejected', async () => {
 	expect(rejected).toEqual(['a@x'])
 })
 
+test('a 403 "Endpoint is unavailable" (OpenCode Go content refusal) explains itself', async () => {
+	provider.register('fake', echo)
+	let body = '{"error":{"type":"server_error","message":"Upstream request failed: Endpoint is unavailable."}}'
+	fakeFetch(() => new Response(body, { status: 403 }))
+	let [e] = (await all(provider.stream('fake/m1', req))) as any[]
+	expect(e.message).toContain('Endpoint is unavailable.')
+	expect(e.message).toContain('likely refused this conversation')
+	expect(e.body).toBe(body)
+})
+
 test('an account out of credits is set aside and the host rotates at once, not after a rate limit', async () => {
 	let spent: string[] = []
 	provider.register('fake', {

@@ -392,6 +392,10 @@ async function* stream(
 			let message = `HTTP ${res.status} from ${id.provider}${await who(id.provider, http.account, res.status)}`
 			let text = provider.detail(body)
 			if (text) message += `: ${text}`
+			// OpenCode Go answers 403 "Endpoint is unavailable" when the
+			// upstream model refuses the conversation's content.
+			if (res.status === 403 && /Endpoint is unavailable/.test(text))
+				message += ' (The upstream model likely refused this conversation; try another model or provider.)'
 			yield failed(
 				p,
 				modelId,
