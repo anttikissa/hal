@@ -257,10 +257,8 @@ async function runTurn(id: string, model: string, running: Running, answers?: An
 				break
 			}
 			if (transition?.kind === 'rebase') {
-				let stop = (require('./rebase-agent.ts') as typeof import('./rebase-agent.ts')).rebaseAgent.apply(
-					id,
-					transition,
-				)
+				let { rebaseAgent } = require('./rebase-agent.ts') as typeof import('./rebase-agent.ts')
+				let stop = rebaseAgent.apply(id, transition)
 				if (stop) {
 					last = stop === 'done' ? { type: 'done', reason: 'end' } : undefined
 					break
@@ -365,9 +363,9 @@ async function runTurn(id: string, model: string, running: Running, answers?: An
 				if (capped) break
 				calls = round.blocks.filter((b) => b.type === 'tool_call')
 				if (last?.type !== 'done') break
-				// A finished answer with steering waiting: the model hears it.
 				if (!calls.length) {
-					if (contextTransitions.pending(id)) continue
+					let next = contextTransitions.pending(id)?.kind
+					if (next && next !== 'compact') continue
 					if (signal.aborted || !status.inboxOf(id).some((m) => m.delivery !== 'after-turn')) break
 					continue
 				}

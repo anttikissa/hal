@@ -128,7 +128,8 @@ function resolve(text: unknown, ctx?: CallContext): { name: string; input: Recor
 function strict(text: unknown, ctx?: CallContext): { name: string; input: Record<string, unknown> } {
 	let parsed = callText.parse(text)
 	let tool = nativeTool.find(parsed.name)
-	let custom = tool.syntax?.resolve && (tool.name === 'edit' || !callText.hasMarker(parsed.raw))
+	let custom =
+		tool.syntax?.resolve && (tool.name === 'edit' || tool.name === 'compact' || !callText.hasMarker(parsed.raw))
 	let resolved = custom
 		? tool.syntax!.resolve!(parsed.raw, ctx)
 		: { name: tool.name, input: nativeTool.generic(tool, parsed.raw) }

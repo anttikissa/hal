@@ -18,7 +18,6 @@ const parameters = { type: 'object', properties: {} }
 // Any text or block after COMPACT is ignored: Hal writes the summary.
 const syntax = {
 	usage: ['COMPACT'],
-	block: 'text',
 	resolve: () => ({ name: 'compact', input: {} }),
 }
 

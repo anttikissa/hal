@@ -33,15 +33,8 @@ function output(
 
 function request(id: string, kind: 'clear' | 'compact', prompt: string, sender: Sender = {}, focus?: string): Reply {
 	if (contextTransitions.pending(id)) return { error: 'a context transition is already pending; wait or press Escape' }
-	if (
-		kind === 'compact' &&
-		!turns.state.running.has(id) &&
-		!prompt.length &&
-		!compact.anything(history.readSync(id)) &&
-		history.readSync(id).findLast((r) => r.type === 'compact' || r.type === 'reset')?.type !== 'compact'
-	) {
+	if (kind === 'compact' && !turns.state.running.has(id) && !compact.anything(history.readSync(id)))
 		return { say: 'nothing to compact' }
-	}
 	let intent: ContextTransition = {
 		id: crypto.randomUUID(),
 		kind,
@@ -59,7 +52,8 @@ function request(id: string, kind: 'clear' | 'compact', prompt: string, sender: 
 			status.state.states.delete(id)
 			host.broadcast(id, { type: 'state', sessionId: id, state: status.derive(id, history.readSync(id)) })
 		}
-		contextTransitions.apply(id)
+		// An open question holds a tool call; compaction waits for its answer.
+		if (kind === 'clear' || state.type !== 'blocked') contextTransitions.apply(id)
 	} else if (kind === 'clear' && (state.type !== 'running' || state.phase !== 'tools')) running.controller.abort()
 	if (kind === 'compact') return { result: running ? 'Context will compact after this round.' : 'Compacting context.' }
 	return { result: running ? 'Context will clear after this round.' : 'Context cleared.' }
@@ -81,21 +75,22 @@ function compacting(id: string, intent: ContextTransition): Promise<void> {
 	let controller = new AbortController()
 	// A host reset forgets the job; it then writes nothing.
 	let mine = () => contextTransitions.state.compacting.get(id)?.controller === controller
-	let finish = (text: string) => {
-		if (mine() && contextTransitions.pending(id)?.id === intent.id)
-			contextTransitions.output(id, text, { transitionDone: intent.id })
-	}
-	let done = compact
-		.run(id, intent.id, intent.focus, controller.signal)
-		.then(
-			() => finish(controller.signal.aborted ? '/compact canceled.' : '/compact applied.'),
-			(e) => {
-				if (mine() && !controller.signal.aborted)
-					slash.output(id, `Compaction failed; the context is unchanged: ${e?.message ?? e}`, true)
-				finish(controller.signal.aborted ? '/compact canceled.' : '/compact failed.')
-			},
-		)
-		.finally(() => mine() && contextTransitions.state.compacting.delete(id))
+	let done = (async () => {
+		let text = '/compact applied.'
+		try {
+			await compact.run(id, intent.id, intent.focus, controller.signal)
+		} catch (e: any) {
+			text = '/compact failed.'
+			if (mine() && !controller.signal.aborted)
+				slash.output(id, `Compaction failed; the context is unchanged: ${e?.message ?? e}`, true)
+		}
+		if (!mine()) return
+		if (contextTransitions.pending(id)?.id === intent.id)
+			contextTransitions.output(id, controller.signal.aborted ? '/compact canceled.' : text, {
+				transitionDone: intent.id,
+			})
+		contextTransitions.state.compacting.delete(id)
+	})()
 	contextTransitions.state.compacting.set(id, { done, controller })
 	return done
 }
@@ -129,6 +124,7 @@ function settle(id: string): void {
 
 // Called only after all dispatched work and its results have settled.
 // Boundary and prompt carry the intent id: each crash gap resumes once.
+// True when it took over what comes next; a compaction runs alongside.
 function apply(id: string): boolean {
 	let intent = contextTransitions.pending(id)
 	if (!intent) return false
@@ -143,7 +139,7 @@ function apply(id: string): boolean {
 	let boundary = records.some((r) => (r.type === 'reset' || r.type === 'compact') && r.transition === intent.id)
 	if (!boundary && intent.kind === 'compact' && !intent.canceled) {
 		void contextTransitions.compacting(id, intent)
-		return true
+		return false
 	}
 	if (!boundary && intent.kind === 'clear') {
 		compact.boundary(id, { type: 'reset', transition: intent.id })

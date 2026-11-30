@@ -183,12 +183,13 @@ function readSync(id: string): HistoryRecord[] {
 	return generations.list(id).at(-1)?.continues ? generations.read(id) : history.local(id)
 }
 
-// The active file alone; compaction and clear carry all current context here.
+// The active file alone once a compaction or clear carries all current
+// context here; a compaction that keeps records of a parent file needs them.
 function context(id: string): HistoryRecord[] {
 	let local = history.local(id)
-	return local.some((r) => r.inactive === undefined && (r.type === 'compact' || r.type === 'reset'))
-		? local
-		: history.readSync(id)
+	let last = local.findLast((r) => r.inactive === undefined && (r.type === 'compact' || r.type === 'reset'))
+	let first = local[0]?.n ?? 0
+	return last && !(last.type === 'compact' && last.keep?.some((n) => n < first)) ? local : history.readSync(id)
 }
 
 function local(id: string): HistoryRecord[] {

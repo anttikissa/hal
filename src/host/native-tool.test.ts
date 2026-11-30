@@ -205,7 +205,7 @@ test('a !!START block fills the tool text field, also past custom grammars', () 
 	})
 	expect(nativeTool.resolve('COMPACT\n!!START\n## State\n!!END')).toEqual({
 		name: 'compact',
-		input: { text: '## State' },
+		input: {},
 	})
 	expect(nativeTool.resolve('EVAL\n!!START\nreturn `x`\n!!END')).toEqual({
 		name: 'eval',

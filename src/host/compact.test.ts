@@ -1,5 +1,6 @@
 // Context boundaries against the real host (tasks bc, vh, fgr): COMPACT,
 // /compact and /clear, what the next request holds and what clients show.
+import type { Message } from '../common/blocks.ts'
 import { describe, expect, test } from 'bun:test'
 import type { HistoryRecord } from '../common/replay.ts'
 import { compact } from './compact.ts'
@@ -204,7 +205,33 @@ test('kept records: requests since the reset, and the latest work cut at a round
 	records.push({ type: 'notice', n: ++n, ts, text: 'late' })
 	// Requests 1 and 8; work from call b's round on (4-7), never result a
 	// without its call; the late record 9.
-	expect(compact.kept(records, seen)).toEqual([1, 4, 5, 6, 7, 8, 9])
+	expect(compact.kept('s', records, seen)).toEqual([1, 4, 5, 6, 7, 8, 9])
+})
+
+test('a summary request without older messages stays valid in a one-prompt tool loop', () => {
+	let call = (id: string): Message => ({
+		role: 'assistant',
+		blocks: [{ type: 'tool_call', id, name: 'bash', input: {} }],
+	})
+	let result = (id: string): Message => ({ role: 'user', blocks: [{ type: 'tool_result', id, output: '' }] })
+	let messages: Message[] = [
+		{ role: 'user', blocks: [{ type: 'text', text: 'go' }] },
+		call('a'),
+		result('a'),
+		call('b'),
+		result('b'),
+	]
+	for (let [drop, length] of [
+		[1, 5],
+		[2, 3],
+		[4, 1],
+	]) {
+		let out = compact.request(messages, 'SUMMARIZE', drop!)
+		expect(out.length).toBe(length!)
+		expect(out[0]!.role).toBe('user')
+		expect(out[0]!.blocks.some((b) => b.type === 'tool_result')).toBe(false)
+	}
+	expect(() => compact.request(messages, 'SUMMARIZE', 5)).toThrow('too long')
 })
 
 describe('a prompt too long (task mq)', () => {
@@ -242,10 +269,9 @@ describe('a prompt too long (task mq)', () => {
 		await until(() => calls.length === 2)
 		calls[1]!.push({ ...refusal })
 		await until(() => isSummaryCall(calls[2]))
-		let full = calls[2]!.input.messages.length
 		calls[2]!.push({ ...refusal })
 		let call = await summarize(3)
-		expect(call.input.messages.length).toBeLessThan(full)
+		expect(call.input.messages[0]).toMatchObject({ role: 'user', blocks: [{ text: '[Older messages omitted.]' }] })
 		await until(() => calls.length === 5)
 		expect(calls[4]!.input.messages[0].blocks[0].text).toContain('Findings and next action.')
 		calls[4]!.push({ ...refusal })

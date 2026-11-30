@@ -8,6 +8,7 @@ import type { ErrorEvent, Message } from '../common/blocks.ts'
 import { modelNotices } from '../common/model-notices.ts'
 import { replay, type HistoryRecord } from '../common/replay.ts'
 import { transcript } from '../common/transcript.ts'
+import { blobs } from './blobs.ts'
 import { history } from './history.ts'
 import { host } from './host.ts'
 import { models } from './models.ts'
@@ -70,12 +71,19 @@ function boundary(
 }
 
 // The summary request: the normal request without its `drop` oldest
-// messages, then the instruction as the last user text.
+// messages, then the instruction as the last user text. A dropped call
+// leaves its result orphaned and a dropped prompt leaves a reply first;
+// providers refuse both.
 function request(messages: Message[], instruction: string, drop: number): Message[] {
+	if (drop && drop >= messages.length) throw new Error('the summary request is too long even without older messages')
 	let rest = messages.slice(drop)
-	while (rest.length && (rest[0]!.role !== 'user' || rest[0]!.blocks.some((b) => b.type === 'tool_result')))
-		rest.shift()
-	if (drop && !rest.length) throw new Error('the summary request is too long even without older messages')
+	let first = rest[0]
+	if (drop && first?.role === 'user') {
+		let blocks = first.blocks.filter((b) => b.type !== 'tool_result')
+		rest = blocks.length ? [{ ...first, blocks }, ...rest.slice(1)] : rest.slice(1)
+	}
+	if (drop && rest[0]?.role !== 'user')
+		rest.unshift({ role: 'user', blocks: [{ type: 'text', text: '[Older messages omitted.]' }] })
 	let text = { type: 'text' as const, text: instruction }
 	let last = rest.at(-1)
 	if (last?.role === 'user') return [...rest.slice(0, -1), { ...last, blocks: [...last.blocks, text] }]
@@ -83,21 +91,26 @@ function request(messages: Message[], instruction: string, drop: number): Messag
 }
 
 // Asks the session's model for the summary; a too-long request drops
-// older messages and tries again. Throws on any other failure.
+// older messages and tries again. Throws on any other failure, and when
+// the model stops for any reason but a finished answer.
 async function summarize(id: string, focus: string | undefined, signal: AbortSignal): Promise<string> {
-	let model = sessions.open(id).model
-	let running = { effort: models.effort(model, sessions.open(id).effort) }
+	let { model, effort } = sessions.open(id)
+	let running = { effort: models.effort(model, effort) }
 	let instruction = focus ? `${INSTRUCTION}\n\nFocus: ${focus}` : INSTRUCTION
 	for (let drop = 0; ; drop = drop * 2 || 1) {
 		let text = ''
 		let failed: ErrorEvent | undefined
+		let stop: string | undefined
 		for await (let e of roundStream.stream(id, model, running, signal, (m) => compact.request(m, instruction, drop))) {
 			if (e.type === 'text' && !e.naming) text += e.text
 			if (e.type === 'error') failed = e
+			if (e.type === 'done') stop ??= e.reason
+			if (e.type === 'tool_call') stop = 'tool_use'
 		}
 		if (signal.aborted) throw new Error('compaction stopped')
 		if (failed && compact.tooLong(failed)) continue
-		if (failed) throw new Error(`${failed.message}${failed.body ? `\n${failed.body}` : ''}`)
+		if (failed) throw new Error(history.errorText(failed))
+		if (stop !== 'end') throw new Error(`the model stopped (${stop ?? 'no reason'}) instead of finishing a summary`)
 		if (!text.trim()) throw new Error('the model wrote no summary')
 		return text.trim()
 	}
@@ -106,9 +119,10 @@ async function summarize(id: string, focus: string | undefined, signal: AbortSig
 // Record numbers replayed verbatim after the summary: user requests
 // since the latest reset, newest first, and the latest work, cut at a
 // round or prompt so every tool call keeps its result. Records after
-// `seen` arrived while the summary was written and stay too.
-function kept(records: HistoryRecord[], seen: number): number[] {
-	let size = (r: HistoryRecord) => JSON.stringify(r).length
+// `seen` arrived while the summary was written and stay too. Sizes
+// count pasted text, which replay expands.
+function kept(id: string, records: HistoryRecord[], seen: number): number[] {
+	let size = (r: HistoryRecord) => blobs.expand(id, JSON.stringify(r)).length
 	let out = new Set<number>()
 	let left = KEEP_CHARS
 	let requests = records
@@ -121,13 +135,20 @@ function kept(records: HistoryRecord[], seen: number): number[] {
 	let after = records.slice(records.findLastIndex((r) => r.type === 'compact' || r.type === 'reset') + 1)
 	let cut = after.length
 	left = KEEP_CHARS
-	for (let i = after.length - 1; i >= 0; i--) {
+	// The nearest later conversation record: an assistant one starts a
+	// round when the record before it is not an assistant one.
+	let next: { r: HistoryRecord; i: number } | undefined
+	let i = after.length - 1
+	for (; i >= 0; i--) {
 		let r = after[i]!
+		let talk = r.type === 'user' || r.type === 'assistant'
+		if (talk && r.type !== 'assistant' && next?.r.type === 'assistant') cut = next.i
 		let late = (r.n ?? 0) > seen
 		if ((left -= size(r)) < 0 && !late) break
-		let prev = after.slice(0, i).findLast((p) => p.type === 'user' || p.type === 'assistant')
-		if (late || replay.isPrompt(r) || (r.type === 'assistant' && prev?.type !== 'assistant')) cut = i
+		if (late || replay.isPrompt(r)) cut = i
+		if (talk) next = { r, i }
 	}
+	if (i < 0 && next?.r.type === 'assistant') cut = next.i
 	for (let r of after.slice(cut)) if (r.n !== undefined) out.add(r.n)
 	return [...out].sort((a, b) => a - b)
 }
@@ -142,7 +163,7 @@ async function run(id: string, transition?: string, focus?: string, signal?: Abo
 	if (signal?.aborted) return undefined
 	let records = replay.current(history.readSync(id))
 	let due = modelNotices.pending(records).filter((n) => !n.sectionUpdate)
-	let keep = compact.kept(records, seen)
+	let keep = compact.kept(id, records, seen)
 	let prompts = records.slice(records.findLastIndex((r) => r.type === 'reset') + 1).filter(replay.isPrompt).length
 	let summary = `Context checkpoint: a model summarized the earlier conversation below. Earlier user messages and the latest work follow verbatim as context; the latest request may still be open. Continue from this state; do not repeat completed work.\n\n${text}\n\nFull history is unchanged. Use READ_ENTRY "${id}/<entry number>" to recover original evidence.`
 	compact.boundary(id, {
