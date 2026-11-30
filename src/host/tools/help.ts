@@ -30,6 +30,7 @@ const subagents = [
 	'STOP acts as pause/restart for agents: COMMAND "/resume <session-id>" reopens the selected session if needed, then SEND further instructions with { delivery: "steer" } to restart the paused agent with preserved history. Ordinary SEND stays queued while paused. Interrupted tool calls and stopped descendants do not restart automatically. Commands must be started again.',
 	'Esc pauses the current turn and interrupts foreground tools; background commands and subagents survive and are listed. COMMAND "/kill t123" stops one background command; COMMAND "/kill all" stops all background commands here without stopping the agent. COMMAND "/stop <target>" exposes recursive STOP to users.',
 	'Stopping is not rollback: external effects may remain. Explicit STOP, like /kill and Esc, interrupts unsafeToStop calls too and warns that broken state may remain.',
+	"Decision models (e.g. openrouter/typesafe/jev-1.14) classify many items into fixed-form output: SPAWN a subagent-leave-open with an ASON systemPrompt such as `{ urgent: { type: 'noul', instructions: 'Does this need immediate attention?' } }`, SEND one item per message with delivery: 'queue' (each turn sees only that item), WAIT for all replies, then close the classifier tab.",
 ].join('\n\n')
 
 async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<string> {

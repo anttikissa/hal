@@ -1,0 +1,7 @@
+{
+	title: 'Load project AGENTS.local.md alongside AGENTS.md',
+	spec: 'Each directory from the nearest Git root down to cwd (or cwd alone outside Git) contributes AGENTS.local.md when present, right after AGENTS.md or CLAUDE.md, under the same project-trust gate and root-scoped @path import rules. projectContext.contents includes AGENTS.local.md so trust prompts and hal -p cover local-only projects, and promptFiles.files watches AGENTS.local.md for live notices and trail diffs. Hal gitignores AGENTS.local.md and mentions it in SYSTEM.md and AGENTS.md. Tests cover prompt ordering, trust gating and prompt-file notices.',
+	status: 'done',
+	needs: ['29', '48', '8ks'],
+	foldInto: ['29', '48', '8ks']
+}

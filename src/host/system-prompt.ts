@@ -85,8 +85,11 @@ function agents(cwd: string, sources?: PromptSource[], trust?: string | false): 
 		root = realpathSync(root)
 	} catch {}
 	for (let dir of dirs) {
-		let path = ['AGENTS.md', 'CLAUDE.md'].map((name) => `${dir === '/' ? '' : dir}/${name}`).find((p) => existsSync(p))
+		let base = dir === '/' ? '' : dir
+		let path = ['AGENTS.md', 'CLAUDE.md'].map((name) => `${base}/${name}`).find((p) => existsSync(p))
 		if (path) include(path, root)
+		let local = `${base}/AGENTS.local.md`
+		if (existsSync(local)) include(local, root)
 	}
 	return parts.join('\n\n')
 }

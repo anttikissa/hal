@@ -87,7 +87,7 @@ function names(dir: string): string[] {
 }
 
 // What trust covers, outermost first: each directory's AGENTS.md or
-// CLAUDE.md, project skills and native plugins.
+// CLAUDE.md, AGENTS.local.md, project skills and native plugins.
 function contents(cwd: string): string[] {
 	return systemPrompt.candidates(cwd).flatMap((dir) => {
 		let base = dir === '/' ? '' : dir
@@ -100,6 +100,7 @@ function contents(cwd: string): string[] {
 				.map((name) => `${base}/${name}`)
 				.filter((p) => existsSync(p))
 				.slice(0, 1),
+			...(existsSync(`${base}/AGENTS.local.md`) ? [`${base}/AGENTS.local.md`] : []),
 			...['.agents/skills', '.claude/skills'].flatMap((sub) =>
 				found(sub, (name) => existsSync(`${base}/${sub}/${name}/SKILL.md`)),
 			),

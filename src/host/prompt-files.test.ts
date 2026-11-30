@@ -39,11 +39,13 @@ test('AGENTS.md changes reach only tabs they apply to; SYSTEM.md and its include
 
 		// Sizes change: a same-size write within one mtime tick goes unseen.
 		writeFileSync(`${root}/AGENTS.md`, 'v2 longer')
+		writeFileSync(`${root}/AGENTS.local.md`, 'local rule')
 		writeFileSync(`${root}/sub/CLAUDE.md`, 'new')
 		writeFileSync(`${other}/../AGENTS.md`, 'outside every project')
 		promptFiles.check(watchers)
 		expect(got.a.map((e) => [e.name, e.what])).toEqual([
 			['AGENTS.md', 'changed'],
+			['AGENTS.local.md', 'created'],
 			['CLAUDE.md', 'created'],
 		])
 		expect(got.b).toEqual([])
@@ -51,7 +53,7 @@ test('AGENTS.md changes reach only tabs they apply to; SYSTEM.md and its include
 		writeFileSync(`${testHome()}/inc.md`, 'i2 longer')
 		rmSync(`${root}/AGENTS.md`)
 		promptFiles.check(watchers)
-		expect(got.a.slice(2).map((e) => [e.name, e.what])).toEqual([
+		expect(got.a.slice(3).map((e) => [e.name, e.what])).toEqual([
 			['inc.md', 'changed'],
 			['AGENTS.md', 'deleted'],
 		])

@@ -139,7 +139,7 @@ test('/cd asks before changing cwd; Not now asks again on the next /cd, Never tr
 })
 
 test('empty projects ask nothing; new instructions, skills, or plugins ask, but trusted future changes do not', () => {
-	for (let file of ['AGENTS.md', '.agents/skills/demo/SKILL.md', '.agents/plugins/hal/demo.ts']) {
+	for (let file of ['AGENTS.md', 'AGENTS.local.md', '.agents/skills/demo/SKILL.md', '.agents/plugins/hal/demo.ts']) {
 		let root = `${testHome()}/${file.split('/').at(-1)}`
 		mkdirSync(`${root}/.git`, { recursive: true })
 		expect(projectContext.question(root)).toBeUndefined()

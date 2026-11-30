@@ -94,15 +94,24 @@ Diagnostics and telemetry are opt-in, always: off by default, on only
 through an explicit setting. Never collect or send anything until the
 user turns it on.
 
-Gitignored files (plugins/, local.ts, auth, state) are private and
-exempt from task tracking. Nothing about them belongs in tracked files,
-including tasks, notes and commits. If unsure, ask. Personal hostnames,
-IPs, SSH aliases and server setup are private even when publicly
-resolvable. Keep host-specific scripts and instructions local and
-gitignored; use reserved example domains in tracked examples. Permission
-to operate a host is not permission to publish its configuration.
+Gitignored files (plugins/, local.ts, auth, state, AGENTS.local.md) are
+private and exempt from task tracking. Nothing about them belongs in
+tracked files, including tasks, notes and commits. If unsure, ask.
+Personal hostnames, IPs, SSH aliases and server setup are private even
+when publicly resolvable. Keep host-specific scripts and instructions
+local and gitignored; use reserved example domains in tracked examples.
+Permission to operate a host is not permission to publish its
+configuration.
 
-# Code guidelines
+# Code
+
+Hal is efficient: small, quick to start, light on CPU, memory, network
+and tokens. Treat it so, keep it so, and measure before calling
+anything costly.
+
+Avoid new dependencies, especially on the host path. Never cut
+trust-boundary validation, data-loss handling, security, accessibility
+or explicit requirements.
 
 Start each source file with a short comment that first says, in plain
 words, why the module exists.
@@ -115,80 +124,6 @@ Cut text to a length with `strings.sliceText`: `.slice` can split an
 emoji, and providers reject the half.
 
 ASON is a JS object literal. Exact same rules.
-
-Write code for humans to read. Use small, well-named abstractions that express
-intent rather than mixing all the mechanics together. For example, an argument
-parser might declare options with arg('--home <dir>', 'Set Hal home directory',
-dir => { /* handle dir */ }). Apply this principle throughout the codebase.
-
-# Tests
-
-Fix every known test failure, including pre-existing failures. Work is
-complete only when those tests pass. Coordinate with other sessions,
-then verify their fixes; another session working on a failure is no
-completion exception.
-
-Run tests only for the code being developed unless changes are crosscutting.
-Use ./test <filename-pattern> for focused normal tests; patterns match filenames,
-not test names. ./test runs the normal suite; ./test-expensive runs web tests,
-including Chromium, only when explicitly needed. It accepts the same patterns.
-
-Tests are maintenance debt; keep the suite minimal. Add one only if it
-catches a plausible regression worth its cost. Omit cosmetic tests and
-those a one-off check can replace. When unsure, omit.
-
-Testing guidelines vary by code type:
-
-Code with clear requirements and unlikely to ever change once it is written:
-- Write tests and run them; then delete the tests and leave a
-  comment beside the code: "Tested once, then the tests were deleted. If
-  you change this code, first write tests for: <cases>."
-- Exception: keep tests for security and trust boundaries, where a
-  silent break is a vulnerability.
-- Examples: AGENTS.md @path imports (only its project-boundary test
-  stays), the system prompt's skill list, dropped file paths becoming
-  attachments (client/paste.ts).
-
-Experimental code, which is likely to change or be deleted:
-- Write no tests. Check it by running it or having the user verify it.
-- When its design settles, it moves into another category.
-- All UI code is at first experimental in nature.
-
-Self-contained modules that could be libraries (such as ason.ts,
-live-file.ts):
-- Write a test suite that covers corner cases, and keep it on. Bun
-  upgrades and callers can break a module nobody touched, and a disabled
-  suite rots. Move slow suites to ./test-expensive.
-
-Contracts between parts (stored history, host-client messages, replay):
-- Keep tests: a break shows far from the change or loses data.
-- src/e2e.test.ts covers the whole system: processes, a fake provider,
-  restarts and rejoins. Extend it rather than adding another.
-
-Tests never use the network. Fake a provider only with responses
-recorded from the real one; check new provider behavior against the
-real API once, by hand.
-
-Delete a flaky test: one that sometimes fails without a bug teaches
-everyone to ignore red. Never retry, lengthen its timeout or skip it.
-
-Test behavior and invariants, not implementation. Avoid source-text
-assertions, repeated constants or templates, and tests that restate
-one-line functions. Keep exact-output tests for format contracts (such
-as ASON).
-
-# Code
-
-Hal is efficient: small, quick to start, light on CPU, memory, network
-and tokens. Treat it so, keep it so, and measure before calling
-anything costly.
-
-Climb the lazy ladder: skip unnecessary code; prefer the standard
-library, native platform features (Bun, Web APIs), installed
-dependencies, one line, then the minimum code that works. Avoid new
-dependencies, especially on the host path. Never cut trust-boundary
-validation, data-loss handling, security, accessibility or explicit
-requirements.
 
 ## Module initialization and navigation
 
@@ -251,55 +186,50 @@ with an explanation and the canonical syntax.
 - Before finishing, ask: "What does this cost after a day? With 10×
   the data?" Check repeated work, elapsed-time loops and growing state.
 
+# Tests
+
+Fix every known test failure, including pre-existing failures. Work is
+complete only when those tests pass. Coordinate with other sessions,
+then verify their fixes; another session working on a failure is no
+completion exception.
+
+Run tests only for the code being developed unless changes are
+crosscutting. Use `./test <filename-pattern>` for focused normal tests
+(patterns match filenames, not test names). `./test` runs the normal
+suite; `./test-expensive` runs web tests, including Chromium, only when
+explicitly needed.
+
+Keep the suite minimal: add a test only for a plausible regression worth
+its cost (see `tasks/README.md`, Test categories). Tests never use the
+network; fake providers only with recorded responses and verify new
+provider behavior against the real API once by hand. Delete flaky tests
+rather than retrying, extending timeouts or skipping. Test behavior and
+invariants, not implementation or source text (keep exact-output tests
+for format contracts such as ASON).
+
 # Multiple agents sharing a checkout
 
 Agents in the same checkout share files and the Git index, even without
 using `git worktree`. Stage only your changes: never `git add -A` or
-whole files containing others' edits. Never discard uncommitted work
-with `git checkout` or `git restore`. `git commit <paths>` commits whole
+whole files containing others' edits. `git commit <paths>` commits whole
 files, including others' uncommitted edits in them. If others edited a
 file you changed, stage only your hunks (`git add -p`, or a blob via
 `git update-index --cacheinfo`), check `git diff --cached`, then run
 `git commit` without paths.
 
 Other sessions may work in your directory. Avoid modifying files you
-know someone else is editing. Assume idle tabs no longer own files;
-contact them only for relevant context or new work.
+know someone else is editing. Assume tabs idle over 1 h no longer own
+files; work on them and stage only your own hunks.
 
 ## Orchestration
 
-Work directly by default. Use subagents only when the gain outweighs
-the extra tokens, delay and coordination:
-
-- Parallel work: substantial, independent tasks with separate files.
-- Independent review: a fresh assessment of a risky change or disputed
-  conclusion, not routine approval.
-- Context isolation: a lengthy investigation whose useful result is a
-  short report, keeping noise out of the main session.
-
-Do not delegate routine searches, small edits or tightly coupled work.
-Task count alone is no reason. State the benefit before spawning; use
-the fewest agents needed. Do not duplicate their work while they run.
-
-Use a fresh subagent for each delegated implementation. The parent
-reviews and integrates the result; each implementer re-runs ./test before
-pushing.
-
-# Progress reports
-
-Keep reports to one screen. Measure every number now (git log,
-`scripts/sloc . HEAD`, `tsk ls`, a test-case count, `scripts/cost`;
-`scripts/sloc ~/.hal <rev>` for the old Hal), never from memory:
-
-1. A feature map in a code block: what exists, a 12-cell bar
-   (█ done, ░ missing, labeled as estimates), and what's missing.
-2. A timeline in a code block: one line per run, with date, task count,
-   changes and source lines; mark the latest "← now".
-3. A table against the previous report: source lines, tests, tasks
-   done/planned, questions answered; when the old Hal reached the same
-   size; cost since the last report and in total.
-4. A numbered list of decisions, unrestarted work and security issues
-   needing the user.
+Work directly by default; spawn only when the user approves (SYSTEM.md)
+and the gain outweighs coordination cost: substantial parallel work in
+separate files, independent review of risky work, or isolating a noisy
+investigation. Do not delegate routine searches, small edits or tightly
+coupled work. Use a fresh subagent for each delegated implementation;
+the parent reviews and integrates, and each implementer re-runs `./test`
+before pushing.
 
 # UI: one set of rules for web and terminal
 

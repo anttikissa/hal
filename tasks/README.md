@@ -304,6 +304,20 @@ move the caret. A newline-free text is not one row.
   SIGCONT it re-enters raw mode and requests a full repaint
   (`render.request`).
 
+## Test categories
+
+- **Clear, stable code**: write and run tests, then delete them and leave
+  a comment beside the code: `"Tested once, then the tests were deleted.
+  If you change this code, first write tests for: <cases>."` Exception:
+  keep security and trust-boundary tests.
+- **Experimental code (including new UI)**: write no tests; verify by
+  running it or with the user.
+- **Self-contained library modules** (`ason.ts`, `live-file.ts`): keep
+  corner-case tests; move slow suites to `./test-expensive`.
+- **Contracts between parts** (history, host-client messages, replay):
+  keep tests. Extend `src/e2e.test.ts` rather than adding another E2E
+  suite.
+
 ## Artifacts
 
 Files in a task directory are its artifacts, copied from the old Hal.

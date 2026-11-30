@@ -23,3 +23,4 @@ secrets/
 !/src/web/fonts/IBMPlexMono-LightItalic.woff2
 !/src/web/fonts/IBMPlexMono-MediumItalic.woff2
 /SYSTEM.local.md
+AGENTS.local.md

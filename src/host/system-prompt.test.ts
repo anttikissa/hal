@@ -78,18 +78,25 @@ test('in Git, one file per directory from the repo root down to the cwd, outermo
 	mkdirSync(`${root}/repo/b/c`, { recursive: true })
 	writeFileSync(`${root}/AGENTS.md`, 'ABOVE REPO')
 	writeFileSync(`${root}/repo/AGENTS.md`, 'OUTER RULE')
+	writeFileSync(`${root}/repo/AGENTS.local.md`, 'OUTER LOCAL')
 	writeFileSync(`${root}/repo/b/CLAUDE.md`, 'MIDDLE CLAUDE')
 	writeFileSync(`${root}/repo/b/c/AGENTS.md`, 'INNER RULE')
 	writeFileSync(`${root}/repo/b/c/CLAUDE.md`, 'INNER CLAUDE')
+	writeFileSync(`${root}/repo/b/c/AGENTS.local.md`, 'INNER LOCAL')
 	projectContext.decide(`${root}/repo`, true)
 	let text = systemPrompt.build({ cwd: `${root}/repo/b/c`, model: 'm/x', now: at })
 	let outer = text.indexOf('OUTER RULE'),
+		outerLocal = text.indexOf('OUTER LOCAL'),
 		middle = text.indexOf('MIDDLE CLAUDE'),
-		inner = text.indexOf('INNER RULE')
+		inner = text.indexOf('INNER RULE'),
+		innerLocal = text.indexOf('INNER LOCAL')
 	expect(outer).toBeGreaterThanOrEqual(0)
-	expect(middle).toBeGreaterThan(outer)
+	expect(outerLocal).toBeGreaterThan(outer)
+	expect(middle).toBeGreaterThan(outerLocal)
 	expect(inner).toBeGreaterThan(middle)
+	expect(innerLocal).toBeGreaterThan(inner)
 	expect(text).toContain(`${root}/repo/AGENTS.md`)
+	expect(text).toContain(`${root}/repo/AGENTS.local.md`)
 	expect(text).toContain(`${root}/repo/b/CLAUDE.md`)
 	// AGENTS.md wins over CLAUDE.md in the same directory; nothing above the repo.
 	expect(text).not.toContain('INNER CLAUDE')

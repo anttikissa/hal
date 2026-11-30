@@ -73,7 +73,9 @@ function files(id: string): Set<string> {
 		tab.size = size
 		return tab.files
 	}
-	let local = allowed ? dirs.flatMap((d) => ['AGENTS.md', 'CLAUDE.md'].map((n) => `${d === '/' ? '' : d}/${n}`)) : []
+	let local = allowed
+		? dirs.flatMap((d) => ['AGENTS.md', 'CLAUDE.md', 'AGENTS.local.md'].map((n) => `${d === '/' ? '' : d}/${n}`))
+		: []
 	let used: string[] = [systemPrompt.file()]
 	try {
 		used = systemPrompt.inspect(input).sources.map((s) => s.path)
