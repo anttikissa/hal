@@ -3403,9 +3403,9 @@
 			}
 			.Tabs .strip .tab {
 				position: relative;
-				min-width: 38px;
-				padding: 0 0.75ch;
-				color: var(--text);
+				min-width: 42px;
+				padding: 0 0.6ch;
+				color: var(--inactive-fg, var(--quiet));
 			}
 			/* Project color on rail tabs: a bottom LED bar, separate from numbers and status. */
 			.Tabs .strip .tab::before {
@@ -3417,10 +3417,19 @@
 				height: 2px;
 				background: var(--project, transparent);
 			}
-			/* Active rail tab: subtle project tint and full-width bottom LED bar. */
+			/* Active rail tab: bright numeral in project-colored terminal brackets on canvas. */
 			.Tabs .strip .tab[aria-current] {
-				background: var(--project-bg, var(--button));
-				color: var(--title-fg, var(--text));
+				color: color-mix(in oklab, var(--title-fg, var(--text)) 28%, var(--flash));
+			}
+			.Tabs .strip .tab[aria-current] .n::before {
+				content: '[';
+				color: var(--project, var(--title-fg, var(--text)));
+				margin-right: 1px;
+			}
+			.Tabs .strip .tab[aria-current] .n::after {
+				content: ']';
+				color: var(--project, var(--title-fg, var(--text)));
+				margin-left: 1px;
 			}
 			.Tabs .strip .tab[aria-current]::before {
 				left: 0;
@@ -4167,6 +4176,198 @@
 				.Card.divider .undo {
 					min-height: 44px;
 					min-width: 44px;
+				}
+			}
+			/* Full-screen dark image viewer (task f01): native top-layer dialog
+   so chat scroll never moves; fixed overlays hide on tap, swipe down closes. */
+			dialog.ImageViewer {
+				position: fixed;
+				inset: 0;
+				width: 100vw;
+				height: 100dvh;
+				max-width: none;
+				max-height: none;
+				margin: 0;
+				padding: 0;
+				border: 0;
+				overflow: hidden;
+				background: transparent;
+				color: var(--text);
+				overscroll-behavior: none;
+			}
+			dialog.ImageViewer::backdrop {
+				background: transparent;
+			}
+			dialog.ImageViewer:not([open]) {
+				display: none;
+			}
+			.ImageViewer .backdrop {
+				position: absolute;
+				inset: 0;
+				background: var(--canvas);
+			}
+			.ImageViewer .backdrop.animated {
+				transition: opacity 180ms var(--ease-out);
+			}
+			.ImageViewer .stage {
+				position: absolute;
+				inset: 0;
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				touch-action: none;
+				user-select: none;
+				-webkit-user-select: none;
+				overflow: hidden;
+			}
+			.ImageViewer .stage img {
+				max-width: 100%;
+				max-height: 100%;
+				object-fit: contain;
+				transform-origin: center center;
+				will-change: transform;
+			}
+			.ImageViewer .stage img.animated {
+				transition:
+					transform 180ms var(--ease-out),
+					opacity 160ms var(--ease-out);
+			}
+			.ImageViewer .error-box {
+				padding: 1lh 2ch;
+				background: var(--canvas);
+				border: 1px solid color-mix(in oklab, var(--border) 45%, transparent);
+				text-align: center;
+			}
+			.ImageViewer .error-box p {
+				margin: 0 0 0.5lh;
+			}
+			.ImageViewer .error-box a {
+				color: var(--text);
+				text-decoration: underline;
+				text-underline-offset: 2px;
+			}
+			.ImageViewer .overlay {
+				position: fixed;
+				left: 0;
+				right: 0;
+				z-index: 1;
+				background: color-mix(in oklab, var(--canvas) 92%, transparent);
+				color: var(--text);
+				transition:
+					opacity 160ms var(--ease-out),
+					transform 160ms var(--ease-out),
+					visibility 0s;
+			}
+			.ImageViewer .overlay.top {
+				top: 0;
+				display: flex;
+				align-items: center;
+				gap: 1ch;
+				padding: max(0.5lh, env(safe-area-inset-top)) max(1ch, env(safe-area-inset-right)) 0.5lh
+					max(1ch, env(safe-area-inset-left));
+				border-bottom: 1px solid color-mix(in oklab, var(--border) 35%, transparent);
+			}
+			.ImageViewer .overlay.bottom {
+				bottom: 0;
+				padding: 0.5lh max(1ch, env(safe-area-inset-right)) max(0.5lh, env(safe-area-inset-bottom))
+					max(1ch, env(safe-area-inset-left));
+				border-top: 1px solid color-mix(in oklab, var(--border) 35%, transparent);
+			}
+			.ImageViewer.quiet .overlay {
+				opacity: 0;
+				pointer-events: none;
+				visibility: hidden;
+				transition:
+					opacity 140ms var(--ease-out),
+					transform 140ms var(--ease-out),
+					visibility 0s linear 140ms;
+			}
+			.ImageViewer.quiet .overlay.top {
+				transform: translateY(-8px);
+			}
+			.ImageViewer.quiet .overlay.bottom {
+				transform: translateY(8px);
+			}
+			.ImageViewer .meta {
+				flex: 1;
+				min-width: 0;
+				overflow-wrap: anywhere;
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0 1ch;
+				align-items: baseline;
+			}
+			.ImageViewer .meta .detail {
+				color: var(--quiet);
+			}
+			.ImageViewer .close {
+				flex: none;
+				width: 44px;
+				height: 44px;
+				padding: 0;
+				border: 1px solid color-mix(in oklab, var(--border) 45%, transparent);
+				border-radius: 0;
+				background: var(--button);
+				color: var(--text);
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				cursor: pointer;
+			}
+			.ImageViewer .close .icon {
+				width: 20px;
+				height: 20px;
+				vertical-align: 0;
+			}
+			.ImageViewer .actions {
+				display: flex;
+				flex-wrap: wrap;
+				align-items: center;
+				gap: 0.5lh 1.5ch;
+			}
+			.ImageViewer .actions a,
+			.ImageViewer .actions button {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				min-height: 44px;
+				color: var(--text);
+				font: inherit;
+				border-radius: 0;
+				cursor: pointer;
+			}
+			.ImageViewer .actions a {
+				padding: 0 0.5ch;
+				text-decoration: underline;
+				text-underline-offset: 2px;
+			}
+			.ImageViewer .actions a.download,
+			.ImageViewer .actions button.zoom-reset {
+				background: var(--button);
+				border: 1px solid color-mix(in oklab, var(--border) 45%, transparent);
+				padding: 0 2ch;
+				text-decoration: none;
+			}
+			.ImageViewer .actions button.zoom-reset {
+				margin-left: auto;
+			}
+			@media (hover: hover) and (pointer: fine) {
+				.ImageViewer .close:hover,
+				.ImageViewer .actions a.download:hover,
+				.ImageViewer .actions button.zoom-reset:hover {
+					background: color-mix(in oklab, var(--text) var(--mix-hover), var(--button));
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				.ImageViewer .overlay,
+				.ImageViewer.quiet .overlay,
+				.ImageViewer .stage img.animated,
+				.ImageViewer .backdrop.animated {
+					transition: none;
+				}
+				.ImageViewer.quiet .overlay.top,
+				.ImageViewer.quiet .overlay.bottom {
+					transform: none;
 				}
 			}
 			/* The theme (src/common/colors.ts), put here by the host. */

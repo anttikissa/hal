@@ -18,10 +18,11 @@ import { createHash } from 'crypto'
 import { readdirSync, readFileSync, statSync } from 'fs'
 import { attachments } from '../common/attachments.ts'
 import { blobs } from './blobs.ts'
+import { filePageImage } from './file-page-image.ts'
 import { paths } from './paths.ts'
 
-// The close button: back to the app page that linked here (a home-screen
-// web app has no back button), else to the app itself.
+// The close button on non-image pages: back to the app page that linked
+// here (a home-screen web app has no back button), else to the app itself.
 const closeScript = `document.querySelector('.close').onclick = (e) => { if (history.length > 1) { e.preventDefault(); history.back() } }`
 const closeHash = createHash('sha256').update(closeScript).digest('base64')
 
@@ -116,7 +117,7 @@ function shared(pathname: string, css: string, dest?: string | null): Response {
 	let stat = statSync(path, { throwIfNoEntry: false })
 	if (stat?.isDirectory() && kind === 'file') {
 		if (!slash) return new Response(null, { status: 301, headers: { location: `${pathname}/` } })
-		if (!statSync(`${path}/index.html`, { throwIfNoEntry: false })?.isFile()) return listing(rel, path)
+		if (!statSync(`${path}/index.html`, { throwIfNoEntry: false })?.isFile()) return listing(rel, path, css)
 		path += '/index.html'
 	} else if (slash || !stat?.isFile()) return notFound()
 	let file = Bun.file(path)
@@ -130,22 +131,28 @@ function shared(pathname: string, css: string, dest?: string | null): Response {
 }
 
 // A folder without index.html: links to its servable entries.
-function listing(rel: string, path: string): Response {
+function listing(rel: string, path: string, css: string): Response {
 	let items = readdirSync(path, { withFileTypes: true })
 		.filter((e) => plainName.test(e.name) && (e.isFile() || e.isDirectory()))
 		.map((e) => e.name + (e.isDirectory() ? '/' : ''))
 		.sort()
 		.map((n) => `<li><a href="${escape(n)}">${escape(n)}</a></li>`)
 		.join('')
-	let html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escape(rel)}/</title><h1>${escape(rel)}/</h1><ul>${items}</ul>`
+	let html = `<!doctype html><html class="page"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${escape(rel)}/</title><style>${css}
+html { color-scheme: dark; background: var(--canvas); color: var(--text); }
+body { margin: 0; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+</style></head><body><h1>${escape(rel)}/</h1><ul>${items}</ul></body></html>`
 	return new Response(html, {
 		headers: {
 			'content-type': 'text/html; charset=utf-8',
 			'cache-control': 'no-store',
-			'content-security-policy': "default-src 'none'",
+			'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'",
 		},
 	})
 }
+
+const closeSvg = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 4 16 16M16 4 4 16"/></svg>'
 
 // The page of one file: where it lives, links to `rawUrl`, its content.
 function page(
@@ -157,39 +164,40 @@ function page(
 	where: string[][],
 	css: string,
 ): Response {
+	let isImage = mediaType.startsWith('image/')
 	// "file /tmp/hal/image/ain96g.png (384 x 298, 50.4 kB)": no format,
 	// the extension already says it.
-	let detail = [mediaType.startsWith('image/') && dimensions(readFileSync(path), mediaType), size(bytesLength)]
-		.filter(Boolean)
-		.join(', ')
+	let detail = [isImage && dimensions(readFileSync(path), mediaType), size(bytesLength)].filter(Boolean).join(', ')
 	let header = where
 		.map(
 			([label, path], i) =>
 				`<div><span class="label">${label}</span> <code>${escape(path!)}</code>${i ? '' : ` (${escape(detail)})`}</div>`,
 		)
 		.join('')
+	if (isImage) {
+		let alt = attachments.nameType(name) ? attachments.named(name) : name
+		return filePageImage.render(name, rawUrl, alt, header, css)
+	}
 	let body =
 		mediaType === 'text/plain'
 			? `<pre>${escape(readFileSync(path, 'utf8'))}</pre>`
-			: mediaType === 'application/octet-stream'
-				? `<p>Binary file. Use the host path above or download the original.</p>`
-				: `<img src="${escape(rawUrl)}" alt="${escape(attachments.nameType(name) ? attachments.named(name) : name)}">`
-	let html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+			: `<p>Binary file. Use the host path above or download the original.</p>`
+	let html = `<!doctype html><html class="page"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${escape(name)}</title><style>${css}
-html { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { color-scheme: dark; background: var(--canvas); color: var(--text); }
 body { margin: 0; background: var(--canvas); color: var(--text); font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-header { padding: 12px 72px 12px 16px; overflow-wrap: anywhere; }
+header { padding: max(12px, env(safe-area-inset-top)) max(72px, calc(60px + env(safe-area-inset-right))) 12px max(16px, env(safe-area-inset-left)); overflow-wrap: anywhere; }
 header .label { color: var(--quiet); }
 header a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 header .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 4px; }
 header .actions a { display: inline-flex; align-items: center; min-height: 44px; }
-header .actions a[download] { background: var(--button); padding: 0 14px; border-radius: 6px; }
-.close { position: fixed; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; background: var(--button); color: var(--text); border-radius: 24px; }
-.close svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; }
-main { padding: 12px 16px; }
+header .actions a[download] { background: var(--button); border: 1px solid color-mix(in oklab, var(--border) 45%, transparent); padding: 0 14px; border-radius: 0; text-decoration: none; }
+.close { position: fixed; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; background: var(--button); color: var(--text); border: 1px solid color-mix(in oklab, var(--border) 45%, transparent); border-radius: 0; }
+.close svg { width: 20px; height: 20px; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+main { padding: 12px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; }
-img { max-width: 100%; }
-</style></head><body class="page"><a class="close" href="/" aria-label="Close" title="Close"><svg viewBox="0 0 20 20"><path d="M3 3 17 17M17 3 3 17"/></svg></a><header>${header}<div class="actions"><a href="${escape(rawUrl)}">Open original</a><a href="${escape(rawUrl)}" download="${escape(name)}">Download</a></div></header><main>${body}</main><script>${closeScript}</script></body></html>`
+</style></head><body><a class="close" href="/" aria-label="Close">${closeSvg}</a><header>${header}<div class="actions"><a href="${escape(rawUrl)}">Open original</a><a href="${escape(rawUrl)}" download="${escape(name)}">Download</a></div></header><main>${body}</main><script>${closeScript}</script></body></html>`
 	return new Response(html, {
 		headers: {
 			'content-type': 'text/html; charset=utf-8',

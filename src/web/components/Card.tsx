@@ -393,12 +393,7 @@ export function Card(props: {
 						<div>
 							<Show when={props.row.item.type === 'image' && props.row.item} fallback={md() ? markdown() : parts()}>
 								{(img) => (
-									<a
-										href={hrefs.blobUrl(props.session, img().blob)}
-										target="_blank"
-										rel="noopener"
-										title="Open image in a separate tab to zoom"
-									>
+									<a href={hrefs.blobUrl(props.session, img().blob)} target="_blank" rel="noopener">
 										<img src={hrefs.blobUrl(props.session, img().blob)} alt={s().text} onError={app.imageFailed} />
 									</a>
 								)}

@@ -25,7 +25,7 @@ import { states } from '../../common/states.ts'
 import { uploads } from '../../common/uploads.ts'
 import { app } from '../app.ts'
 import { attach } from '../attach.ts'
-import type { Menu } from '../completions.ts'
+import { completions, type Menu } from '../completions.ts'
 import { editor } from '../editor.ts'
 import { keys } from '../keys.ts'
 import { view, type ViewState } from '../view.ts'
@@ -103,12 +103,22 @@ export function Composer(props: {
 	})
 	onSettled(() => {
 		let inside = (t: EventTarget | null) =>
-			t === input || (t instanceof Element && !!t.closest('.Composer .completions'))
+			t === input || (t instanceof Element && !!t.closest('.Composer .completions, .Composer .go'))
 		let outside = (e: PointerEvent | FocusEvent) => {
 			if (!inside(e.target)) app.dismissMenu()
 		}
+		let leaveTimer: ReturnType<typeof setTimeout> | undefined
 		let leaving = (e: FocusEvent) => {
-			if (inside(e.target) && !inside(e.relatedTarget)) app.dismissMenu()
+			if (!inside(e.target) || inside(e.relatedTarget)) return
+			if (e.relatedTarget) return app.dismissMenu()
+			// On iOS Safari, tapping a non-focusable button fires focusout
+			// (relatedTarget null) in the same task right before click;
+			// defer dismissal so the choice or Run click runs first.
+			let text = app.state.text
+			clearTimeout(leaveTimer)
+			leaveTimer = setTimeout(() => {
+				if (!inside(document.activeElement) && app.state.text === text) app.dismissMenu()
+			}, 0)
 		}
 		document.addEventListener('pointerdown', outside, true)
 		document.addEventListener('focusin', outside)
@@ -143,6 +153,7 @@ export function Composer(props: {
 		resized.observe(input.parentElement!)
 		fit()
 		return () => {
+			clearTimeout(leaveTimer)
 			resized.disconnect()
 			document.removeEventListener('close', closed, true)
 			document.removeEventListener('selectionchange', moved)
@@ -233,6 +244,11 @@ export function Composer(props: {
 	let send = (queue = false) => {
 		let steer = busy() && !queue
 		sync()
+		if (!queue && completions.chooses(app.state.text, app.state.menu)) {
+			input.focus()
+			app.menuKey('enter')
+			return
+		}
 		app.send(queue ? 'queue' : 'steer')
 		if (steer || !matchMedia('(pointer: coarse)').matches) input.focus()
 		else input.blur()
@@ -296,9 +312,10 @@ export function Composer(props: {
 									role="option"
 									aria-selected={props.menu?.selected === index() ? 'true' : 'false'}
 									onPointerDown={(e) => e.preventDefault()}
+									onMouseDown={(e) => e.preventDefault()}
 									onClick={() => {
-										app.choose(index())
 										input.focus()
+										app.choose(index())
 									}}
 								>
 									<strong>{choice.label}</strong>

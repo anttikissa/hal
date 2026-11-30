@@ -33,6 +33,7 @@ import { view } from './view.ts'
 import { commandList } from '../common/commands/list.ts'
 import { find } from './find.ts'
 import { folds } from './folds.ts'
+import { imageViewer } from './image-viewer.ts'
 import { rebaseView } from './rebase.ts'
 import { restart } from './restart.ts'
 import { emergency } from '../common/emergency.ts'
@@ -95,8 +96,8 @@ function key(e: KeyInput, target: Target): boolean {
 		return true
 	}
 	if (emergency.handle(action, { restart: restart.reload })) return true
-	// The rebase view is a native modal: its own keys, Escape cancels it.
-	if (rebaseView.state) return false
+	// Native modals keep their own keys; Escape cancels them.
+	if (rebaseView.state || imageViewer.state.item) return false
 	if (e.isComposing) return false
 	if (tabs.key(e)) return true
 	// The message box may hold text no input event told us about.

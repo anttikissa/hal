@@ -1,0 +1,10 @@
+{
+	title: 'Dark full-screen image viewer in web app and file page',
+	spec: 'Every image in Hal opens in a dark full-screen viewer with zero white background or top blur. Tapping any image card, prompt [image/...] link, composer thumbnail, rebase image or shared image link inside the web app opens a native top-layer dialog overlay without leaving Hal or moving the transcript scroll position; Cmd-click, middle-click and copy-link keep working natively. Both the in-app viewer and standalone image pages in src/host/file-page.ts share the same behavior: dark Hal canvas (html.page), full-viewport centered image, fixed hideable top and bottom overlays (file path/info and square centered geometric close X at top; Open original, Download and zoom reset at bottom), single-tap on the image to hide or show the overlays, swipe down to close at 1x zoom with live drag feedback, pinch and double-tap and wheel zoom with clamped panning, and Escape to close. Non-image file pages and directory listings in file-page.ts also paint html.page dark with top safe-area spacing.',
+	status: 'done',
+	notes: [
+		'In-app viewer uses a native top-layer <dialog class="ImageViewer page"> in Chat.tsx with document capture click interception (image-viewer.ts) so chat images, prompt [image/...] links, composer thumbnails, rebase images, shared /file/... images and same-origin x-safari- links stay inside Hal without moving transcript scroll. Standalone image pages split into host/file-page-image.ts to stay under the 20 KB module limit. Pitfall caught by headless Chromium QA: Solid 2 batches signal writes until a microtask, so pointer handlers keep a synchronous local transform mirror alongside the signal, and setPointerCapture is wrapped in try/catch. Verified in headless Chromium at 390x844 and 1280x800: dark oklch(0.13 0 0) canvas, exact 0 px close-icon centering, tap hides/shows fixed overlays, double-tap zooms to 2.5x, swipe-down closes with scrollTop unchanged, and standalone /image/... matches with zero runtime errors.',
+	],
+	needs: ['31', 'qy', '1b'],
+	foldInto: ['31']
+}

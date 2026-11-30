@@ -23,6 +23,7 @@ import { EditBar } from './EditBar.tsx'
 import { Notices } from './Notices.tsx'
 import { Picker } from './Picker.tsx'
 import { Changes } from './Changes.tsx'
+import { ImageViewer } from './ImageViewer.tsx'
 import { Rebase } from './Rebase.tsx'
 import { Tabs } from './Tabs.tsx'
 import { StatusRow } from './StatusRow.tsx'
@@ -361,6 +362,7 @@ export function Chat() {
 			<Picker modal={view().modal} />
 			<Changes shown={shown()} />
 			<Rebase />
+			<ImageViewer />
 		</div>
 	)
 }
