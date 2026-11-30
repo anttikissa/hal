@@ -7,7 +7,10 @@
 import { existsSync } from 'fs'
 import { isAbsolute, resolve } from 'path'
 import { auth } from './auth.ts'
+import { clients } from './clients.ts'
+import { clock } from './clock.ts'
 import { limits } from './limits.ts'
+import { usageWindows } from '../common/usage-windows.ts'
 import { liveFiles } from './live-file.ts'
 import { paths } from './paths.ts'
 import { secrets } from './secrets.ts'
@@ -137,7 +140,9 @@ function pick(model: string, session?: string): AgyAccount {
 			return a
 		}
 		soonest = Math.min(soonest, until)
-		out.push(`${a.name} until ${new Date(until).toTimeString().slice(0, 5)}`)
+		out.push(
+			`${a.name} until ${usageWindows.reset(new Date(until).toISOString(), clock.now(), session ? clients.timezone(session) : undefined)}`,
+		)
 	}
 	if (soonest < Infinity) {
 		throw Object.assign(new Error(`every agy account is out of quota for ${model}: ${out.join(', ')}`), {

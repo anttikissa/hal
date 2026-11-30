@@ -32,6 +32,7 @@ import { paths } from './paths.ts'
 import { secrets } from './secrets.ts'
 import { usage } from './usage.ts'
 import { authRefresh } from './auth-refresh.ts'
+import { usageWindows } from '../common/usage-windows.ts'
 
 // `accountId`: the ChatGPT account an OpenAI entry was saved with.
 export type Credential = {
@@ -237,8 +238,13 @@ async function pick(kind: Kind, model?: string, who: For = {}): Promise<Credenti
 		let until = model ? limits.on(`${kind}/${model}`, account.name) : 0
 		if (until) {
 			limitedUntil = Math.min(limitedUntil, until)
-			if (subscription(account))
-				skipped.push(`${account.name}: rate limited until ${new Date(until).toTimeString().slice(0, 5)}`)
+			if (subscription(account)) {
+				let { clients } = require('./clients.ts') as typeof import('./clients.ts')
+				let zone = who.session ? clients.timezone(who.session) : undefined
+				skipped.push(
+					`${account.name}: rate limited until ${usageWindows.reset(new Date(until).toISOString(), clock.now(), zone)}`,
+				)
+			}
 			continue
 		}
 		try {

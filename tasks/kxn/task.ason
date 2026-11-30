@@ -1,0 +1,10 @@
+{
+	title: 'Rate-limit times in the user zone with the day',
+	spec: 'Every rate-limit or quota reset time shown to the user (the agy all-accounts-out error, the paid-API-key fallback notice, the "retrying at" status line) uses usageWindows.reset, as /status does: 24-hour time in the zone of the client following the session, with the day when it is not today. Invariant restored: a reset days away never reads as a time today, and never in the host zone (UTC).',
+	status: 'done',
+	notes: [
+		'auth.ts loads clients.ts lazily (require): a top-level import makes an init cycle via slash.ts (auth used before initialization).'
+	],
+	needs: ['xbp', 'rqq'],
+	foldInto: ['xbp']
+}

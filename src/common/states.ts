@@ -14,6 +14,7 @@ import type { Delivery } from './protocol.ts'
 import { forms } from './forms.ts'
 import { replay, type HistoryRecord } from './replay.ts'
 import type { Shown } from './transcript.ts'
+import { usageWindows } from './usage-windows.ts'
 
 export type Phase = 'requesting' | 'streaming' | 'tools'
 
@@ -220,7 +221,7 @@ function describe(state: SessionState, now?: number, items: readonly Shown[] = [
 		case 'running':
 			return states.doing(state.phase, items)
 		case 'retrying':
-			if (now === undefined) return `retrying at ${new Date(state.at).toLocaleTimeString()} (${state.reason})`
+			if (now === undefined) return `retrying at ${usageWindows.reset(state.at)} (${state.reason})`
 			let left = Date.parse(state.at) - now
 			return `retrying ${left > 0 ? `in ${duration(left)}` : 'now'} (${state.reason})`
 		case 'blocked':
