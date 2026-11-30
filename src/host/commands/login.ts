@@ -22,6 +22,7 @@ const ALIASES: Record<string, string> = {
 	'opencode-go': 'opencode',
 	agy: 'agy',
 	antigravity: 'agy',
+	google: 'agy',
 	'claude-key': 'anthropic-key',
 	'anthropic-key': 'anthropic-key',
 	'chatgpt-key': 'openai-key',
@@ -50,7 +51,7 @@ export const command: SlashCommand = {
 		`/login: choose a Claude, ChatGPT${loginAgy.available() ? ', Antigravity (agy)' : ''} or OpenCode login, or paste an API key for Claude, ChatGPT, OpenCode or OpenRouter.\n/login ${providers().join(' | ')} also work directly.\n\nKeys may instead be set in environment variables.`,
 	complete: (args) =>
 		Object.keys(ALIASES)
-			.filter((p) => (p !== 'agy' && p !== 'antigravity') || loginAgy.available())
+			.filter((p) => ALIASES[p] !== 'agy' || loginAgy.available())
 			.filter((p) => p.startsWith(args)),
 	async run(args, answers, ctx) {
 		let [first = '', rest = ''] = args.trim().split(/\s+/, 2)
