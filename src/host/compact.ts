@@ -1,16 +1,18 @@
-// Context boundaries (tasks bc, vh): a compact record, whose summary
-// (common/compaction.ts) stands in for everything before it, or a reset
-// with none. Written between provider rounds only, never between a tool
-// call and its result, and shown to followers as a divider.
+// Context boundaries (tasks bc, vh, fgr): a compact record, whose
+// model-written summary stands in for everything before it except the
+// records it keeps verbatim, or a reset with none. Written between
+// provider rounds only, never between a tool call and its result, and
+// shown to followers as a divider.
 
-import type { ErrorEvent } from '../common/blocks.ts'
-import { compaction } from '../common/compaction.ts'
+import type { ErrorEvent, Message } from '../common/blocks.ts'
 import { modelNotices } from '../common/model-notices.ts'
 import { replay, type HistoryRecord } from '../common/replay.ts'
 import { transcript } from '../common/transcript.ts'
 import { history } from './history.ts'
 import { host } from './host.ts'
+import { models } from './models.ts'
 import { pruning } from './pruning.ts'
+import { roundStream } from './round-stream.ts'
 import { sessions } from './sessions.ts'
 import { slash } from './slash.ts'
 import { stats } from './stats.ts'
@@ -21,6 +23,23 @@ export type RetryState = {
 	fitTries?: number
 	compacted?: true
 }
+
+// About 20k tokens each: the latest requests, and the latest work.
+const KEEP_CHARS = 80_000
+
+const INSTRUCTION = `CONTEXT CHECKPOINT COMPACTION. Write a handoff summary for another model that will resume this work. Do not call tools. Use these sections:
+
+## Goal
+## Constraints & Preferences
+## Progress
+### Done
+### In progress
+### Blocked
+## Key Decisions
+## Next Steps
+## Critical Context
+
+Include exact file paths, commands, errors, values and entry references the next model needs. The latest user messages and the latest work stay verbatim after the summary; cover everything else. Reconcile any earlier summary with newer evidence.`
 
 // Whether the context holds any conversation since the latest boundary.
 function anything(records: HistoryRecord[]): boolean {
@@ -50,56 +69,91 @@ function boundary(
 	return r
 }
 
-// Compacts earlier context. During a turn, its prompt records remain
-// outside the summary and are replayed after the boundary by number.
-function run(id: string, protect = false, transition?: string, summary?: string): number | undefined {
-	let records = replay.current(history.readSync(id))
-	if (!compact.anything(records)) return undefined
-	let start = 0,
-		edge = records.length
-	for (let i = records.length - 1; i >= 0; i--) {
-		let r = records[i]!
-		if (r.type !== 'turn_end') continue
-		if (r.status === 'completed' || !records.slice(i + 1, edge).some((next) => next.type === 'continue')) {
-			start = i + 1
-			break
+// The summary request: the normal request without its `drop` oldest
+// messages, then the instruction as the last user text.
+function request(messages: Message[], instruction: string, drop: number): Message[] {
+	let rest = messages.slice(drop)
+	while (rest.length && (rest[0]!.role !== 'user' || rest[0]!.blocks.some((b) => b.type === 'tool_result')))
+		rest.shift()
+	if (drop && !rest.length) throw new Error('the summary request is too long even without older messages')
+	let text = { type: 'text' as const, text: instruction }
+	let last = rest.at(-1)
+	if (last?.role === 'user') return [...rest.slice(0, -1), { ...last, blocks: [...last.blocks, text] }]
+	return [...rest, { role: 'user', blocks: [text] }]
+}
+
+// Asks the session's model for the summary; a too-long request drops
+// older messages and tries again. Throws on any other failure.
+async function summarize(id: string, focus: string | undefined, signal: AbortSignal): Promise<string> {
+	let model = sessions.open(id).model
+	let running = { effort: models.effort(model, sessions.open(id).effort) }
+	let instruction = focus ? `${INSTRUCTION}\n\nFocus: ${focus}` : INSTRUCTION
+	for (let drop = 0; ; drop = drop * 2 || 1) {
+		let text = ''
+		let failed: ErrorEvent | undefined
+		for await (let e of roundStream.stream(id, model, running, signal, (m) => compact.request(m, instruction, drop))) {
+			if (e.type === 'text' && !e.naming) text += e.text
+			if (e.type === 'error') failed = e
 		}
-		edge = i
+		if (signal.aborted) throw new Error('compaction stopped')
+		if (failed && compact.tooLong(failed)) continue
+		if (failed) throw new Error(`${failed.message}${failed.body ? `\n${failed.body}` : ''}`)
+		if (!text.trim()) throw new Error('the model wrote no summary')
+		return text.trim()
 	}
+}
+
+// Record numbers replayed verbatim after the summary: user requests
+// since the latest reset, newest first, and the latest work, cut at a
+// round or prompt so every tool call keeps its result. Records after
+// `seen` arrived while the summary was written and stay too.
+function kept(records: HistoryRecord[], seen: number): number[] {
+	let size = (r: HistoryRecord) => JSON.stringify(r).length
+	let out = new Set<number>()
+	let left = KEEP_CHARS
+	let requests = records
+		.slice(records.findLastIndex((r) => r.type === 'reset') + 1)
+		.filter((r) => r.type === 'user' && r.blocks.some((b) => b.type === 'text' && b.generatingCommand !== 'compact'))
+	for (let r of requests.reverse()) {
+		if ((left -= size(r)) < 0) break
+		if (r.n !== undefined) out.add(r.n)
+	}
+	let after = records.slice(records.findLastIndex((r) => r.type === 'compact' || r.type === 'reset') + 1)
+	let cut = after.length
+	left = KEEP_CHARS
+	for (let i = after.length - 1; i >= 0; i--) {
+		let r = after[i]!
+		let late = (r.n ?? 0) > seen
+		if ((left -= size(r)) < 0 && !late) break
+		let prev = after.slice(0, i).findLast((p) => p.type === 'user' || p.type === 'assistant')
+		if (late || replay.isPrompt(r) || (r.type === 'assistant' && prev?.type !== 'assistant')) cut = i
+	}
+	for (let r of after.slice(cut)) if (r.n !== undefined) out.add(r.n)
+	return [...out].sort((a, b) => a - b)
+}
+
+// Compacts earlier context with a summary the session's model writes
+// from the context as it stands now. Throws, writing nothing, when the
+// summary fails; undefined when there is nothing to compact.
+async function run(id: string, transition?: string, focus?: string, signal?: AbortSignal): Promise<number | undefined> {
+	if (!compact.anything(history.readSync(id))) return undefined
+	let seen = history.readSync(id).reduce((max, r) => Math.max(max, r.n ?? 0), 0)
+	let text = await compact.summarize(id, focus, signal ?? new AbortController().signal)
+	if (signal?.aborted) return undefined
+	let records = replay.current(history.readSync(id))
 	let due = modelNotices.pending(records).filter((n) => !n.sectionUpdate)
-	let keep = protect
-		? records
-				.slice(start)
-				.filter(
-					(r) =>
-						r.type === 'user' &&
-						((summary === undefined && r.notices?.length) ||
-							r.blocks.some((b) => b.type === 'text' && (summary === undefined || b.generatingCommand !== 'compact'))),
-				)
-				.map((r) => r.n!)
-		: []
-	if (summary !== undefined) {
-		let last = records
-			.slice(records.findLastIndex((r) => r.type === 'reset') + 1)
-			.findLast(
-				(r) => r.type === 'user' && r.blocks.some((b) => b.type === 'text' && b.generatingCommand !== 'compact'),
-			)
-		if (last?.n !== undefined && !keep.includes(last.n)) keep.unshift(last.n)
-	}
-	let made =
-		summary === undefined
-			? compaction.summary(
-					records.filter((r) => !keep.includes(r.n!) && !(r.type === 'notice' && r.sectionUpdate)),
-					history.file(id),
-				)
-			: {
-					summary: `Working-state checkpoint written by the assistant. Continue from this state; do not repeat completed work. The preserved requests below are context, not new requests.\n\n${summary}\n\nFull history is unchanged. Use READ_ENTRY "${id}/<entry number>" to recover original evidence.`,
-					prompts: compaction.entries(records).filter(replay.isPrompt).length,
-				}
-	if (!made) return undefined
-	compact.boundary(id, { type: 'compact', ...made, ...(transition && { transition }), ...(keep.length && { keep }) })
+	let keep = compact.kept(records, seen)
+	let prompts = records.slice(records.findLastIndex((r) => r.type === 'reset') + 1).filter(replay.isPrompt).length
+	let summary = `Context checkpoint: a model summarized the earlier conversation below. Earlier user messages and the latest work follow verbatim as context; the latest request may still be open. Continue from this state; do not repeat completed work.\n\n${text}\n\nFull history is unchanged. Use READ_ENTRY "${id}/<entry number>" to recover original evidence.`
+	compact.boundary(id, {
+		type: 'compact',
+		summary,
+		prompts,
+		...(transition && { transition }),
+		...(keep.length && { keep }),
+	})
 	if (due.length) history.append(id, { type: 'user', blocks: [], notices: due })
-	return made.prompts
+	return prompts
 }
 
 // Starts the session's context afresh; false when it is fresh already
@@ -126,14 +180,10 @@ function tooLong(e: ErrorEvent): boolean {
 // first prune consumed heavy records losslessly, then compress remaining
 // active images on the wire, then fall back to one-time compact-and-retry.
 // On a token-limit refusal (400), compact once and retry.
-function retry(id: string, e: ErrorEvent, tried: boolean | RetryState): boolean {
+async function retry(id: string, e: ErrorEvent, tried: RetryState & { controller: AbortController }): Promise<boolean> {
+	let { signal } = tried.controller
 	if (e.canceled || !compact.tooLong(e)) return false
 	delete e.failure
-	if (typeof tried === 'boolean') {
-		if (tried || compact.run(id, true) === undefined) return false
-		slash.output(id, 'The provider said the prompt is too long: compacted, trying again')
-		return true
-	}
 	if (e.status === 413) {
 		if (!tried.pruned) {
 			tried.pruned = true
@@ -154,9 +204,15 @@ function retry(id: string, e: ErrorEvent, tried: boolean | RetryState): boolean 
 	}
 	if (tried.compacted) return false
 	tried.compacted = true
-	if (compact.run(id, true) === undefined) return false
+	try {
+		if ((await compact.run(id, undefined, undefined, signal)) === undefined) return false
+	} catch (error: any) {
+		if (!signal.aborted)
+			slash.output(id, `Compaction failed; the context is unchanged: ${error?.message ?? error}`, true)
+		return false
+	}
 	slash.output(id, 'The provider said the prompt is too long: compacted, trying again')
 	return true
 }
 
-export const compact = { anything, boundary, run, reset, tooLong, retry }
+export const compact = { anything, boundary, request, summarize, kept, run, reset, tooLong, retry }

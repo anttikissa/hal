@@ -7,6 +7,7 @@ import { type Command, type Event } from '../common/protocol.ts'
 import type { HistoryRecord } from '../common/replay.ts'
 import { clients, type ClientInfo, type ClientRecord } from './clients.ts'
 import { clock } from './clock.ts'
+import { contextTransitions } from './context-transitions.ts'
 import { find } from './find.ts'
 import { busy } from './busy.ts'
 import { drafts } from './drafts.ts'
@@ -380,6 +381,9 @@ function reset(): void {
 	recap.reset()
 	for (let r of turns.state.running.values()) r.controller.abort()
 	turns.state.running.clear()
+	let compacting = [...contextTransitions.state.compacting.values()]
+	contextTransitions.state.compacting.clear()
+	for (let job of compacting) job.controller.abort()
 	for (let running of tools.running.values()) running.controller.abort()
 	tools.running.clear()
 	jobs.killAll()

@@ -135,7 +135,7 @@ test('arguments: strings, objects, comments as purpose, bare words, COMMAND', ()
 	})
 	expect(nativeTool.resolve('COMPACT /* Handoff */\n## State\nREAD "a.ts" next')).toEqual({
 		name: 'compact',
-		input: { summary: '## State\nREAD "a.ts" next' },
+		input: {},
 	})
 	expect(nativeTool.resolve('HELP edit')).toEqual({ name: 'help', input: { name: 'edit' } })
 	// An unclosed comment ends at its line, but never stands in for arguments.
@@ -205,7 +205,7 @@ test('a !!START block fills the tool text field, also past custom grammars', () 
 	})
 	expect(nativeTool.resolve('COMPACT\n!!START\n## State\n!!END')).toEqual({
 		name: 'compact',
-		input: { summary: '## State' },
+		input: { text: '## State' },
 	})
 	expect(nativeTool.resolve('EVAL\n!!START\nreturn `x`\n!!END')).toEqual({
 		name: 'eval',

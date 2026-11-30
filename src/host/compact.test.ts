@@ -1,6 +1,7 @@
-// Context boundaries against the real host (tasks bc, vh): /compact and
-// /clear, what the next request holds and what clients show.
+// Context boundaries against the real host (tasks bc, vh, fgr): COMPACT,
+// /compact and /clear, what the next request holds and what clients show.
 import { describe, expect, test } from 'bun:test'
+import type { HistoryRecord } from '../common/replay.ts'
 import { compact } from './compact.ts'
 import { calls, client, created, fresh, restartHost, shown, until, useHost } from './host-fixture.test.ts'
 import { history } from './history.ts'
@@ -9,6 +10,18 @@ import { historyInput } from './history-input.ts'
 useHost()
 
 type C = ReturnType<typeof client>
+
+const INSTRUCTION = 'CONTEXT CHECKPOINT COMPACTION'
+const isSummaryCall = (call: (typeof calls)[number] | undefined) =>
+	JSON.stringify(call?.input.messages.at(-1) ?? '').includes(INSTRUCTION)
+
+// Waits for the summary request after call `from` and answers it.
+async function summarize(from: number, answer = 'Findings and next action.'): Promise<(typeof calls)[number]> {
+	await until(() => calls.length > from && isSummaryCall(calls.at(-1)))
+	let call = calls.at(-1)!
+	call.push({ type: 'text', text: answer }, { type: 'done', reason: 'end' })
+	return call
+}
 
 // A prompt answered with `answer`; waits for its turn end.
 async function ask(c: C, id: string, text: string, answer = `re ${text}`): Promise<void> {
@@ -22,87 +35,63 @@ async function ask(c: C, id: string, text: string, answer = `re ${text}`): Promi
 
 async function command(c: C, id: string, text: string): Promise<void> {
 	let outputs = c.events.length
+	let before = calls.length
 	c.conn.send({ type: 'submit', sessionId: id, text })
-	if (text === '/compact') {
-		let count = calls.length
-		await until(
-			() =>
-				calls.length > count ||
-				calls
-					.at(-1)
-					?.input.messages.some((m: any) => JSON.stringify(m).includes('The user requested context compaction')),
-		)
-		calls
-			.at(-1)!
-			.push(
-				{ type: 'tool_call', id: 'checkpoint', name: 'compact', input: { summary: 'Findings and next action.' } },
-				{ type: 'done', reason: 'tool_use' },
-			)
-		let before = calls.length
-		await until(() => calls.length > before)
-		let ends = c.of('turn-end').length
-		calls.at(-1)!.push({ type: 'done', reason: 'end' })
-		await until(() => c.of('turn-end').length > ends)
-	} else await until(() => c.events.slice(outputs).some((e) => e.type === 'divider' || e.type === 'output'))
+	if (text.startsWith('/compact')) await summarize(before)
+	await until(() => c.events.slice(outputs).some((e) => e.type === 'divider' || e.type === 'output'))
 }
 
 const text = (m: any) => JSON.stringify(m)
+const big = (word: string) => `${word} ${'x'.repeat(90_000)}`
 
-test('native COMPACT validates without dropping evidence, replaces prior checkpoints and supports undo', async () => {
+test('COMPACT takes no summary: Hal asks the model at the boundary, then continues the turn', async () => {
 	let c = client(),
 		id = created(c)
 	c.conn.send({ type: 'submit', sessionId: id, text: 'Keep this exact requirement' })
 	await until(() => calls.length === 1)
 	calls[0]!.push(
-		{ type: 'text', text: 'Original evidence' },
-		{ type: 'tool_call', id: 'invalid', name: 'tool', input: { cmd: 'COMPACT { summary: 5 }' } },
+		{ type: 'text', text: big('Old evidence') },
+		{ type: 'tool_call', id: 'checkpoint', name: 'tool', input: { cmd: 'COMPACT prepare checkpoint' } },
 		{ type: 'done', reason: 'tool_use' },
 	)
-	await until(() => calls.length === 2)
-	expect(history.readSync(id).some((r) => r.type === 'compact')).toBe(false)
-	expect(JSON.stringify(calls[1]!.input.messages)).toContain('Original evidence')
-	expect(JSON.stringify(calls[1]!.input.messages)).toContain('summary must be text')
-	for (let [i, summary] of ['First checkpoint', 'Updated checkpoint'].entries()) {
-		calls
-			.at(-1)!
-			.push(
-				{ type: 'tool_call', id: `checkpoint-${i}`, name: 'tool', input: { cmd: `COMPACT { summary: "${summary}" }` } },
-				{ type: 'done', reason: 'tool_use' },
-			)
-		await until(() => calls.length === i + 3)
-		let input = JSON.stringify(calls.at(-1)!.input.messages)
-		expect(input).toContain(summary)
-		expect(input).toContain('Keep this exact requirement')
-		expect(input).not.toContain('Original evidence')
-		if (i) expect(input).not.toContain('First checkpoint')
-	}
-	calls.at(-1)!.push({ type: 'done', reason: 'end' })
+	let call = await summarize(1, 'Model-written state')
+	// The summary request is the normal request: it holds the finished round.
+	expect(text(call.input.messages)).toContain('Old evidence')
+	expect(text(call.input.messages)).toContain('checkpoint')
+	expect(call.input.tools.length).toBe(1)
+	await until(() => calls.length === 3)
+	let input = calls[2]!.input.messages
+	expect(input[0].blocks[0].text).toStartWith('Context checkpoint')
+	expect(input[0].blocks[0].text).toContain('Model-written state')
+	expect(input[0].blocks[0].text).not.toContain('prepare checkpoint')
+	expect(text(input)).toContain('Keep this exact requirement')
+	expect(text(input)).not.toContain('Old evidence')
+	expect(c.of('turn-end').length).toBe(0)
+	calls[2]!.push({ type: 'done', reason: 'end' })
 	await until(() => c.of('turn-end').length === 1)
 	c.conn.send({ type: 'submit', sessionId: id, text: '/compact undo' })
 	await until(() => history.readSync(id).some((r) => r.type === 'rebase'))
-	expect(JSON.stringify(await historyInput.messages(id))).toContain('First checkpoint')
-	expect(JSON.stringify(history.readSync(id))).toContain('Original evidence')
+	expect(text(await historyInput.messages(id))).toContain('Old evidence')
 })
 
-test('/compact: the next request holds the summary and only later records; the transcript stays whole', async () => {
+test('/compact: the next request holds the summary and verbatim requests; the transcript stays whole', async () => {
 	let c = client()
 	let id = created(c)
-	for (let i = 1; i <= 5; i++) await ask(c, id, `p${i}`)
+	for (let i = 1; i <= 5; i++) await ask(c, id, `p${i}`, i === 1 ? big('re p1') : `re p${i}`)
 	await command(c, id, '/compact')
 	await ask(c, id, 'after')
 	let input = calls.at(-1)!.input.messages
-	expect(input[0].blocks[0].text).toStartWith('Working-state checkpoint')
 	expect(input[0].blocks[0].text).toContain('Findings and next action.')
-	expect(input.slice(1).map(text).join()).not.toContain('re p5')
-	expect(input.slice(1).map(text).join()).toContain('after')
-	expect(input.slice(1).map(text).join()).toContain('p5')
-	expect(JSON.stringify(input)).not.toContain('The user requested context compaction')
+	expect(text(input)).toContain('p1')
+	expect(text(input)).not.toContain('re p1')
+	expect(text(input)).toContain('re p5')
+	expect(text(input)).toContain('after')
 	let view = shown(c.views.get(id)!.items)!
 	expect(view).toContainEqual({
 		type: 'divider',
-		text: 'Context compacted (6 prompts summarized). `/compact undo` to go back.',
+		text: 'Context compacted (5 prompts summarized). `/compact undo` to go back.',
 	})
-	expect(view.filter((i) => i.type === 'prompt').length).toBe(7)
+	expect(view.filter((i) => i.type === 'prompt').length).toBe(6)
 	expect(shown((await fresh(id)).items)).toEqual(view)
 	// A new host rebuilds the very same input.
 	let before = await historyInput.messages(id)
@@ -111,30 +100,46 @@ test('/compact: the next request holds the summary and only later records; the t
 	expect(await historyInput.messages(id)).toEqual(before)
 })
 
-test('/compact during streaming waits for settlement and continues with its active prompt', async () => {
+test('/compact during streaming waits for the round, passes its focus and continues', async () => {
 	let c = client(),
 		id = created(c)
 	c.conn.send({ type: 'submit', sessionId: id, text: 'p1' })
 	await until(() => calls.length === 1)
 	c.conn.send({ type: 'submit', sessionId: id, text: '/compact preserve decisions' })
 	expect(c.of('divider').length).toBe(0)
-	calls[0]!.push({ type: 'text', text: 'partial answer' }, { type: 'done', reason: 'end' })
-	await until(() => calls.length === 2)
-	expect(JSON.stringify(calls[1]!.input.messages)).toContain('p1')
-	expect(c.of('divider').length).toBe(0)
-	expect(JSON.stringify(calls[1]!.input.messages)).toContain('Focus: preserve decisions')
-	calls[1]!.push(
-		{ type: 'tool_call', id: 'checkpoint', name: 'compact', input: { summary: 'Keep the decisions.' } },
+	calls[0]!.push(
+		{ type: 'tool_call', id: 'r', name: 'tool', input: { cmd: 'HELP' } },
 		{ type: 'done', reason: 'tool_use' },
 	)
+	let call = await summarize(1)
+	expect(text(call.input.messages.at(-1))).toContain('Focus: preserve decisions')
 	await until(() => calls.length === 3)
 	expect(c.of('divider').length).toBe(1)
-	expect(JSON.stringify(calls[2]!.input.messages)).toContain('p1')
+	expect(text(calls[2]!.input.messages)).toContain('p1')
 	calls[2]!.push({ type: 'done', reason: 'end' })
 	await until(() => c.of('turn-end').length === 1)
 })
 
-test('/clear: the next request holds only later records; a compact after it summarizes only what followed', async () => {
+test('a failed summary writes nothing, shows the error and the turn goes on', async () => {
+	let c = client(),
+		id = created(c)
+	c.conn.send({ type: 'submit', sessionId: id, text: 'work' })
+	await until(() => calls.length === 1)
+	calls[0]!.push(
+		{ type: 'tool_call', id: 'k', name: 'tool', input: { cmd: 'COMPACT' } },
+		{ type: 'done', reason: 'tool_use' },
+	)
+	await until(() => isSummaryCall(calls[1]))
+	calls[1]!.push({ type: 'error', message: 'model overloaded', body: 'full body' })
+	await until(() => calls.length === 3)
+	expect(history.readSync(id).some((r) => r.type === 'compact')).toBe(false)
+	expect(c.of('output').some((o: any) => o.error && o.text.includes('model overloaded\nfull body'))).toBe(true)
+	expect(text(calls[2]!.input.messages)).toContain('work')
+	calls[2]!.push({ type: 'done', reason: 'end' })
+	await until(() => c.of('turn-end').length === 1)
+})
+
+test('/clear: the next request holds only later records; a compact after it covers only what followed', async () => {
 	let c = client()
 	let id = created(c)
 	await ask(c, id, 'before')
@@ -152,10 +157,10 @@ test('/clear: the next request holds only later records; a compact after it summ
 	await ask(c, id, 'later')
 	await command(c, id, '/compact')
 	await ask(c, id, 'last')
-	let summary = calls.at(-1)!.input.messages[0].blocks[0].text
-	expect(summary).toContain('Findings and next action.')
-	expect(JSON.stringify(calls.at(-1)!.input.messages)).toContain('later')
-	expect(summary).not.toContain('after')
+	let messages = calls.at(-1)!.input.messages
+	expect(messages[0].blocks[0].text).toContain('Findings and next action.')
+	expect(text(messages)).toContain('later')
+	expect(text(messages)).not.toContain('after')
 })
 
 test('/clear right after /compact drops the summary too', async () => {
@@ -169,10 +174,43 @@ test('/clear right after /compact drops the summary too', async () => {
 	expect(text(calls.at(-1)!.input.messages)).not.toContain('before')
 })
 
+test('kept records: requests since the reset, and the latest work cut at a round start', () => {
+	let ts = ''
+	let n = 0
+	let user = (t: string): HistoryRecord => ({ type: 'user', n: ++n, ts, blocks: [{ type: 'text', text: t }] })
+	let call = (id: string): HistoryRecord => ({
+		type: 'assistant',
+		n: ++n,
+		ts,
+		block: { type: 'tool_call', id, name: 'bash', input: {} },
+	})
+	let result = (id: string, output = ''): HistoryRecord => ({
+		type: 'user',
+		n: ++n,
+		ts,
+		blocks: [{ type: 'tool_result', id, output }],
+	})
+	let records = [
+		user('first'),
+		call('a'),
+		result('a', 'y'.repeat(100_000)),
+		call('b'),
+		call('c'),
+		result('b'),
+		result('c'),
+		user('second'),
+	]
+	let seen = n
+	records.push({ type: 'notice', n: ++n, ts, text: 'late' })
+	// Requests 1 and 8; work from call b's round on (4-7), never result a
+	// without its call; the late record 9.
+	expect(compact.kept(records, seen)).toEqual([1, 4, 5, 6, 7, 8, 9])
+})
+
 describe('a prompt too long (task mq)', () => {
 	const refusal = { type: 'error' as const, message: 'prompt is too long: 250000 tokens > 200000 maximum', status: 400 }
 
-	test('the retry keeps the new prompt and image outside the summary, also after restart', async () => {
+	test('the retry keeps the new prompt and image verbatim, also after restart', async () => {
 		let c = client()
 		let id = created(c)
 		await ask(c, id, 'old context')
@@ -182,10 +220,10 @@ describe('a prompt too long (task mq)', () => {
 		c.conn.send({ type: 'submit', sessionId: id, text: `new question ${marker}` })
 		await until(() => calls.length === 2)
 		calls[1]!.push({ ...refusal })
-		await until(() => calls.length === 3)
-		let messages = calls[2]!.input.messages
-		expect(messages[0].blocks[0].text).toContain('old context')
-		expect(messages[0].blocks[0].text).not.toContain('new question')
+		await summarize(2)
+		await until(() => calls.length === 4)
+		let messages = calls[3]!.input.messages
+		expect(messages[0].blocks[0].text).toContain('Findings and next action.')
 		expect(messages.at(-1).blocks).toMatchObject([
 			{ type: 'text', text: expect.stringContaining('new question') },
 			{ type: 'image', mediaType: 'image/png' },
@@ -196,78 +234,27 @@ describe('a prompt too long (task mq)', () => {
 		expect(await historyInput.messages(id)).toEqual(messages)
 	})
 
-	test('a paused turn keeps its original prompt verbatim when Enter resumes and is refused', async () => {
-		let c = client(),
-			id = created(c)
-		await ask(c, id, 'earlier turn')
-		c.conn.send({ type: 'submit', sessionId: id, text: 'original prompt of this turn' })
-		await until(() => calls.length === 2)
-		c.conn.send({ type: 'pause', sessionId: id })
-		await until(() => c.of('turn-end').length === 2)
-		// Enter resumes the same turn; its prompt predates the paused turn_end.
-		c.conn.send({ type: 'continue', sessionId: id })
-		await until(() => calls.length === 3)
-		calls[2]!.push({ ...refusal })
-		await until(() => calls.length === 4)
-		let input = calls[3]!.input.messages
-		expect(input[0].blocks[0].text).toStartWith('Context was compacted')
-		expect(input[0].blocks[0].text).toContain('earlier turn')
-		expect(input[0].blocks[0].text).not.toContain('original prompt of this turn')
-		expect(
-			input.some((m: any) =>
-				m.blocks.some((b: any) => b.type === 'text' && b.text.endsWith('original prompt of this turn')),
-			),
-		).toBe(true)
-		let onDisk = history.readSync(id)
-		let compacted = onDisk.findLast((r) => r.type === 'compact')
-		if (compacted?.type !== 'compact') throw new Error('expected a compact boundary')
-		expect(compacted.keep).toContain(
-			onDisk.find(
-				(r) =>
-					r.type === 'user' &&
-					r.blocks.some((b) => b.type === 'text' && b.text.includes('original prompt of this turn')),
-			)?.n,
-		)
-		calls[3]!.push({ type: 'done', reason: 'end' })
-	})
-
-	test('multiple prompts across pauses stay verbatim after the boundary', async () => {
-		let id = created(client())
-		history.append(id, { type: 'user', blocks: [{ type: 'text', text: 'old turn' }] })
-		history.append(id, { type: 'turn_end', status: 'completed', usage: {} })
-		let originals = []
-		for (let text of ['first prompt', 'steered prompt', 'after second pause']) {
-			originals.push(history.append(id, { type: 'user', blocks: [{ type: 'text', text }] }).n!)
-			if (text !== 'after second pause') {
-				history.append(id, { type: 'turn_end', status: 'paused', usage: {} })
-				history.append(id, { type: 'continue' })
-			}
-		}
-		expect(compact.run(id, true)).toBeDefined()
-		let boundary = history.readSync(id).at(-1)
-		if (boundary?.type !== 'compact') throw new Error('expected compact')
-		expect(boundary.keep).toEqual(originals)
-		let messages = await historyInput.messages(id)
-		expect(JSON.stringify(messages[0])).toContain('old turn')
-		for (let [i, prompt] of ['first prompt', 'steered prompt', 'after second pause'].entries())
-			expect(JSON.stringify(messages[i + 1])).toContain(prompt)
-	})
-	test('a prompt too long compacts and retries once, then the turn fails with the provider message', async () => {
+	test('a too-long summary request drops older messages; a second refusal fails the turn', async () => {
 		let c = client()
 		let id = created(c)
 		await ask(c, id, 'p1')
 		c.conn.send({ type: 'submit', sessionId: id, text: 'p2' })
 		await until(() => calls.length === 2)
 		calls[1]!.push({ ...refusal })
-		await until(() => calls.length === 3)
-		expect(calls[2]!.input.messages[0].blocks[0].text).toStartWith('Context was compacted')
+		await until(() => isSummaryCall(calls[2]))
+		let full = calls[2]!.input.messages.length
 		calls[2]!.push({ ...refusal })
+		let call = await summarize(3)
+		expect(call.input.messages.length).toBeLessThan(full)
+		await until(() => calls.length === 5)
+		expect(calls[4]!.input.messages[0].blocks[0].text).toContain('Findings and next action.')
+		calls[4]!.push({ ...refusal })
 		await until(() => c.of('turn-end').length === 2)
 		expect(c.of('turn-end').at(-1)).toMatchObject({
 			status: 'error',
 			error: expect.stringContaining('prompt is too long'),
 		})
-		expect(calls.length).toBe(3)
+		expect(calls.length).toBe(5)
 	})
 
 	test('too long is recognized by provider wording and status', () => {
@@ -303,25 +290,26 @@ describe('a prompt too long (task mq)', () => {
 		calls[1]!.push({ ...err413 })
 		await until(() => calls.length === 3)
 		expect(JSON.stringify(calls[2]!.input.messages)).toContain('[pruned image;')
-		expect(JSON.stringify(calls[2]!.input.messages)).not.toContain('Context was compacted')
+		expect(isSummaryCall(calls[2])).toBe(false)
 
 		// 2nd & 3rd 413: compresses active images on the wire (2 steps), still without compacting.
 		calls[2]!.push({ ...err413 })
 		await until(() => calls.length === 4)
-		expect(JSON.stringify(calls[3]!.input.messages)).not.toContain('Context was compacted')
+		expect(isSummaryCall(calls[3])).toBe(false)
 		calls[3]!.push({ ...err413 })
 		await until(() => calls.length === 5)
-		expect(JSON.stringify(calls[4]!.input.messages)).not.toContain('Context was compacted')
+		expect(isSummaryCall(calls[4])).toBe(false)
 
 		// 4th 413: falls back to one-time compact.
 		calls[4]!.push({ ...err413 })
-		await until(() => calls.length === 6)
-		expect(calls[5]!.input.messages[0].blocks[0].text).toStartWith('Context was compacted')
+		await summarize(5)
+		await until(() => calls.length === 7)
+		expect(calls[6]!.input.messages[0].blocks[0].text).toContain('Findings and next action.')
 
 		// 5th 413: stops escalating and fails loudly with the complete error.
-		calls[5]!.push({ ...err413 })
+		calls[6]!.push({ ...err413 })
 		await until(() => c.of('turn-end').length === 2)
 		expect(c.of('turn-end').at(-1)).toMatchObject({ status: 'error', error: 'HTTP 413 from anthropic' })
-		expect(calls.length).toBe(6)
+		expect(calls.length).toBe(7)
 	})
 })

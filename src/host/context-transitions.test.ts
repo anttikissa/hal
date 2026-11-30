@@ -67,37 +67,6 @@ test('self-issued clear records results for later undispatched calls, ends old t
 	expect(shown((await fresh(id)).items)).toEqual(shown(c.views.get(id)!.items))
 })
 
-test('compact refuses mixed tool rounds, then preserves prompt and continues after a solo checkpoint', async () => {
-	let c = client(),
-		id = created(c)
-	c.conn.send({ type: 'submit', sessionId: id, text: 'active prompt' })
-	await until(() => calls.length === 1)
-	calls[0]!.push(
-		{ type: 'tool_call', id: 'reset', name: 'compact', input: { summary: 'Premature checkpoint' } },
-		commandCall('/rename Later tool', 'later'),
-		{
-			type: 'done',
-			reason: 'tool_use',
-		},
-	)
-	await until(() => calls.length === 2)
-	expect((await records(id)).some((r) => r.type === 'compact')).toBe(false)
-	expect(JSON.stringify(calls[1]!.input.messages)).toContain('Call COMPACT alone')
-	calls[1]!.push(
-		{ type: 'tool_call', id: 'checkpoint', name: 'compact', input: { summary: 'Renamed; continue the active task.' } },
-		{ type: 'done', reason: 'tool_use' },
-	)
-	await until(() => calls.length === 3)
-	let all = await records(id),
-		boundary = all.findIndex((r) => r.type === 'compact')
-	expect(all[boundary - 1]).toMatchObject({ type: 'user', blocks: [{ type: 'tool_result', id: 'checkpoint' }] })
-	expect(JSON.stringify(calls[2]!.input.messages)).toContain('active prompt')
-	expect(JSON.stringify(calls[2]!.input.messages)).toContain('Renamed; continue the active task.')
-	expect(c.of('turn-end').length).toBe(0)
-	calls[2]!.push({ type: 'done', reason: 'end' })
-	await until(() => c.of('turn-end').length === 1)
-})
-
 test('human clear cancels streaming, ends before the boundary, and an empty context still starts a supplied prompt', async () => {
 	let c = client(),
 		id = created(c)
@@ -318,22 +287,18 @@ test("human clear starts its continuation only after the round's calls settle", 
 	}
 })
 
-test('checkpoint recovery installs the accepted summary exactly once', async () => {
+test('compaction recovery writes the boundary exactly once', async () => {
 	for (let written of [false, true]) {
+		calls.length = 0
 		let c = client(),
 			id = created(c)
 		let prompt = history.append(id, { type: 'user', blocks: [{ type: 'text', text: 'Original request' }] })
-		let intent = {
-			id: 'checkpoint-intent',
-			kind: 'compact' as const,
-			summary: 'Durable working state',
-			sender: { origin: 'model' as const },
-		}
+		let intent = { id: 'checkpoint-intent', kind: 'compact' as const, sender: { origin: 'model' as const } }
 		history.append(id, { type: 'output', text: 'accepted', transition: intent })
 		if (written)
 			history.append(id, {
 				type: 'compact',
-				summary: intent.summary,
+				summary: 'Durable state',
 				prompts: 1,
 				keep: [prompt.n!],
 				transition: intent.id,
@@ -341,9 +306,18 @@ test('checkpoint recovery installs the accepted summary exactly once', async () 
 		restartHost()
 		contextTransitions.apply(id)
 		contextTransitions.apply(id)
+		if (!written) {
+			await until(() => calls.length === 1)
+			calls[0]!.push({ type: 'text', text: 'Durable state' }, { type: 'done', reason: 'end' })
+			await until(() => contextTransitions.pending(id) === undefined)
+		}
+		expect(calls.length).toBe(written ? 0 : 1)
 		let checkpoints = history.readSync(id).filter((r) => r.type === 'compact')
 		expect(checkpoints).toHaveLength(1)
-		expect(checkpoints[0]).toMatchObject({ summary: expect.stringContaining(intent.summary), keep: [prompt.n!] })
+		expect(checkpoints[0]).toMatchObject({
+			summary: expect.stringContaining('Durable state'),
+			keep: expect.arrayContaining([prompt.n!]),
+		})
 	}
 })
 
@@ -353,7 +327,7 @@ test('compact leaves calls an earlier restart closed alone', () => {
 	history.append(id, { type: 'user', blocks: [{ type: 'text', text: 'work' }] })
 	history.append(id, { type: 'assistant', block: { type: 'tool_call', id: 'old', name: 'bash', input: {} } })
 	history.append(id, { type: 'continue', reason: 'The host restarted during the turn.' })
-	let intent = { id: 'i', kind: 'compact' as const, summary: 'state', sender: { origin: 'model' as const } }
+	let intent = { id: 'i', kind: 'compact' as const, sender: { origin: 'model' as const } }
 	history.append(id, { type: 'output', text: 'intent', transition: intent })
 	contextTransitions.apply(id)
 	let results = history.readSync(id).flatMap((r) => (r.type === 'user' ? r.blocks : []))

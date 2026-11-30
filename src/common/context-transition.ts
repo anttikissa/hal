@@ -10,7 +10,7 @@ export type ContextTransition = {
 	kind: 'clear' | 'compact' | 'rebase'
 	rebase?: { sparse: SparseRebase; paused?: true; resume?: true; call?: string }
 	prompt?: string
-	summary?: string
+	focus?: string
 	sender: Sender
 	canceled?: true
 }

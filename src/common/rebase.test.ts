@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test'
 import { rebase } from './rebase.ts'
 import { replay, type HistoryRecord } from './replay.ts'
-import { compaction } from './compaction.ts'
 import { rebaseDisplay } from './rebase-display.ts'
 import { transcript } from './transcript.ts'
 
@@ -125,7 +124,6 @@ test('edits preserve numbers, never mutate raw records, replace blobs and undo r
 	expect(now.map((r) => r.n)).toEqual([1, 2, 3, 8])
 	expect(JSON.stringify(replay.toMessages(now))).toContain('short note')
 	expect(JSON.stringify(now)).not.toContain('abcdef123456')
-	expect(compaction.summary([...raw, first], 'history')!.summary).toContain('fixed')
 	expect(transcript.recordShown(now[0]!)).toMatchObject([{ text: 'fixed' }])
 	expect(raw[0]).toEqual(prompt(1, 'original'))
 	expect(replay.current([...raw, first, plan(10, 8)])).toEqual(raw)

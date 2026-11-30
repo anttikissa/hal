@@ -266,7 +266,7 @@ async function runTurn(id: string, model: string, running: Running, answers?: An
 					break
 				}
 			}
-			if (transition?.kind === 'compact') contextTransitions.apply(id)
+			if (transition?.kind === 'compact') await contextTransitions.compact(id)
 			// Aborted work has settled. A steer left a fresh controller
 			// (prompts.submit): go on with it. Escape aborted the current one.
 			if (signal.aborted) {
@@ -322,7 +322,7 @@ async function runTurn(id: string, model: string, running: Running, answers?: An
 				if (Object.keys(round.usage).length || round.context)
 					host.broadcast(id, { type: 'turn-stats', sessionId: id, stats: stats.round(id, round.usage, round.context) })
 				if (last?.type === 'error' && !signal.aborted && turnPolicy.mayRetry(running.provider, last)) {
-					if (compact.retry(id, last, running)) continue
+					if (await compact.retry(id, last, running)) continue
 					if (last.failure && !last.canceled) {
 						host.broadcast(id, { type: 'turn-stats', sessionId: id, stats: stats.of(id) })
 						await turnPolicy.waitOut(id, last, failures++, signal)
@@ -454,7 +454,7 @@ async function runTurn(id: string, model: string, running: Running, answers?: An
 	}
 	let end = turnPolicy.endEvent(id, recorded, failure)
 	host.broadcast(id, end)
-	// Paused already, unless something other than the user aborted it.
+	// Paused already, unless anything but the user aborted it.
 	if (end.status === 'paused') status.transition(id, { type: 'pause', reason: pauseReason })
 	else
 		status.transition(id, end.status === 'error' ? { type: 'end', error: end.error ?? 'turn failed' } : { type: 'end' })

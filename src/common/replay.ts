@@ -179,8 +179,8 @@ export type HistoryRecord = Numbered &
 		// context graph's points. `block`: the number of the round's first
 		// assistant record. Not provider input, not shown in the transcript.
 		| { type: 'round'; usage: Usage; model?: string; account?: string; block?: number; ts: string }
-		// A context boundary: `keep` names this turn's prompts, replayed
-		// verbatim (including images) after the summary, not summarized into it.
+		// A context boundary: `keep` names the records replayed verbatim
+		// after the summary (requests and the latest work, task fgr).
 		| { type: 'compact'; summary: string; prompts: number; keep?: number[]; transition?: string; ts: string }
 		// A fresh context (/clear, task vh): provider input is rebuilt from
 		// the records after it alone, with no summary.
@@ -221,7 +221,7 @@ function toMessages(records: HistoryRecord[]): Message[] {
 	let kept = boundary?.type === 'compact' ? new Set(boundary.keep ?? []) : new Set<number>()
 	let prompts = records
 		.slice(0, at)
-		.filter((r) => r.type === 'user' && r.n !== undefined && kept.has(r.n))
+		.filter((r) => r.n !== undefined && kept.has(r.n))
 		.map((r) =>
 			r.type === 'user'
 				? { ...r, blocks: r.blocks.filter((b) => b.type !== 'text' || b.generatingCommand !== 'compact') }

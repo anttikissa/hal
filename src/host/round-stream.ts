@@ -1,7 +1,8 @@
 // One provider round of a running turn: the request built from the
 // session's system prompt, history and native tool, and its stream with
-// each native tool call expanded into Hal's tool calls.
-import type { StreamEvent } from '../common/blocks.ts'
+// each native tool call expanded into Hal's tool calls. Compaction sends
+// the same request with its messages rewritten, so the cache still hits.
+import type { Message, StreamEvent } from '../common/blocks.ts'
 import { tokenEstimates } from '../common/token-estimates.ts'
 import { blobs } from './blobs.ts'
 import { clock } from './clock.ts'
@@ -20,6 +21,7 @@ async function* stream(
 	model: string,
 	running: { effort?: string; fitBytes?: number },
 	signal: AbortSignal,
+	rewrite?: (messages: Message[]) => Message[],
 ): AsyncGenerator<StreamEvent> {
 	let { system, cacheId } = promptCache.prepare(id, {
 		cwd: sessions.open(id).cwd,
@@ -34,6 +36,7 @@ async function* stream(
 		window: models.contextWindow(model),
 		model,
 	})
+	if (rewrite) messages = rewrite(messages)
 	if (signal.aborted) return
 	let byteLimit = running.fitBytes ?? pruning.maxBytes(model)
 	let fit = running.fitBytes !== undefined || pruning.estimateBytes(id, messages, overhead, model) > byteLimit

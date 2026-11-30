@@ -101,7 +101,7 @@ $tools
 ::
 
 :: section "Compaction"
-- Use COMPACT at task boundaries or before context gets too large; HELP COMPACT for format.
+- COMPACT: call it alone when context is large. Hal summarizes.
 ::
 
 :: section "Slash commands"

@@ -129,19 +129,20 @@ else ever happened. Of course you can undo that too: `/edit undo`.
 # Compact
 
 <!-- TODO: review this -->
-The model can use `COMPACT` to write a working-state checkpoint and
-continue in the same session with less context. It carries forward your
-goals, unresolved requests, decisions, findings, work and verification
-state, and the next action. Current requests stay verbatim.
+Compaction lets a session go on with less context. The current model
+writes a summary of the earlier conversation: goal, constraints,
+progress, decisions, next steps and critical context. Your latest
+messages and the latest work stay verbatim after it.
 
-Use `/compact` to request a checkpoint, or `/compact <focus>` to guide
-what it preserves, e.g. `/compact preserve the design decisions and
-remaining work`. `/compact undo` restores the previous context while
-keeping later work.
+Use `/compact`, or `/compact <focus>` to guide the summary, e.g.
+`/compact preserve the design decisions`. The model can call `COMPACT`
+itself. When a provider says the prompt is too long, Hal compacts the
+same way and tries again. If the summary fails, the context stays as it
+was. `/compact undo` restores the previous context while keeping later
+work.
 
-Hal nudges the model to compact at a sensible stopping point at 150k
-tokens, and before further substantial work at 200k and 250k. These are
-reminders, not forced compaction.
+Hal nudges the model to compact at 150k, 200k and 250k tokens. These
+are reminders, not forced compaction.
 
 The transcript and full history stay intact: only what the model sees
 shrinks. You can still browse the original discussion, and the model
