@@ -3059,8 +3059,10 @@
 					background: var(--pick-hover);
 				}
 			}
-			:is(.Changes, .Picker, .StatusDetails, .Panel),
-			:is(.Changes, .Picker, .StatusDetails)::backdrop {
+			/* The picker opens at once: WebKit could leave its list without
+   touch scrolling when it opened during a display transition. */
+			:is(.Changes, .StatusDetails, .Panel),
+			:is(.Changes, .StatusDetails)::backdrop {
 				transition:
 					opacity 160ms cubic-bezier(0.23, 1, 0.32, 1),
 					overlay 160ms allow-discrete,

@@ -36,9 +36,6 @@ export function Picker(props: { modal: ModalState | undefined }) {
 	let edit: HTMLInputElement | undefined
 	let pane: HTMLDivElement | undefined
 	let items = () => props.modal?.items ?? []
-	// Some iOS versions ignore swipes on the list (seen with search focused).
-	// When a drag of 24px has not scrolled it natively, the finger drives it.
-	let drag: { y: number; top: number; own: boolean } | undefined
 	let headings = createMemo(() => findView.headings(props.modal?.find?.results ?? []))
 	// An edit starting takes the focus; one ending gives it back.
 	createEffect(
@@ -85,7 +82,14 @@ export function Picker(props: { modal: ModalState | undefined }) {
 				list.scrollTop = 0
 			} else if (selected === shown) return
 			shown = selected
-			list.children[selected]?.scrollIntoView({ block: 'nearest' })
+			// Moves only the list: scrollIntoView also scrolls the dialog and
+			// page while iOS sets up the list's touch scrolling on open.
+			let row = list.children[selected]
+			if (!row) return
+			let r = row.getBoundingClientRect(),
+				l = list.getBoundingClientRect()
+			if (r.top < l.top) list.scrollTop += r.top - l.top
+			else if (r.bottom > l.bottom) list.scrollTop += r.bottom - l.bottom
 		},
 	)
 	// The preview scrolls its hit a third down (task w17).
@@ -285,15 +289,6 @@ export function Picker(props: { modal: ModalState | undefined }) {
 					tabindex={props.modal?.find || !props.modal?.form ? 0 : undefined}
 					onFocus={() => find.focus(findDialog.resultsFocus)}
 					aria-activedescendant={props.modal?.items.length ? `modal-item-${props.modal.selected}` : ''}
-					onTouchStart={(e) => (drag = { y: e.touches[0]!.clientY, top: list.scrollTop, own: false })}
-					onTouchMove={(e) => {
-						if (!drag) return
-						let dy = drag.y - e.touches[0]!.clientY
-						if (!drag.own && Math.abs(dy) > 24 && list.scrollTop === drag.top) drag.own = true
-						if (drag.own) list.scrollTop = drag.top + dy
-					}}
-					onTouchEnd={() => (drag = undefined)}
-					onTouchCancel={() => (drag = undefined)}
 					onScroll={(e) => {
 						let l = e.currentTarget
 						if (props.modal?.find) find.more(l.scrollTop + l.clientHeight >= l.scrollHeight - l.clientHeight / 2)
