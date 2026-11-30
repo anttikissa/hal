@@ -220,9 +220,7 @@ function start(id: string, form: Form): FormState {
 function example(st: FormState, index: number, now: number): Shown {
 	let f = st.form.fields[index]
 	let p = f?.type === 'text' ? f.placeholder : undefined
-	return Array.isArray(p)
-		? placeholders.rotate(p, now - (st.opened ?? now))
-		: { text: p ?? '', next: Infinity }
+	return Array.isArray(p) ? placeholders.rotate(p, now - (st.opened ?? now)) : { text: p ?? '', next: Infinity }
 }
 
 // A question that opens while the user types would take a stray Enter,

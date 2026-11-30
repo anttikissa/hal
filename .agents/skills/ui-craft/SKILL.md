@@ -117,6 +117,6 @@ source-text assertions. If rendering or device access is unavailable, state what
 remains unverified.
 
 Report findings with component, state, size, and evidence. Separate observed
-symptoms from suspected CSS causes. Do not claim checks you did not perform.
+symptoms from suspected CSS causes.
 
 Source references and attribution: task z0 notes.

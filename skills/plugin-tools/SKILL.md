@@ -46,9 +46,9 @@ Every plugin tool gets a card; `card` (Tool.card in src/host/tools.ts)
 tunes it. Hal builds it on the host and records it with the call, so
 history replays it even after the plugin is gone.
 
-1. **Title**: as built-in titles read (`Google foo`, `Grep "x" in
-   src`): the tool's name in sentence case, a space, then why the call
-   ran: `Sql Count users`. The model's `/* purpose */` comment wins
+1. **Title**: as built-in titles read (`google foo`, `grep "x" in
+   src`): the tool's lowercase name, a space, then why the call ran:
+   `sql Count users`. The model's `/* purpose */` comment wins
    (HELP teaches it for every plugin tool), else `card.title(input,
    result?)` - what the call works on (`app.db`; with the result, what
    it found). Never the raw command.
@@ -88,10 +88,10 @@ Phosphor Regular.
 
 | Tool | Kind, color | Title | Second row | Body | Icon |
 |---|---|---|---|---|---|
-| sql | read-only, green | `Sql app.db` | the query | rows as a table | `database` |
-| python | side effect, purple | `Python <purpose>` | Python code | stdout, stderr | `terminal` |
-| task | read-only, green | `Task m3a: <title>` from the result | - | spec, notes | `checklist` |
-| screenshot | read-only, green | `Screenshot <url> at 390 px` | - | saved path, image | `camera` |
+| sql | read-only, green | `sql app.db` | the query | rows as a table | `database` |
+| python | side effect, purple | `python <purpose>` | Python code | stdout, stderr | `terminal` |
+| task | read-only, green | `task m3a: <title>` from the result | - | spec, notes | `checklist` |
+| screenshot | read-only, green | `screenshot <url> at 390 px` | - | saved path, image | `camera` |
 
 ## Beyond the card
 

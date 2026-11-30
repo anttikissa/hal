@@ -177,4 +177,20 @@ function key(k: Key, cursor?: number): void {
 	if (error) app.setNotice(error)
 }
 
-export const folds = { raw, setRaw, toggled, level, set, disclose, start, at, run, typed, onEvent, hinted, open, input, key }
+export const folds = {
+	raw,
+	setRaw,
+	toggled,
+	level,
+	set,
+	disclose,
+	start,
+	at,
+	run,
+	typed,
+	onEvent,
+	hinted,
+	open,
+	input,
+	key,
+}
