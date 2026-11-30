@@ -2656,6 +2656,10 @@
 				min-height: 0;
 				overscroll-behavior: contain;
 			}
+			/* Room under the last row, so an opened category can rise into view. */
+			.Picker ul[role='listbox'] {
+				padding-bottom: 30px;
+			}
 			.Picker li a {
 				display: block;
 				padding-block: 0.25lh;
