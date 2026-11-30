@@ -96,6 +96,20 @@ browserTest(
 			expect(history.readSync(await b.evaluate(`location.pathname.slice(1)`)).some((r) => r.type === 'user')).toBe(
 				false,
 			)
+			// On iOS Safari, tapping a completion or Run blurs the textarea
+			// (relatedTarget null) right before click in the same task.
+			await open()
+			await b.evaluate(
+				`(() => { document.querySelector('textarea').blur(); document.querySelector('.completions button').click() })()`,
+			)
+			await b.waitFor(`!document.querySelector('.completions')`)
+			expect(await b.evaluate(`document.querySelector('textarea').value`)).toBe(choice)
+			await open()
+			await b.evaluate(
+				`(() => { document.querySelector('textarea').blur(); document.querySelector('.Composer .go').click() })()`,
+			)
+			await b.waitFor(`!document.querySelector('.completions')`)
+			expect(await b.evaluate(`document.querySelector('textarea').value`)).toBe(choice)
 			await b.call('Emulation.setTouchEmulationEnabled', { enabled: false })
 			for (let action of [
 				`document.querySelector('[aria-label="Attach file"]').focus()`,
@@ -145,6 +159,10 @@ browserTest(
 			await b.waitFor(`!!document.querySelector('.completions')`)
 			expect(await b.evaluate(`document.querySelector('.help').textContent`)).toContain('run')
 			await press('Enter')
+			await b.waitFor(`document.querySelector('textarea').value === ''`)
+			await type('/version')
+			await b.waitFor(`!!document.querySelector('.completions')`)
+			await b.evaluate(`document.querySelector('.Composer .go').click()`)
 			await b.waitFor(`document.querySelector('textarea').value === ''`)
 		} finally {
 			await b.close()
