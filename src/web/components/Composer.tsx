@@ -107,22 +107,8 @@ export function Composer(props: {
 		let outside = (e: PointerEvent | FocusEvent) => {
 			if (!inside(e.target)) app.dismissMenu()
 		}
-		let leaveTimer: ReturnType<typeof setTimeout> | undefined
-		let leaving = (e: FocusEvent) => {
-			if (!inside(e.target) || inside(e.relatedTarget)) return
-			if (e.relatedTarget) return app.dismissMenu()
-			// On iOS Safari, tapping a non-focusable button fires focusout
-			// (relatedTarget null) in the same task right before click;
-			// defer dismissal so the choice or Run click runs first.
-			let text = app.state.text
-			clearTimeout(leaveTimer)
-			leaveTimer = setTimeout(() => {
-				if (!inside(document.activeElement) && app.state.text === text) app.dismissMenu()
-			}, 0)
-		}
 		document.addEventListener('pointerdown', outside, true)
 		document.addEventListener('focusin', outside)
-		document.addEventListener('focusout', leaving)
 		// A click inside a dialog moves the page selection into its text;
 		// closing it gives the box focus back without a caret, so keys
 		// vanish (task 6cm). Refocusing restores the caret.
@@ -153,7 +139,6 @@ export function Composer(props: {
 		resized.observe(input.parentElement!)
 		fit()
 		return () => {
-			clearTimeout(leaveTimer)
 			resized.disconnect()
 			document.removeEventListener('close', closed, true)
 			document.removeEventListener('selectionchange', moved)
@@ -161,7 +146,6 @@ export function Composer(props: {
 			document.removeEventListener('touchstart', sync, true)
 			document.removeEventListener('pointerdown', outside, true)
 			document.removeEventListener('focusin', outside)
-			document.removeEventListener('focusout', leaving)
 		}
 	})
 	// Marker paths ('image/abc123.png'): strings, so For keeps each chip's
@@ -312,10 +296,9 @@ export function Composer(props: {
 									role="option"
 									aria-selected={props.menu?.selected === index() ? 'true' : 'false'}
 									onPointerDown={(e) => e.preventDefault()}
-									onMouseDown={(e) => e.preventDefault()}
 									onClick={() => {
-										input.focus()
 										app.choose(index())
+										input.focus()
 									}}
 								>
 									<strong>{choice.label}</strong>

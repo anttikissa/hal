@@ -113,7 +113,6 @@ browserTest(
 			await b.call('Emulation.setTouchEmulationEnabled', { enabled: false })
 			for (let action of [
 				`document.querySelector('[aria-label="Attach file"]').focus()`,
-				`document.querySelector('textarea').blur()`,
 				`document.querySelector('.Transcript').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }))`,
 			]) {
 				await open()
