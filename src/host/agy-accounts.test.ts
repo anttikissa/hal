@@ -96,6 +96,10 @@ test('auth.ason agy entries drive listing, slots, stats.plan, /account, /status 
 		say: 'this session uses agy account y2 second@example.com from its next request',
 	})
 	expect(stats.plan('s1', 'agy/gemini-4-neon')).toMatchObject({ account: 'y2', accounts: 2 })
+	limits.set(limits.key('agy', 'first@example.com'), now + 3600_000)
+	limits.set(limits.key('agy', 'second@example.com'), now + 7200_000)
+	expect(stats.plan('s1', 'agy/gemini-4-neon')).toMatchObject({ account: 'y1', accounts: 2 })
+	limits.forget('agy', 'second@example.com')
 
 	agyQuota.fetch = async (account) =>
 		account.name === 'first@example.com'

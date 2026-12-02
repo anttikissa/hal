@@ -93,21 +93,21 @@ function ordered(all: AgyAccount[], session?: string): { order: AgyAccount[]; pi
 }
 
 // The session's account for its next request, without mutating state
-// (used by stats.plan). Undefined if no accounts or all are rate limited.
+// (used by stats.plan): when every account is rate limited, the one whose
+// limit ends first, which a waiting turn resumes on. Undefined if none.
 function next(model: string, session?: string): AgyAccount | undefined {
 	let accounts = agyAccounts.list()
 	if (!accounts.length) return undefined
 	let { order, picked } = ordered(accounts, session)
-	let anyLimited = false
+	let soonest: AgyAccount | undefined
+	let soonestAt = Infinity
 	for (let a of order) {
 		if (agyAccounts.verifyOf(a.name) && a.name !== picked) continue
-		if (limits.on(`agy/${model}`, a.name)) {
-			anyLimited = true
-			continue
-		}
-		return a
+		let until = limits.on(`agy/${model}`, a.name)
+		if (!until) return a
+		if (until < soonestAt) [soonest, soonestAt] = [a, until]
 	}
-	return anyLimited ? undefined : order[0]
+	return soonest ?? order[0]
 }
 
 // The session's current account name for /status (* marker).
