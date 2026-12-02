@@ -647,6 +647,7 @@
 				color: var(--quiet);
 			}
 			.SubCalls .subcall-mark.error {
+				background: none;
 				color: var(--error-fg);
 			}
 			.SubCalls .subcall-head {
@@ -675,7 +676,9 @@
 				color: var(--remove-fg);
 				--sel-back: var(--remove-fg);
 			}
-			.SubCalls .error {
+			.SubCalls .error,
+			.SubCalls .subcall-err {
+				background: none;
 				color: var(--error-fg);
 			}
 			.SubCalls .subcall-detail {

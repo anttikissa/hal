@@ -77,7 +77,7 @@ test('rows pair calls across interleaved records, group commands with outputs an
 		[10, 'reset', [10]],
 	])
 	expect(snapshot.rows[0]!.summary).toBe('First line')
-	expect(snapshot.rows[2]).toMatchObject({ summary: '$ ./test', editable: true, editN: 5, group: [2, 3, 5] })
+	expect(snapshot.rows[2]).toMatchObject({ summary: './test', editable: true, editN: 5, group: [2, 3, 5] })
 	expect(snapshot.rows[2]!.carries).toEqual([
 		'1 image',
 		'blob abcdef123456 1.4 MB',
@@ -147,7 +147,7 @@ test('a changed summary edits the first line in place; changed columns or tool r
 	})
 	let opened = rebaseRows.parse(tail.replace(/^keep/m, 'edit'), snapshot)
 	expect([opened.edits, opened.inline]).toEqual([[1], { 1: 'Fixed $& line\nsecond $&' }])
-	expect(() => rebaseRows.parse(text.replace('$ ./test', '$ ./test -v'), snapshot)).toThrow('Rebase line 7: t3 changed')
+	expect(() => rebaseRows.parse(text.replace('./test', './test -v'), snapshot)).toThrow('Rebase line 7: t3 changed')
 	expect(() => rebaseRows.parse(text.replace(/prompt(\s+)/, 'answer$1'), snapshot)).toThrow('Rebase line 5: u1 changed')
 })
 

@@ -4,7 +4,8 @@
 	status: 'done',
 	notes: [
 		'Live opus + sol iteration findings: (1) bash() inside EVAL must strip leading [exit 0] so line splitting does not treat [exit 0] as a filename; (2) quirks.ts must escape unescaped inner !!START/!!END/!!OLD/!!NEW lines inside EVAL !!START blocks; (3) ordering EVAL first in nativeTool.guides() and opening with "Default for multi-file..." + documenting edit({ path, delete: true }) flipped unprompted adoption on a 12-file migration from 0% to 100% on opus (6 turns -> 3 EVAL turns, 33.5s -> 21.8s, 0 errors) and hybrid EVAL+EDIT on sol (0 errors).',
-		'Streaming sub-calls DX verification (opus + sol + Chromium): (1) whole-file write() returns numbered N: lines from fileText.read without +/- marks, so evalCard.applyDiffStats also counts /^\\d+: / lines to show (+N -0); (2) web .subcall-diff needs the .diff class to inherit --add-fg/--remove-fg from the theme stylesheet.'
+		'Streaming sub-calls DX verification (opus + sol + Chromium): (1) whole-file write() returns numbered N: lines from fileText.read without +/- marks, so evalCard.applyDiffStats also counts /^\\d+: / lines to show (+N -0); (2) web .subcall-diff needs the .diff class to inherit --add-fg/--remove-fg from the theme stylesheet.',
+		'Phone UI fixes: (1) view.show replaces tool-<name> with tool-read/tool-bash/tool-hue-N when presentation sets readOnly/hue so CSS source order does not let .tool-eval override .tool-read; (2) .SubCalls .error and .subcall-err set background: none and render error text inside .subcall-head with ellipsis so errors do not paint a red box or overflow narrow screens; (3) evalCard.toPresentationCall omits status: running on settled cards when a sibling call rejected first.'
 	],
 	needs: ['v99', 'xbp']
 }

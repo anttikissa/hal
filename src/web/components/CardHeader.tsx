@@ -69,7 +69,6 @@ function watchDiffHeader(header: HTMLElement) {
 // card's line count, shown faintly on hover.
 export function CardHeader(props: {
 	inline?: boolean
-	prefix?: string
 	time?: string
 	label?: JSX.Element
 	reference?: JSX.Element
@@ -151,10 +150,7 @@ export function CardHeader(props: {
 					<Show when={label()}> </Show>
 				</Show>
 				<span class="title">
-					<span class="label">
-						{props.prefix}
-						{label()}
-					</span>
+					<span class="label">{label()}</span>
 					{props.children}
 				</span>
 			</span>

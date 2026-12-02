@@ -185,7 +185,7 @@ export function Card(props: {
 	let head = () => {
 		let item = props.row.item
 		if (background())
-			return backgroundCommand() === undefined ? titles.who(item) : `${titles.who(item)}: $ ${backgroundCommand()}`
+			return backgroundCommand() === undefined ? titles.who(item) : `${titles.who(item)}: ${backgroundCommand()}`
 		if (item.type === 'thinking') {
 			let first = expanded()
 				? ''
@@ -201,11 +201,8 @@ export function Card(props: {
 		if (item.type === 'output' && item.change) return item.text.split('\n')[0]
 		if (item.type === 'output' && item.commit) return `${titles.who(item)} ${firstLine()}`
 		if (item.type !== 'tool') return lines()[0]
-		let title = presentation()?.title ?? toolDetails.headline(item.name, item.input, props.row.result?.output).text
-		// Bash shows the terminal's `$ ` instead of its name (task ya1).
-		return item.name === 'bash' ? title?.replace(/^bash /, '') : title
+		return presentation()?.title ?? toolDetails.headline(item.name, item.input, props.row.result?.output).text
 	}
-	let shellPrompt = () => (props.row.item.type === 'tool' && props.row.item.name === 'bash' ? '$ ' : undefined)
 	// A wait links what it waits for (task zd8).
 	let waitParts = () => {
 		let item = props.row.item
@@ -323,7 +320,7 @@ export function Card(props: {
 				who()
 			) : (
 				<>
-					{who()}: $ {backgroundCommand()}
+					{who()}: {backgroundCommand()}
 				</>
 			)
 		if (isChange()) return unstamp(changes()[0]?.text ?? '')
@@ -460,7 +457,6 @@ export function Card(props: {
 					onMouseDown={clicks.press}
 				>
 					<CardHeader
-						prefix={shellPrompt()}
 						time={time()}
 						name={canToggle() ? (head() ?? titles.who(props.row.item) ?? 'Card') : undefined}
 						open={expanded()}

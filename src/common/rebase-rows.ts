@@ -181,7 +181,7 @@ function build(raw: HistoryRecord[], options: RowOptions = {}): RebaseRows {
 				let row = add(
 					r,
 					b.name,
-					`${b.name === 'bash' ? '$ ' : ''}${typeof detail === 'string' ? detail : JSON.stringify(detail)}`,
+					`${typeof detail === 'string' ? detail : JSON.stringify(detail)}`,
 					JSON.stringify(b.input).length,
 				)
 				row.tool = true

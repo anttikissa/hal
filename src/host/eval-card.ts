@@ -122,7 +122,7 @@ function toPresentationCall(c: SubCall): PresentationCall {
 		name: c.name,
 		headline: c.headline,
 		...(c.ts && { ts: c.ts }),
-		...(c.status && { status: c.status }),
+		...(c.status && c.status !== 'running' && { status: c.status }),
 		...(c.ms !== undefined && { ms: c.ms }),
 		...(c.added !== undefined && { added: c.added }),
 		...(c.removed !== undefined && { removed: c.removed }),

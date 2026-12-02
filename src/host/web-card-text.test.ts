@@ -278,7 +278,7 @@ browserTest('foreground and background Bash share header status without losing o
 			'#t1',
 		)
 		expect(await b.evaluate(`document.querySelector('.Card.background-result .label').textContent`)).toBe(
-			'Output of t1: $ printf example',
+			'Output of t1: printf example',
 		)
 		expect(
 			await b.evaluate(

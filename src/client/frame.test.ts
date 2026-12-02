@@ -258,7 +258,7 @@ test('Bash results link to the call; a failed status and the time go in the titl
 	expect(printed).not.toContain('[exit 123]\nerror')
 	expect(printed).toContain('error: cannot access file')
 	let jobTitle = lines.find((line) => line.includes('git status --short') && line.includes('s1817'))!
-	expect(plain([jobTitle])[0]).toMatch(/\$ git status --short +\(exit 123\) s1817$/)
+	expect(plain([jobTitle])[0]).toMatch(/: git status --short +\(exit 123\) s1817$/)
 	expect(jobTitle).toContain(ansi.sgr({ fg: colors.exit().fg! }) + 'exit 123')
 	expect(printed).not.toContain('[exit 123]')
 	let apart = view([v.transcript!.items[0]!, { type: 'text', text: 'meanwhile' }, v.transcript!.items[1]!])

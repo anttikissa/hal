@@ -60,6 +60,14 @@ test('long and failed tool results show marked short rows, and all of it in full
 	expect(s.text.split('\n')).toHaveLength(settings.shortRows() + 1)
 	expect(s.text.endsWith('… 3 more lines')).toBe(true)
 	expect(view.show({ type: 'tool-result', id: 't', output }, true)!.text).toContain(`l${settings.shortRows() + 2}`)
+	// A presentation's readOnly replaces tool-<name> so CSS source order does not let .tool-eval override .tool-read.
+	expect(
+		view.show({ type: 'tool', id: 'e', name: 'eval', input: {} }, false, false, {
+			title: 'eval read',
+			blocks: [],
+			readOnly: true,
+		})!.kind,
+	).toBe('tool tool-read')
 })
 
 test('a rejected command or a config warning becomes a notice and keeps the transcript', () => {

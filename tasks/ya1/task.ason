@@ -5,7 +5,8 @@
 	notes: [
 		'First attempt drew $ as SVG <text>: it looked right but could not be selected or copied. Header prefix text (CardHeader prefix) fixes that.',
 		'User 2026-10-17: Python bash cards dropped the Tabler Python logo and show $ like other bash; runsPython and the python icon were removed.',
-		'Commit 58feddd6 staged only part of Card.tsx; runsPython and pythonBash stayed in HEAD until a follow-up commit removed them.'
+		'Commit 58feddd6 staged only part of Card.tsx; runsPython and pythonBash stayed in HEAD until a follow-up commit removed them.',
+		'Superseded 2026-12-02: user removed the "$ " prefix for bash everywhere (web card headers now show "bash <description>" like terminal; background outputs and rebase rows also drop "$ ").'
 	],
 	needs: ['19m'],
 	foldInto: ['19m']

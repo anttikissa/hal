@@ -399,11 +399,11 @@ function show(item: ItemShown, full = false, bash = false, presentation?: ToolPr
 			let p = presentation ?? item.presentation
 			let look =
 				p?.hue !== undefined
-					? ` tool-hue-${(Math.round(p.hue / 5) * 5) % 360}`
+					? `tool-hue-${(Math.round(p.hue / 5) * 5) % 360}`
 					: p?.readOnly !== undefined
-						? ` tool-${p.readOnly ? 'read' : 'bash'}`
-						: ''
-			let kind = `tool tool-${item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}${look}`
+						? `tool-${p.readOnly ? 'read' : 'bash'}`
+						: `tool-${item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+			let kind = `tool ${look}`
 			return { kind, text: toolDetails.headline(item.name, item.input).text }
 		}
 		case 'tool-result': {

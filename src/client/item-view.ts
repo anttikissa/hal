@@ -185,7 +185,7 @@ function itemLines(
 				let command = look.background?.input.command
 				let ref = bashResult.background(item)!,
 					href = session && transcript.href(session, ref)
-				let title = typeof command === 'string' ? `${titles.who(item)}: $ ${command}` : titles.who(item)!
+				let title = typeof command === 'string' ? `${titles.who(item)}: ${command}` : titles.who(item)!
 				let text = titles.stamp(item.ts, ansi.clean(title))
 				let head = (fold === 'short' ? [strings.clipVisual(text, hw)] : ansi.wrap(text, hw)).map((line) =>
 					ansi.heading(
