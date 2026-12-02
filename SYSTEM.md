@@ -136,7 +136,7 @@ This is a fork of session $forked_from and shares its history.
 ::: if $spawn_budget
 You may spawn total $spawn_budget subagents; HELP SPAWN to learn how.
 :::: if $decision_models
-You can use decision models (e.g. openrouter/typesafe/jev-1.14) to classify many items efficiently; HELP SPAWN for how.
+Spawn a decision model (e.g. jev) to classify many items efficiently.
 ::::
 :::: if $session_interactive && !$subagent
 Spawn only when user approves.
