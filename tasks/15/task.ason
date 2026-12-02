@@ -9,7 +9,8 @@
 		'SYSTEM.md lists the commands that need user approval (rm -rf outside /tmp, git checkout/restore of files, reset --hard, clean -f, stash drop/clear, push --force, reading secrets), each with the alternative to use instead. User-reviewed 20 Oct; it replaces the general avoid-user-work rule from 5bc0e85f.',
 		'SYSTEM.md (48-flu, 17 Nov): the rm -rf alternative is moving the directory under /tmp/hal-trash/ with a unique name; rm -f does not remove directories. The prompt states the goal, never a verbatim mv: a fixed target name fails once it exists in the trash. No purge code: the OS cleans /tmp.',
 		"SYSTEM.md (10-hon, 2 Dec): 'If the request is ambiguous, ask; state any assumption you make.' replaces 'Otherwise state your assumptions', which asked for assumptions when nothing was ambiguous.",
-		"SYSTEM.md (10-hon, 2 Dec): User notes routes project rules to 'the project's instructions' instead of naming AGENTS.md; the rendered prompt mentions no AGENTS.md (task rb3)."
+		"SYSTEM.md (10-hon, 2 Dec): User notes routes project rules to 'the project's instructions' instead of naming AGENTS.md; the rendered prompt mentions no AGENTS.md (task rb3).",
+		'SYSTEM.md (user, 2 Dec): the approval list is shorter. git checkout/restore, reset --hard and clean -f share one alternative (undo only your own changes with EDIT); stash drop/clear left the list (never use git stash covers it); push --force left it because approval.ts gates force pushes anyway. The cron rule was dropped. INSPECT line reads as an instruction.'
 	],
 	needs: ['29'],
 	foldInto: ['29']

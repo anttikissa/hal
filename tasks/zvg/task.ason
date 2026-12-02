@@ -3,7 +3,8 @@
 	spec: 'In interactive sessions, SYSTEM.md tells the model to add the tab number from INSPECT whenever it mentions a session id, e.g. 176-ran (tab 34): users navigate by tab number. Replaces "verify tab numbers when needed, otherwise cite IDs" in 4x for interactive sessions.',
 	status: 'done',
 	notes: [
-		'Bare INSPECT lists only the caller (scope self), so 32-gsm could not find 28-wed tab. Invariant: the rule names INSPECT <session id>, which prints "<id> (tab N)".'
+		'Bare INSPECT lists only the caller (scope self), so 32-gsm could not find 28-wed tab. Invariant: the rule names INSPECT <session id>, which prints "<id> (tab N)".',
+		"SYSTEM.md (user, 2 Dec): 'When naming a session to the user, include its current tab number, e.g. 176-ran (tab 34). Tab numbers shift; check with INSPECT <session id>.' Says why to recheck each time."
 	],
 	needs: ['4x'],
 	foldInto: ['4x']
