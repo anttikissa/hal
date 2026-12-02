@@ -1,0 +1,10 @@
+{
+	title: 'Show diff counts and adaptive line ranges on edit cards',
+	spec: 'Terminal and web edit card headers show colored +added and −removed counts and, when space allows, changed line ranges for both legacy ToolResultBlock.diff and presented diff blocks (native EDIT and agy hosted_tool edits). Single-file edits include changed line ranges when they fit beside the title within half the header width; when space lacks (narrow viewport, long path, or many hunks) or the edit touches multiple files, headers omit the line ranges cleanly while keeping counts intact. Open web edit cards still show full line ranges on their own row under the title. Trailing "== then ==" sections after native EDIT diffs are ignored when counting, and single-file agy diff blocks omit the redundant block path so collapsed terminal cards show diff content instead of repeating the title.',
+	status: 'done',
+	notes: [
+		'Compute diff stats from legacy ToolResultBlock.diff or presentation diff blocks via diff.resultStats (src/common/diff.ts), so historical and new native EDIT and agy cards all display counts without changing persisted block schemas. Terminal drops line ranges when the full status would exceed half the inner width or clip the title; web measures the header via ResizeObserver and toggles compact-diff on .CardHeader (with max-width: 50vw fallback) so counts stay visible and open cards still show full line ranges on their own row. Verified in real Chrome at 320, 390, 844 and 1200px with screenshots inspected.'
+	],
+	needs: ['ese', '0hy', 'xbp'],
+	foldInto: ['ese', 'emf', 'xbp']
+}

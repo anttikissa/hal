@@ -7,6 +7,7 @@ import { card, type Verbosity } from '../common/card.ts'
 import { forms } from '../common/forms.ts'
 import { promptChanges } from '../common/prompt-changes.ts'
 import { settings } from '../common/settings.ts'
+import { strings } from '../common/strings.ts'
 import { titles } from '../common/titles.ts'
 import { toolDetails } from '../common/tool-details.ts'
 import { transcript, type Item } from '../common/transcript.ts'
@@ -197,14 +198,22 @@ function layout(view: View, cols: number, deadline = Infinity, save = true, scre
 			else if (
 				look.result &&
 				!(fold === 'long' && titles.resultTime(item.ts, look.result.ts) && bashResult.trim(look.result.output))
-			)
+			) {
+				let inner = ansi.inner(cols, ansi.side())
+				let ref = itemView.ref(item, session)
+				if (ref && inner < 4 * strings.visLen(ref.text)) ref = undefined
+				let right = (ref ? strings.visLen(ref.text) + 1 : 0) + (cell ? strings.visLen(cell) + 1 : 0)
+				let titleWidth = item.type === 'tool' ? strings.visLen(toolView.titleText(item, look)) : 0
+				let room = Math.min(Math.floor(inner / 2), inner - titleWidth - 2 - right)
 				look.status = toolView.resultStatus(
 					look.result,
 					item.type === 'tool' && item.name === 'bash',
 					itemView.itemStyle(item),
 					limit,
 					fold === 'short' && settings.shortRows() === 1,
+					room,
 				)
+			}
 			if (item.type === 'tool' && item.name === 'bash' && view.now !== undefined) look.now = view.now
 			if (cell) look.status = look.status ? `${look.status} ${cell}` : cell
 			frameLayout.streamLook(item, look, fold, screenRows)

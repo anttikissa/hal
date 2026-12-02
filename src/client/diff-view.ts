@@ -1,7 +1,7 @@
 // Draws the shared semantic diff tones (common/diff.ts) in the terminal
 // (task k8y).
 import { colors, type Style } from '../common/colors.ts'
-import { diff, type DiffTone } from '../common/diff.ts'
+import { diff, type DiffStats, type DiffTone } from '../common/diff.ts'
 import { ansi } from './ansi.ts'
 
 function paint(text: string, tone: DiffTone | 'head', style?: Style, strike = false): string {
@@ -15,15 +15,18 @@ function paint(text: string, tone: DiffTone | 'head', style?: Style, strike = fa
 	)
 }
 
-// An EDIT card's status after its title: "(+3 −2, lines 25–27, 1.2s)".
-function status(text: string, style?: Style, time?: string): string {
-	let s = diff.stats(text)
+// An EDIT card's status after its title: "(+3 −2, lines 25–27, 1.2s)",
+// or "(+3 −2, 1.2s)" when `lines` is false or empty.
+function status(source: string | DiffStats, style?: Style, time?: string, lines = true): string {
+	let s = typeof source === 'string' ? diff.stats(source) : source
 	let counts = [
 		s.added ? diffView.paint(`+${s.added}`, 'add', style) : '',
 		s.removed ? diffView.paint(`−${s.removed}`, 'del', style) : '',
 	]
 		.filter(Boolean)
 		.join(' ')
-	return ansi.quiet('(', style) + counts + ansi.quiet(`, ${s.lines}${time ? `, ${time}` : ''})`, style)
+	if (!counts) return ''
+	let tail = [lines ? s.lines : '', time].filter(Boolean).join(', ')
+	return ansi.quiet('(', style) + counts + ansi.quiet(tail ? `, ${tail})` : ')', style)
 }
 export const diffView = { paint, status }

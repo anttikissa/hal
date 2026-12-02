@@ -1,5 +1,5 @@
 {
-	version: 69,
+	version: 70,
 	changes: [
 		{
 			version: 2,
@@ -1314,6 +1314,31 @@
 					kind: 'compatible',
 					target: 'host/agy-cards.agyCards.complete',
 					description: 'Adds complete() to format completed ACP tools and prepare diff recording'
+				}
+			]
+		},
+		{
+			version: 70,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'common/diff.diff.resultStats',
+					description: 'Adds resultStats() for legacy and presented diff blocks'
+				},
+				{
+					kind: 'compatible',
+					target: 'client/diff-view.diffView.status',
+					description: 'Accepts DiffStats and optional lines flag'
+				},
+				{
+					kind: 'compatible',
+					target: 'client/tool-view.toolView.titleText',
+					description: 'Adds titleText() helper for tool call header sizing'
+				},
+				{
+					kind: 'compatible',
+					target: 'client/tool-view.toolView.resultStatus',
+					description: 'Accepts DiffSource and optional room column budget'
 				}
 			]
 		}

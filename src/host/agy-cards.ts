@@ -104,17 +104,18 @@ function formatDiffs(
 		let newText = typeof d.newText === 'string' ? d.newText : ''
 		files.push(oldText ? rel : `${rel}+`)
 		let body = ''
-		try {
-			body = textDiff.text(oldText, newText, Infinity, true)
-		} catch {}
-		if (!body)
-			body = newText
-				? newText
-						.split('\n')
-						.map((l: string, i: number) => `+${i + 1} ${l}`)
-						.join('\n')
-				: '(no changes)'
-		blocks.push({ kind: 'diff', path: rel, text: body })
+		if (oldText !== newText) {
+			try {
+				body = textDiff.text(oldText, newText, Infinity, true)
+			} catch {}
+			if (!body && !oldText && newText)
+				body = newText
+					.split('\n')
+					.map((l: string, i: number) => `+${i + 1} ${l}`)
+					.join('\n')
+		}
+		if (!body) body = '(no changes)'
+		blocks.push({ kind: 'diff', ...(diffs.length > 1 && { path: rel }), text: body })
 		parts.push(diffs.length > 1 ? `${rel}\n${body}` : body)
 	}
 	return { files, blocks, output: parts.join('\n\n') }

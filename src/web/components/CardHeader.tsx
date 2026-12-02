@@ -7,13 +7,14 @@
 // sized to them (--side-width, --side-height) reserves their room.
 // `activity`: a live block's elapsed time and spinner, before the link
 // (task hyt). Tasks: 4v, hp, 77f, kx0, hyt.
-import { createMemo, onSettled, Show } from 'solid-js'
+import { createEffect, createMemo, onSettled, Show } from 'solid-js'
 import { bashResult } from '../../common/bash-result.ts'
-import { diff } from '../../common/diff.ts'
+import { diff, type DiffSource } from '../../common/diff.ts'
 import type { JSX } from '@solidjs/web'
 import { Disclosure } from './Disclosure.tsx'
 
 let sides: ResizeObserver | undefined
+let diffHeaders: ResizeObserver | undefined
 
 // One observer for every header: copies each side's size to its header.
 function watchSide(side: HTMLElement) {
@@ -26,6 +27,42 @@ function watchSide(side: HTMLElement) {
 	})
 	sides.observe(side)
 	return () => sides!.unobserve(side)
+}
+
+// Omits a closed header's diff line ranges (", lines 25–27") when they
+// would crowd the title or exceed half the header width; counts remain.
+function fitDiff(header: HTMLElement) {
+	let lines = header.querySelector<HTMLElement>('.side .diff-lines')
+	if (!lines) {
+		header.classList.remove('compact-diff')
+		return
+	}
+	let flow = header.querySelector<HTMLElement>('.flow')
+	let side = header.querySelector<HTMLElement>('.side')
+	if (!flow || !side) return
+	let style = getComputedStyle(header)
+	let inner = header.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+	if (inner <= 0) return
+	header.classList.remove('compact-diff')
+	let status = side.querySelector<HTMLElement>('.status.diff')
+	let label = flow.querySelector<HTMLElement>('.label')
+	let stamp = flow.querySelector<HTMLElement>('.stamp')
+	let gap = parseFloat(getComputedStyle(side).columnGap) || 8
+	let edge = (label ?? stamp)?.getBoundingClientRect().right
+	let left = edge === undefined ? 0 : Math.max(0, edge - flow.getBoundingClientRect().left)
+	let sideWidth = side.getBoundingClientRect().width
+	let statusWidth = status ? Math.max(status.scrollWidth, status.getBoundingClientRect().width) : 0
+	let compact = left + 2 * gap + sideWidth > inner || statusWidth > inner / 2
+	header.classList.toggle('compact-diff', compact)
+	header.style.setProperty('--side-width', `${side.getBoundingClientRect().width}px`)
+}
+
+function watchDiffHeader(header: HTMLElement) {
+	diffHeaders ??= new ResizeObserver((entries) => {
+		for (let { target } of entries) fitDiff(target as HTMLElement)
+	})
+	diffHeaders.observe(header)
+	return () => diffHeaders!.unobserve(header)
 }
 
 // `hidden`: the text lines a closed card leaves out. `peek`: a closed
@@ -45,7 +82,7 @@ export function CardHeader(props: {
 	hidden?: number
 	peek?: number
 	children?: JSX.Element
-	result?: { output: string; diff?: string; ms?: number; isError?: boolean; interrupted?: 'canceled' | 'stopped' }
+	result?: DiffSource & { ms?: number; interrupted?: 'canceled' | 'stopped' }
 	bash?: boolean
 	allExits?: boolean
 }) {
@@ -66,7 +103,7 @@ export function CardHeader(props: {
 	let count = () => (props.lines === undefined ? undefined : `${props.lines} line${props.lines === 1 ? '' : 's'}`)
 	let more = () => [count(), rest()].filter(Boolean).join(', ')
 	// An EDIT's counts and changed lines, as in the terminal.
-	let stats = () => (props.result?.diff && !props.result.isError ? diff.stats(props.result.diff) : undefined)
+	let stats = () => (props.result ? diff.resultStats(props.result) : undefined)
 	// An open card's diff stats get their own row under the title.
 	let split = () => !!(props.open && stats())
 	let diffStatus = (s: () => NonNullable<ReturnType<typeof stats>>) => (
@@ -79,15 +116,31 @@ export function CardHeader(props: {
 			<Show when={s().removed}>
 				<span class="del">−{s().removed}</span>
 			</Show>
-			, {s().lines}
+			<Show when={s().lines}>{(lines) => <span class="diff-lines">, {lines()}</span>}</Show>
 			{rest() ? `, ${rest()}` : ''})
 		</span>
 	)
 	let lineCount = () => <Show when={stats() && count()}>{(c) => <span class="status line-count">({c()})</span>}</Show>
+	let header: HTMLElement | undefined
 	let side: HTMLSpanElement | undefined
 	onSettled(() => (props.inline || !side ? undefined : watchSide(side)))
+	createEffect(
+		() => [!props.inline && !split() && stats()?.lines, label()] as const,
+		([hasLines]) => {
+			if (!header) return
+			if (!hasLines) {
+				header.classList.remove('compact-diff')
+				return
+			}
+			fitDiff(header)
+			return watchDiffHeader(header)
+		},
+	)
 	return (
-		<header class={['CardHeader', props.name === undefined ? 'who' : 'head', props.inline ? 'inline' : '']}>
+		<header
+			ref={(el) => (header = el)}
+			class={['CardHeader', props.name === undefined ? 'who' : 'head', props.inline ? 'inline' : '']}
+		>
 			<span class="flow">
 				<Show when={props.time || props.name}>
 					<Show when={props.name !== undefined} fallback={<span class="stamp">{props.time}</span>}>

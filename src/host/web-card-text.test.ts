@@ -42,13 +42,33 @@ browserTest(
 				ts,
 			})
 		}
+		// Presented agy edit with a normal path and one with a very long path.
+		let agyDiff = ' 41 ctx\n-42 old\n+42 new\n+43 more'
+		let longPath = `src/${'deeply-nested/'.repeat(9)}very-long-file-name.ts`
+		for (let [name, path] of [
+			['agy-short', 'src/host/tools/send.ts'],
+			['agy-long', longPath],
+		] as const) {
+			history.append(id, {
+				type: 'assistant',
+				block: {
+					type: 'hosted_tool',
+					id: name,
+					name: 'edit_file',
+					input: { Path: `/tmp/${path}` },
+					output: agyDiff,
+					presentation: { title: `edit ${path}`, blocks: [{ kind: 'diff', text: agyDiff }], readOnly: false },
+				},
+				ts,
+			})
+		}
 		history.append(id, { type: 'turn_end', status: 'completed', usage: {}, ts })
 		let b = await browser()
 		try {
 			await server.serve()
 			web.start()
 			await b.call('Page.navigate', { url: `${base()}/${id}?auth=${webAuth.issue()}` })
-			await b.waitFor(`document.querySelectorAll('.Card.tool .status.diff').length === 2`)
+			await b.waitFor(`document.querySelectorAll('.Card.tool .status.diff').length === 4`)
 			for (let [width, height] of [
 				[320, 760],
 				[390, 800],
@@ -65,7 +85,7 @@ browserTest(
 					if (open) await b.evaluate(`document.querySelectorAll('.Card.tool .mark').forEach(b => b.click())`)
 					await b.evaluate(`new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`)
 					let rows = await b.evaluate(
-						`Array.from(document.querySelectorAll('.Card.tool'), c => { let h = c.querySelector('.CardHeader'), flow = h.querySelector('.flow').getBoundingClientRect(), status = h.querySelector('.status.diff').getBoundingClientRect(), link = h.querySelector('.link').getBoundingClientRect(), stamp = h.querySelector('.stamp').getBoundingClientRect(); return { flowWidth: flow.width, statusWidth: status.width, separated: status.top >= flow.bottom - 1, linkClear: (c.classList.contains('open') ? [...h.querySelector('.title').getClientRects()] : [flow]).every(r => r.right <= link.left || r.top >= link.bottom - 1), stampFits: stamp.right <= flow.right, rowHeight: h.getBoundingClientRect().height, compactHeight: 22 + parseFloat(getComputedStyle(h).lineHeight) / 2, fits: c.scrollWidth <= c.clientWidth, stats: h.querySelector('.status.diff').textContent, title: h.querySelector('.title').textContent }; })`,
+						`Array.from(document.querySelectorAll('.Card.tool'), c => { let h = c.querySelector('.CardHeader'), flow = h.querySelector('.flow').getBoundingClientRect(), status = h.querySelector('.status.diff').getBoundingClientRect(), lines = h.querySelector('.diff-lines'), linkEl = h.querySelector('.link'), link = linkEl.getBoundingClientRect(), linkTextBottom = link.bottom - parseFloat(getComputedStyle(linkEl).paddingBottom), stamp = h.querySelector('.stamp').getBoundingClientRect(); return { flowWidth: flow.width, statusWidth: status.width, separated: status.top >= flow.bottom - 1, linkClear: (c.classList.contains('open') ? [...h.querySelector('.title').getClientRects()] : [flow]).every(r => r.right <= link.left || r.top >= linkTextBottom - 1), stampFits: stamp.right <= flow.right, rowHeight: h.getBoundingClientRect().height, compactHeight: 22 + parseFloat(getComputedStyle(h).lineHeight) / 2, fits: c.scrollWidth <= c.clientWidth, stats: h.querySelector('.status.diff').textContent, visibleStats: h.querySelector('.status.diff').innerText, linesShown: !!lines && getComputedStyle(lines).display !== 'none', title: h.querySelector('.title').textContent }; })`,
 					)
 					for (let row of rows) {
 						expect(row.fits).toBe(true)
@@ -74,12 +94,27 @@ browserTest(
 						if (open) {
 							expect(row.separated).toBe(true)
 							expect(row.flowWidth).toBeGreaterThan(width! / 2)
+							expect(row.linesShown).toBe(true)
 						} else {
 							expect(row.flowWidth).toBeGreaterThan(row.statusWidth)
 							expect(row.rowHeight).toBe(row.compactHeight)
 						}
 					}
 					expect(rows[1].stats).toContain('120')
+					if (!open) {
+						if (width === 1200) {
+							expect(rows[0].linesShown).toBe(true)
+							expect(rows[1].linesShown).toBe(true)
+							expect(rows[2].linesShown).toBe(true)
+							expect(rows[3].linesShown).toBe(false)
+							expect(rows[3].visibleStats).toBe('(+2 −1)')
+						} else if (width === 390) {
+							expect(rows[0].linesShown).toBe(true)
+							expect(rows[1].linesShown).toBe(false)
+							expect(rows[1].visibleStats).toBe('(+10 −10)')
+							expect(rows[3].linesShown).toBe(false)
+						}
+					}
 				}
 				await b.evaluate(`document.querySelectorAll('.Card.tool .mark').forEach(b => b.click())`)
 			}

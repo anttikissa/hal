@@ -4,7 +4,7 @@
 
 import { bashResult } from '../common/bash-result.ts'
 import { colors, type Style } from '../common/colors.ts'
-import { diff } from '../common/diff.ts'
+import { diff, type DiffSource } from '../common/diff.ts'
 import { settings } from '../common/settings.ts'
 import { strings } from '../common/strings.ts'
 import type { Verbosity } from '../common/card.ts'
@@ -17,6 +17,20 @@ import { diffView } from './diff-view.ts'
 import { itemView, type Look } from './item-view.ts'
 import { presentationView } from './tool-presentation.ts'
 import { resolve } from 'path'
+
+// Plain header text of a tool call (timestamp + title), for width sizing.
+function titleText(item: Item & { type: 'tool' }, look: Look): string {
+	let prefix = titles.stamp(item.ts, '')
+	if (toolDetails.fullCommand(item.name, item.input)) return prefix + ansi.clean(String(item.input.command))
+	let title = look.wait
+		? ansi.clean(look.wait.map((p) => (typeof p === 'string' ? p : p.text)).join(''))
+		: ansi.clean(
+				look.result?.presentation?.title ??
+					item.presentation?.title ??
+					toolDetails.headline(item.name, item.input, look.result?.output).text,
+			)
+	return prefix + title
+}
 
 // A call's rows. Its result's status and the activity cell sit at the
 // right of the first row (frame.ref), which look.headerWidth leaves.
@@ -149,7 +163,7 @@ function result(
 	// counts toward its short rows like a call's title; frame.itemRows
 	// puts its status and its call's link there.
 	let title = !tool && look.call?.title ? `Result of: ${ansi.clean(look.call.title)}` : undefined
-	let status = stamp ? toolView.resultStatus(item, !!call, style) : ''
+	let status = stamp ? toolView.resultStatus(item, !!call, style, undefined, false, Math.floor(width / 2)) : ''
 	let head = title && ansi.heading(strings.clipVisual(titles.stamp(item.ts, title), look.headerWidth ?? width), style)
 	let max = look.full
 		? Infinity
@@ -263,16 +277,24 @@ function status(
 // A finished call's status from its result; `bash`: a bash call's.
 // Steering's "(canceled)" or "(stopped, 50.2s)" is quiet: no failure.
 // `hidden`: its card shows no output, so the status counts its lines.
+// `room`: columns available for a diff status before omitting line ranges.
 function resultStatus(
-	item: { output: string; diff?: string; ms?: number; isError?: boolean; interrupted?: 'canceled' | 'stopped' },
+	item: DiffSource & { ms?: number; interrupted?: 'canceled' | 'stopped' },
 	bash: boolean,
 	style: Style | undefined,
 	limit?: string,
 	hidden = false,
+	room?: number,
 ): string {
 	let text = bashResult.interrupted(item)
 	if (text) return ansi.quiet(`(${text})`, style)
-	if (item.diff && !item.isError) return diffView.status(item.diff, style, bashResult.duration(item.ms))
+	let stats = diff.resultStats(item)
+	if (stats) {
+		let time = bashResult.duration(item.ms)
+		let full = diffView.status(stats, style, time, true)
+		if (room === undefined || !stats.lines || strings.visLen(full) <= room) return full
+		return diffView.status(stats, style, time, false)
+	}
 	let out = hidden ? (bash ? bashResult.display(item.output) : bashResult.trim(item.output)).replace(/\n$/, '') : ''
 	return toolView.status(
 		bashResult.failure(item, bash),
@@ -300,6 +322,7 @@ export const toolView = {
 	heads: new WeakMap<object, number>(),
 	// The Hal home for paths shown; main.ts sets hal --home.
 	home: resolve(import.meta.dir, '../..'),
+	titleText,
 	call,
 	result,
 	unsafe,

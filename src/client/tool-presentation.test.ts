@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test'
+import { strings } from '../common/strings.ts'
+import type { Item, Transcript } from '../common/transcript.ts'
+import { frame } from './frame.ts'
+import { plain, view } from './frame-fixture.test.ts'
 import { itemView } from './item-view.ts'
-import type { Item } from '../common/transcript.ts'
 
 const call: Item & { type: 'tool' } = {
 	type: 'tool',
@@ -39,4 +42,85 @@ test('tool cards use shared title and diffs and expose full failures', () => {
 	expect(text(failure, 'long').split('Failure details')).toHaveLength(301)
 	expect(text(failure, 'long')).toContain('EDIT attempted')
 	expect(text(failure, 'short')).toContain('Failure details')
+})
+
+test('EDIT headers show diff counts and omit line ranges when space lacks', () => {
+	let ts = new Date().toISOString()
+	let many = [6, 25, 28, 31, 37, 42, 59, 71, 100, 120].map((n) => `-${n}: old\n+${n}: new`).join('\n')
+	let one = ' 13 ctx\n-14 old\n+14 new\n+15 added'
+	let longPath = `src/${'nested-dir/'.repeat(12)}long-module-name.ts`
+	let items: Transcript['items'] = [
+		{
+			type: 'tool',
+			id: 'native',
+			name: 'edit',
+			input: { edits: [{ path: 'src/host/file-changes.ts' }] },
+			presentation: { title: 'edit file-changes.ts', blocks: [] },
+			key: '62',
+			ts,
+		},
+		{
+			type: 'tool-result',
+			id: 'native',
+			output: `== src/host/file-changes.ts@abcde ==\n${many}`,
+			presentation: {
+				title: 'edit file-changes.ts',
+				blocks: [{ kind: 'diff', text: { from: 0, to: 36 + many.length } }],
+			},
+			key: '63',
+			ts,
+		},
+		{
+			type: 'tool',
+			id: 'agy',
+			name: 'edit_file',
+			input: { Path: '/tmp/send.ts' },
+			presentation: { title: 'edit src/host/tools/send.ts', blocks: [{ kind: 'diff', text: one }], readOnly: false },
+			key: '64',
+			ts,
+		},
+		{
+			type: 'tool-result',
+			id: 'agy',
+			output: one,
+			presentation: { title: 'edit src/host/tools/send.ts', blocks: [{ kind: 'diff', text: one }], readOnly: false },
+			key: '64.1',
+			ts,
+		},
+		{
+			type: 'tool',
+			id: 'long',
+			name: 'edit_file',
+			input: { Path: `/tmp/${longPath}` },
+			presentation: { title: `edit ${longPath}`, blocks: [{ kind: 'diff', text: one }], readOnly: false },
+			key: '65',
+			ts,
+		},
+		{
+			type: 'tool-result',
+			id: 'long',
+			output: one,
+			presentation: { title: `edit ${longPath}`, blocks: [{ kind: 'diff', text: one }], readOnly: false },
+			key: '65.1',
+			ts,
+		},
+	]
+	let v = view([])
+	v.transcript!.items = items
+	for (let cols of [40, 60, 80, 120]) {
+		let rows = plain(frame.build(v, cols).lines)
+		let nativeHead = rows.find((r) => r.includes('t62'))!
+		let agyHead = rows.find((r) => r.includes('t64'))!
+		let longHead = rows.find((r) => r.includes('t65'))!
+		for (let h of [nativeHead, agyHead, longHead]) expect(strings.visLen(h)).toBeLessThanOrEqual(cols)
+		expect(nativeHead).toContain('edit file-')
+		expect(nativeHead).toContain('+10 −10')
+		if (cols === 120) expect(nativeHead).toContain('lines 6, 25')
+		else expect(nativeHead).not.toContain('lines ')
+		expect(agyHead).toContain('+2 −1')
+		if (cols >= 80) expect(agyHead).toContain('lines 14–15')
+		else expect(agyHead).not.toContain('lines ')
+		expect(longHead).toContain('(+2 −1)')
+		expect(longHead).not.toContain('lines ')
+	}
 })

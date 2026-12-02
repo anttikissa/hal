@@ -133,7 +133,15 @@ function itemRows(
 		status = toolView.status(bashResult.exit(item.text), undefined, style)
 	// Apart from its call, a result shows its status and its call's id.
 	let call = item.type === 'tool-result' && !tool ? (look.call?.key ?? calls?.get(item.id)) : undefined
-	if (item.type === 'tool-result' && !tool) status = toolView.resultStatus(item, !!calls?.get(item.id), style)
+	if (item.type === 'tool-result' && !tool)
+		status = toolView.resultStatus(
+			item,
+			!!calls?.get(item.id),
+			style,
+			undefined,
+			false,
+			Math.floor(ansi.inner(cols, ansi.side()) / 2),
+		)
 	// The web address is in every item's link: a server that bound after
 	// the first paint (another port) must reach rows laid out before it.
 	let scroll = frame.scrolls(item, look.now) ? look.now : ''

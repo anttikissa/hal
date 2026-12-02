@@ -743,9 +743,12 @@
 			}
 			.CardHeader .status.diff {
 				min-width: 0;
-				max-width: 30vw;
+				max-width: 50vw;
 				overflow: hidden;
 				text-overflow: ellipsis;
+			}
+			.CardHeader.compact-diff .side .diff-lines {
+				display: none;
 			}
 			/* An open card's diff stats take their own row under the title. */
 			.CardHeader > .status.diff {

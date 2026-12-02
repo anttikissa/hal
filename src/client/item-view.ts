@@ -462,7 +462,6 @@ function place(
 	let ref = itemView.ref(item, session, call)
 	// On a very narrow terminal the text needs every column.
 	if (ref && width < 4 * strings.visLen(ref.text)) ref = undefined
-	if (item.type === 'tool' && item.name === 'edit') status = strings.clipVisual(status, Math.floor(width / 3))
 	let link = ref ? ansi.heading(`\x1b]8;;${ansi.webUrl(ref.href)}\x07${ref.text}${ansi.LINK_OFF}`, style) : ''
 	let end = status && link ? `${status} ${link}` : status || link
 	let mark = (lines: string[], at: number) => {
