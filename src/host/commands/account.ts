@@ -1,6 +1,6 @@
 // /account: this session moves to a chosen login of its model's provider,
-// or to the next one. Rotation still leaves it once it is rate limited or
-// broken (auth.ts, agy-accounts.ts).
+// or to the next one. Claude and ChatGPT rotation still leaves it once it
+// is rate limited or broken (auth.ts); agy never rotates (agy-accounts.ts).
 
 import { agyAccounts } from '../agy-accounts.ts'
 import { auth, type Kind } from '../auth.ts'
@@ -52,6 +52,8 @@ export const command: SlashCommand = {
 			if (i < 0) return { error: `${id}: no such ${kind} account; accounts are ${list.map((a) => a.id).join(', ')}` }
 		} else i = (list.findIndex((a) => a.name === now) + 1) % list.length
 		picked.set(key, list[i]!.name)
+		// Wakes a turn waiting out the old agy account's quota.
+		if (kind === 'agy') auth.state.logins++
 		if (sessions.state.open.has(ctx.sessionId))
 			host.broadcast(ctx.sessionId, { type: 'turn-stats', sessionId: ctx.sessionId, stats: stats.of(ctx.sessionId) })
 		let label = list[i]!.id === list[i]!.name ? list[i]!.name : `${list[i]!.id} ${list[i]!.name}`

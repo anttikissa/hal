@@ -37,7 +37,7 @@ function plan(id: string, model: string): Plan | undefined {
 	if (kind === 'agy') {
 		try {
 			let list = agyAccounts.list()
-			let next = agyAccounts.next(parsed!.model, id)
+			let next = agyAccounts.next(id)
 			if (!next) return undefined
 			let i = list.findIndex((a) => a.name === next.name)
 			if (i < 0) return undefined

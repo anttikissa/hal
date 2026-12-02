@@ -1,6 +1,6 @@
 // First-class agy accounts: auth.ason references, /login agy, /logout,
 // /status, /account, stats.plan, intro wizard, clean 429 errors, and
-// ACP-log error extraction + rotation on Verification Required (task xbp).
+// ACP-log error extraction; a session never leaves its account (task xbp).
 
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
@@ -98,7 +98,7 @@ test('auth.ason agy entries drive listing, slots, stats.plan, /account, /status 
 	expect(stats.plan('s1', 'agy/gemini-4-neon')).toMatchObject({ account: 'y2', accounts: 2 })
 	limits.set(limits.key('agy', 'first@example.com'), now + 3600_000)
 	limits.set(limits.key('agy', 'second@example.com'), now + 7200_000)
-	expect(stats.plan('s1', 'agy/gemini-4-neon')).toMatchObject({ account: 'y1', accounts: 2 })
+	expect(stats.plan('s1', 'agy/gemini-4-neon')).toMatchObject({ account: 'y2', accounts: 2 })
 	limits.forget('agy', 'second@example.com')
 
 	agyQuota.fetch = async (account) =>
@@ -171,7 +171,7 @@ process.exit(1)
 	expect(stored.accessToken).toBeUndefined()
 })
 
-test('ACP log parser extracts Google 403 VALIDATION_REQUIRED details and verify URL, and agy rotates without hiding errors', async () => {
+test('ACP log parser extracts Google 403 VALIDATION_REQUIRED details and verify URL; agy stays on its account', async () => {
 	let sampleLog = `I1124 16:35:45.826912 29 server_oauth.go:226] OAuth: authenticated successfully as lex.michaelis@gmail.com
 I1124 16:35:47.488813 204 http_helpers.go:987] Failed to make code assist backend request (https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary): {
   "error": {
@@ -204,9 +204,9 @@ E1124 16:35:48.133288 409 errorreport.go:282] agent executor error: generating a
 	expect(parsed.detail).toContain('https://accounts.google.com/v3/signin/continue?plt=TOKEN123')
 	expect(parsed.detail).toContain('https://support.google.com/accounts?p=al_alert')
 
-	// Full stream test: account 1 hits Verification Required (with ACP log),
-	// sets account 1 aside and asks to rotate; next pick selects account 2;
-	// account 2 hits quota -> clean 429 without raw {"resets_in_seconds":...} body.
+	// Full stream test: account 1 hits Verification Required (with ACP log)
+	// and the session stays on it until /account; account 2 hits quota ->
+	// clean 429 without raw {"resets_in_seconds":...} body, then waits.
 	let dir1 = `${home}/state/agy/one/gemini`
 	let dir2 = `${home}/state/agy/two/gemini`
 	mkdirSync(`${dir1}/antigravity-cli/log`, { recursive: true })
@@ -270,17 +270,21 @@ for await (let chunk of Bun.stdin.stream()) {
 		return events
 	}
 
-	// Attempt 1: account one needs verification -> error with full link + rotates.
+	// Account one needs verification: the error has the full link and ends
+	// the turn; the next request stays on account one.
 	let e1 = await collect()
 	expect(e1).toHaveLength(1)
-	expect(e1[0]).toMatchObject({ type: 'error', status: 403, failure: 'auth', retryAt: now })
+	expect(e1[0]).toMatchObject({ type: 'error', status: 403 })
+	expect((e1[0] as any).failure).toBeUndefined()
 	expect((e1[0] as any).message).toContain('https://accounts.google.com/v3/signin/continue?plt=TOKEN123')
-	expect(turnPolicy.mayRetry('agy', e1[0] as any)).toBe(true)
+	expect(turnPolicy.mayRetry('agy', e1[0] as any)).toBe(false)
 	expect(agyAccounts.verifyOf('one@example.com')?.url).toBe(
 		'https://accounts.google.com/v3/signin/continue?plt=TOKEN123',
 	)
+	expect(await collect()).toMatchObject([{ type: 'error', status: 403 }])
 
-	// Attempt 2: rotates to account two and succeeds.
+	// /account moves it to account two.
+	accountCmd.run('y2', undefined, { ...ctx, sessionId: s.id })
 	let e2 = await collect()
 	expect(e2).toEqual([
 		{ type: 'text', text: 'hello from two' },
@@ -296,15 +300,21 @@ for await (let chunk of Bun.stdin.stream()) {
 	expect((e3[1] as any).message).toContain('Individual quota reached. Resets in 1h2m3s.')
 	expect(limits.on('agy/gemini-4-neon', 'two@example.com')).toBe(now + (3600 + 120 + 3) * 1000)
 
-	// Explicitly picking account one after verifying in browser succeeds and clears the hold.
-	agyAccounts.state.picked.set(s.id, 'one@example.com')
-	let e4 = await collect('verified-now')
-	expect(e4).toEqual([
+	// The session waits for account two's reset, never rotating; once account
+	// one is verified, the error names the /account switch to it.
+	let limited = { type: 'error', failure: 'limited', retryAt: now + (3600 + 120 + 3) * 1000 }
+	expect(await collect()).toMatchObject([limited])
+	agyAccounts.verified('one@example.com')
+	let e4 = await collect()
+	expect(e4).toMatchObject([limited])
+	expect((e4[0] as any).message).toContain('/account y1 switches to one@example.com')
+
+	// Picking account one after verifying in browser succeeds.
+	accountCmd.run('y1', undefined, { ...ctx, sessionId: s.id })
+	expect(await collect('verified-now')).toEqual([
 		{ type: 'text', text: 'hello from one' },
 		{ type: 'done', reason: 'end' },
 	])
-	expect(agyAccounts.verifyOf('one@example.com')).toBeUndefined()
-
 	// If account one is the only account and hits Verification Required, turn ends in error (no retry loop).
 	writeAuth({ agy: { email: 'one@example.com', geminiDir: dir1 } })
 	auth.close()

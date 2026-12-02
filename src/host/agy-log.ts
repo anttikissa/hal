@@ -9,7 +9,6 @@ import { homedir } from 'os'
 import type { ErrorEvent, Usage } from '../common/blocks.ts'
 import { strings } from '../common/strings.ts'
 import { agyAccounts } from './agy-accounts.ts'
-import { clock } from './clock.ts'
 
 export type AgyLogFailure = {
 	message: string
@@ -196,18 +195,15 @@ function warningError(
 	logPath: string | undefined,
 	offset: number,
 	account: string,
-	sessionId: string,
 ): ErrorEvent | undefined {
 	let parsed = agyLog.parseFailure(agyLog.readFrom(logPath, offset))
 	if (agyLog.isVerification(warning) || parsed?.reason === 'VALIDATION_REQUIRED') {
 		let message = parsed?.detail ?? `Verification required${logPath ? ` (see ${logPath})` : ''}`
-		agyAccounts.needsVerification(account, parsed?.message ?? 'Verification required', parsed?.url, sessionId)
-		let rotate = agyAccounts.hasOther(account)
+		agyAccounts.needsVerification(account, parsed?.message ?? 'Verification required', parsed?.url)
 		return {
 			type: 'error',
-			message,
+			message: `${message}\nVerify in a browser, or switch account with /account.`,
 			status: parsed?.code ?? 403,
-			...(rotate && { failure: 'auth', retryAt: clock.now() }),
 		}
 	}
 	if (!parsed) return undefined
