@@ -121,12 +121,12 @@ test('auth.ason agy entries drive listing, slots, stats.plan, /account, /status 
 	expect(readAuth().agy).toEqual([{ email: 'first@example.com', keychain: true }])
 })
 
-test('/login agy runs agy --login with SSH_CONNECTION and --gemini-dir, saves reference, never echoes code', async () => {
+test('/login agy runs agy --login with file token storage and --gemini-dir, saves reference, never echoes code', async () => {
 	let fakeAgy = `${home}/fake-agy.ts`
 	writeFileSync(
 		fakeAgy,
 		`let dir = process.argv[process.argv.indexOf('--gemini-dir') + 1] ?? ''
-if (!process.env.SSH_CONNECTION || !dir) { console.error('missing env/dir'); process.exit(2) }
+if (!process.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE || !dir) { console.error('missing env/dir'); process.exit(2) }
 process.stdout.write('Open this link in a browser to log in with Google:\\n\\n  https://accounts.google.com/o/oauth2/auth?state=abc\\n\\nThen paste the code:\\n')
 let text = await new Response(Bun.stdin.stream()).text()
 if (text.trim() === 'good-secret-code') {

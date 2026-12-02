@@ -1,7 +1,7 @@
 // Reads Antigravity (`agy`) 5h and weekly quota windows by invoking
 // `agy -p /quota --output-format json`. For accounts with a `geminiDir`,
 // runs agy under a temporary HOME with `.gemini` symlinked to that directory
-// and SSH_CONNECTION set so agy reads the account's file token instead of
+// and AGY_CLI_FORCE_FILE_TOKEN_STORAGE set so agy reads the account's file token instead of
 // the OS Keychain. Task xbp.
 
 import { mkdtempSync, rmSync, symlinkSync } from 'fs'
@@ -75,7 +75,7 @@ async function fetch(account: AgyAccount): Promise<Windows> {
 		try {
 			proc = Bun.spawn(args, {
 				cwd: tmpHome ?? tmpdir(),
-				env: tmpHome ? { ...process.env, HOME: tmpHome, SSH_CONNECTION: '127.0.0.1 1 127.0.0.1 22' } : process.env,
+				env: tmpHome ? { ...process.env, HOME: tmpHome, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' } : process.env,
 				stdin: 'ignore',
 				stdout: 'pipe',
 				stderr: 'pipe',

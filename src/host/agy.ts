@@ -107,7 +107,7 @@ function spawn(sessionId: string, cwd: string, skipPermissions: boolean, account
 		proc = Bun.spawn(args, {
 			cwd,
 			// Makes agy read the account's login from its gemini dir.
-			env: account.geminiDir ? { ...process.env, SSH_CONNECTION: '127.0.0.1 1 127.0.0.1 22' } : process.env,
+			env: account.geminiDir ? { ...process.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' } : process.env,
 			stdin: 'pipe',
 			stdout: 'pipe',
 			stderr: 'pipe',

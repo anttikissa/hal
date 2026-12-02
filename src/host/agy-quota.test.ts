@@ -113,7 +113,7 @@ test('parse converts remaining_fraction to used percent, drops epoch-zero resets
 	expect(() => agyQuota.parse(JSON.stringify({ status: 'ERROR', response: 'boom' }))).toThrow('boom')
 })
 
-test('fetch isolates geminiDir via temp HOME/.gemini + SSH_CONNECTION, cleans up, and feeds /status + INSPECT', async () => {
+test('fetch isolates geminiDir via temp HOME/.gemini + file token storage, cleans up, and feeds /status + INSPECT', async () => {
 	let dir2 = `${home}/state/agy/second/gemini`
 	mkdirSync(dir2, { recursive: true })
 	writeFileSync(`${dir2}/marker`, 'second-account')
@@ -125,7 +125,7 @@ test('fetch isolates geminiDir via temp HOME/.gemini + SSH_CONNECTION, cleans up
 import { join } from 'path'
 let markerPath = join(process.env.HOME ?? '', '.gemini', 'marker')
 if (existsSync(markerPath) && readFileSync(markerPath, 'utf8') === 'second-account') {
-	if (!process.env.SSH_CONNECTION) { console.error('missing SSH_CONNECTION'); process.exit(2) }
+	if (!process.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE) { console.error('missing AGY_CLI_FORCE_FILE_TOKEN_STORAGE'); process.exit(2) }
 	// Record the temp HOME so the test can confirm cleanup after exit.
 	await Bun.write(${JSON.stringify(`${home}/seen-tmp-home`)}, process.env.HOME ?? '')
 	process.stdout.write(JSON.stringify({

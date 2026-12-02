@@ -1,7 +1,7 @@
 // Several Google accounts for agy, recorded as non-secret references in
 // secrets/auth.ason (`agy`: `{ email, keychain: true }` for agy's own
 // Keychain login, or `{ email, geminiDir }` where agy stores its token
-// file via SSH_CONNECTION + --gemini-dir). Hal stores no Google secrets.
+// file via AGY_CLI_FORCE_FILE_TOKEN_STORAGE + --gemini-dir). Hal stores no Google secrets.
 // A session stays on its account until agy reports quota spent or account
 // verification required (limits.ason), then rotates to the next (task xbp).
 import { existsSync } from 'fs'

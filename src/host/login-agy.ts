@@ -1,4 +1,4 @@
-// /login agy: runs `SSH_CONNECTION=... agy acp --gemini-dir <dir> --login`
+// /login agy: runs `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1 agy acp --gemini-dir <dir> --login`
 // so agy keeps the Google OAuth token in its own file while Hal records
 // only `{ email, geminiDir }` in secrets/auth.ason.
 // The child process stays alive between showing the URL and receiving the
@@ -98,7 +98,7 @@ async function start(sessionId?: string): Promise<{ id: string; url: string }> {
 	let proc: ReturnType<typeof Bun.spawn>
 	try {
 		proc = Bun.spawn(args, {
-			env: { ...process.env, SSH_CONNECTION: '127.0.0.1 1 127.0.0.1 22' },
+			env: { ...process.env, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' },
 			stdin: 'pipe',
 			stdout: 'pipe',
 			stderr: 'pipe',
