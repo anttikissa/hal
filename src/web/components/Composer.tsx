@@ -172,7 +172,7 @@ export function Composer(props: {
 	let promptEditing = () => !!props.view.editing && !props.view.editing.queueEdit
 	let saving = () => !!props.view.transcript && !!queueEdit.current(props.view.transcript.meta.id)?.saving
 	let canSave = () => !!props.view.transcript && queueEdit.ready(props.view.transcript.meta.id)
-	let paused = () => props.view.transcript?.state.type === 'paused'
+	let paused = () => ['paused', 'error'].includes(props.view.transcript?.state.type ?? '')
 	// A typed draft goes with Send: the host clears a draft its prompt
 	// contains, so a nudge could swallow a draft such as 'Go'.
 	let nudgeable = () => !props.text.trim() && !!view.nudge(props.view, 0)
@@ -410,7 +410,7 @@ export function Composer(props: {
 
 const BUTTONS = {
 	pause: { icon: 'pause', name: 'Pause', label: 'Pause (Esc)', caption: 'Stop the turn for now. Continue resumes it.' },
-	continue: { icon: 'play', name: 'Continue', label: 'Continue', caption: 'Resume the paused turn.' },
+	continue: { icon: 'play', name: 'Continue', label: 'Continue', caption: 'Resume the paused or failed turn.' },
 	nudge: { icon: 'play', name: 'Nudge', label: 'Nudge', caption: 'Ask the model to keep going.' },
 	queue: { icon: 'queue', name: 'Queue', label: 'Queue', caption: 'Sent after this turn ends.' },
 	steer: {
