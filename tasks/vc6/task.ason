@@ -1,0 +1,7 @@
+{
+	title: 'Web scroll-to-bottom badge, color pulses, and state indicator',
+	spec: 'The web scroll-to-bottom button (ToBottom.tsx, to-bottom.ts) keeps a fixed circular target with a top-right corner badge counting newly appended messages while scrolled away (capped at 99+, resetting cleanly if the baseline row is removed by /clear or /rebase, unaffected by history prepends). When a new card, tool/turn error (including bash exits other than 0 and 1), question, or security approval arrives while away in the same session, the button pulses in that event theme color with a crisp expanding radar ring (~1.1s for cards, ~2s red for errors, respecting prefers-reduced-motion; silent on streaming deltas and tab switches). After the pulse settles, the button shows the resting state using Hal tab-bar semantics and a bottom-left centered SVG pip: reddish with × for error, yellow with ! for security approval/warning, green with ? for ordinary question, active card color with pulsing dot while working, muted with Ⅱ when paused, and calm regular color with no pip when done normally. All colors come from host-generated theme classes and variables. Terminal unchanged (web-only control).',
+	status: 'done',
+	needs: ['tzg'],
+	foldInto: ['tzg']
+}

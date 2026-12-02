@@ -32,8 +32,10 @@ import { scroll } from '../scroll.ts'
 import { target } from '../target.ts'
 import { view, type ViewState } from '../view.ts'
 import { transcriptRows, type Row } from '../transcript-rows.ts'
+import { toBottom } from '../to-bottom.ts'
 import { Card } from './Card.tsx'
 import { Question } from './Question.tsx'
+import { ToBottom } from './ToBottom.tsx'
 
 const none: Item[] = []
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a.size === b.size && [...a].every((k) => b.has(k))
@@ -144,12 +146,11 @@ export function Transcript(props: {
 			dispose()
 		}
 	})
-	// Scrolled well above the bottom: a pill on the cards' bar takes the
-	// reader back down. Checked on scroll and when rows change, since
-	// content growing below a still reader moves the bottom away.
+	// Scrolled well above the bottom: a floating button takes the reader
+	// back down, counts waiting messages, pulses in arriving message colors,
+	// and shows the resting state (ToBottom.tsx). Checked on scroll and when
+	// rows change, since content growing below a still reader moves the bottom away.
 	let [away, setAway] = createSignal(false)
-	let [pressed, setPressed] = createSignal(false)
-	let released: ReturnType<typeof setTimeout> | undefined
 	function jumpEnd() {
 		props.onEnd?.()
 		scroll.note('end')
@@ -159,26 +160,17 @@ export function Transcript(props: {
 			scroll.land(() => scroll.bottom())
 		}
 	}
-	function end() {
-		setPressed(true)
-		flush()
-		jumpEnd()
-		clearTimeout(released)
-		released = setTimeout(() => setPressed(false), 150)
-	}
 	let seen = new Map<string, string>()
 	let [missed, setMissed] = createSignal(0)
 	let check = () => {
 		if (!el) return
 		let above = start() + limit < all().length || scroll.gap(el) > scroll.awayPx
 		setAway(above)
-		let list = rows(),
-			key = id(),
-			last = list.at(-1)?.key
-		if (!last) return setMissed(0)
-		if (!above || !seen.has(key)) seen.set(key, last)
-		let index = list.findLastIndex((r) => r.key === seen.get(key))
-		setMissed(index < 0 ? 0 : list.length - index - 1)
+		let key = id()
+		let next = toBottom.missed(rows(), above, seen.get(key))
+		if (next.seen) seen.set(key, next.seen)
+		else seen.delete(key)
+		setMissed(next.count)
 	}
 	// Headers stick only on blocks over 10 lines tall, of every kind, and
 	// only while they fit in a third of the transcript: a long open title
@@ -318,6 +310,10 @@ export function Transcript(props: {
 	})
 	let open = (row: Row) => (row.item.type === 'question' && shared.formId === row.item.id ? row.item : undefined)
 	let waiting = (title: string) => toolDetails.waiting(title, props.view.transcript?.meta.id ?? '', items(), props.tabs)
+	let shownTab = createMemo(() => {
+		let key = id()
+		return key ? props.tabs?.find((t) => t.id === key) : undefined
+	})
 	return (
 		<>
 			<main class="Transcript" role="log" ref={(e) => (el = e)}>
@@ -368,30 +364,17 @@ export function Transcript(props: {
 					<Show when={!streaming() && !rows().length}>{line()}</Show>
 				</div>
 			</main>
-			<div class="to-bottom">
-				<Show when={away() || pressed()}>
-					<button
-						type="button"
-						aria-label={missed() ? `Scroll to the bottom: ${missed()} new cards` : 'Scroll to the bottom'}
-						data-count={missed() || undefined}
-						title="Scroll to the bottom"
-						data-activated={pressed() || undefined}
-						onPointerDown={() => {
-							clearTimeout(released)
-							setPressed(true)
-							flush()
-						}}
-						onPointerUp={() => setPressed(false)}
-						onPointerCancel={() => setPressed(false)}
-						onPointerLeave={() => setPressed(false)}
-						onClick={end}
-					>
-						<svg viewBox="0 0 24 24" aria-hidden="true">
-							<path d="M12 4v15m-7-7 7 7 7-7" />
-						</svg>
-					</button>
-				</Show>
-			</div>
+			<ToBottom
+				away={away()}
+				missed={missed()}
+				session={id()}
+				rows={rows()}
+				state={props.view.transcript?.state}
+				form={props.view.form?.form}
+				formId={props.view.form?.id}
+				tab={shownTab()}
+				onEnd={jumpEnd}
+			/>
 		</>
 	)
 }

@@ -255,54 +255,173 @@
 				height: 0;
 				z-index: 2;
 			}
-			/* The End button: a translucent circle (a pill with a count); the
-   arrow and ring stay at full strength. Pressed, it scales to 0.96 and
-   lights at once; released, the color fades back. */
+			/* The End button: a translucent circle with a corner badge for waiting
+   messages, a crisp arrival radar ring in the incoming message's theme
+   color, and a bottom-left status pip for resting states (error, security
+   approval, question, working, paused; calm regular color when done). */
 			.to-bottom button {
+				--btn-color: var(--title-fg);
+				--btn-fill: color-mix(in oklab, var(--canvas) 72%, transparent);
 				position: absolute;
-				right: 8px;
-				bottom: 8px;
+				right: max(12px, env(safe-area-inset-right));
+				bottom: 10px;
 				display: flex;
 				align-items: center;
 				justify-content: center;
-				gap: 5px;
-				min-width: 44px;
+				width: 44px;
 				height: 44px;
-				padding: 0 11px;
-				border-radius: 22px;
-				border: 1px solid currentColor;
-				color: var(--title-fg);
-				background: color-mix(in oklab, var(--canvas) 60%, transparent);
+				padding: 0;
+				border-radius: 50%;
+				border: 1px solid var(--btn-color);
+				color: var(--btn-color);
+				background-color: var(--btn-fill);
 				touch-action: manipulation;
 				transition:
 					scale 120ms var(--ease-out),
-					background-color 120ms var(--ease-out),
-					color 120ms var(--ease-out);
+					color 450ms ease,
+					border-color 450ms ease,
+					background-color 450ms ease;
 			}
 			@media (pointer: fine) {
 				.to-bottom button {
-					min-width: 40px;
+					width: 40px;
 					height: 40px;
-					padding: 0 9px;
+				}
+			}
+			.to-bottom button[data-status='error'] {
+				--btn-color: var(--error-fg);
+				--btn-fill: color-mix(in oklab, var(--error-fg) 18%, color-mix(in oklab, var(--canvas) 82%, transparent));
+			}
+			.to-bottom button[data-status='approval'],
+			.to-bottom button[data-status='warning'] {
+				--btn-color: var(--warning-fg);
+				--btn-fill: color-mix(in oklab, var(--warning-fg) 16%, color-mix(in oklab, var(--canvas) 82%, transparent));
+			}
+			.to-bottom button[data-status='question'] {
+				--btn-color: var(--done-fg);
+				--btn-fill: color-mix(in oklab, var(--done-fg) 16%, color-mix(in oklab, var(--canvas) 82%, transparent));
+			}
+			.to-bottom button[data-status='working'] {
+				--btn-color: var(--fg);
+				--btn-fill: color-mix(in oklab, var(--fg) 14%, color-mix(in oklab, var(--canvas) 82%, transparent));
+			}
+			.to-bottom button[data-status='paused'] {
+				--btn-color: var(--paused-fg);
+				--btn-fill: color-mix(in oklab, var(--canvas) 76%, transparent);
+			}
+			.to-bottom button[data-pulse='card'] {
+				--btn-color: var(--fg);
+			}
+			.to-bottom button[data-pulse='error'] {
+				--btn-color: var(--error-fg);
+			}
+			.to-bottom button[data-pulse='approval'] {
+				--btn-color: var(--warning-fg);
+			}
+			.to-bottom button[data-pulse='question'] {
+				--btn-color: var(--done-fg);
+			}
+			.to-bottom button[data-pulse] {
+				--btn-fill: color-mix(in oklab, var(--btn-color) 32%, var(--canvas));
+				transition-duration: 120ms;
+			}
+			@media (hover: hover) and (pointer: fine) {
+				.to-bottom button:hover {
+					background-color: color-mix(in oklab, var(--btn-color) var(--mix-hover), var(--btn-fill));
 				}
 			}
 			.to-bottom button:is(:active, [data-activated]) {
-				scale: 0.96;
+				scale: 0.95;
 				color: var(--canvas);
-				background: var(--title-fg);
+				background-color: var(--btn-color);
 				transition-duration: var(--snap-ms);
 			}
-			.to-bottom button[data-count]::after {
-				content: attr(data-count);
+			.to-bottom .pulse-ring {
+				position: absolute;
+				inset: -1px;
+				border-radius: 50%;
+				border: 1.5px solid var(--btn-color);
+				opacity: 0;
+				pointer-events: none;
 			}
-			.to-bottom svg {
+			.to-bottom .arrow {
 				width: 20px;
 				height: 20px;
+				display: block;
 				stroke: currentColor;
 				fill: none;
 				stroke-width: 1.75;
 				stroke-linecap: round;
 				stroke-linejoin: round;
+			}
+			.to-bottom .badge {
+				position: absolute;
+				top: -6px;
+				right: -6px;
+				min-width: 20px;
+				height: 20px;
+				padding: 0 5px;
+				border-radius: 10px;
+				display: grid;
+				place-items: center;
+				font-size: 11px;
+				font-weight: 500;
+				line-height: 1;
+				font-variant-numeric: tabular-nums;
+				background-color: var(--btn-color);
+				color: var(--canvas);
+				border: 1.5px solid var(--canvas);
+				pointer-events: none;
+				transition: background-color 450ms ease;
+			}
+			.to-bottom button[data-pulse] .badge,
+			.to-bottom button[data-pulse] .pip {
+				transition-duration: 120ms;
+			}
+			.to-bottom .pip {
+				position: absolute;
+				bottom: -4px;
+				left: -4px;
+				width: 18px;
+				height: 18px;
+				border-radius: 50%;
+				display: grid;
+				place-items: center;
+				background-color: var(--btn-color);
+				color: var(--canvas);
+				border: 1px solid var(--canvas);
+				pointer-events: none;
+				transition: background-color 450ms ease;
+			}
+			.to-bottom .pip svg {
+				width: 10px;
+				height: 10px;
+				display: block;
+				stroke: currentColor;
+				fill: none;
+				stroke-width: 1.65;
+				stroke-linecap: round;
+				stroke-linejoin: round;
+			}
+			.to-bottom .pip svg circle {
+				fill: currentColor;
+				stroke: none;
+			}
+			.to-bottom .pip.working {
+				width: 10px;
+				height: 10px;
+				bottom: -1px;
+				left: -1px;
+				animation: to-bottom-work 1.4s ease-in-out infinite;
+			}
+			@keyframes to-bottom-work {
+				0%,
+				100% {
+					background-color: var(--btn-color);
+				}
+				50% {
+					background-color: color-mix(in oklab, var(--btn-color) 42%, var(--canvas));
+				}
 			}
 			/* The Top jump's progress: a zero-height anchor under the tab strip,
    so the box floats over the transcript. It fades in from 400 to 600
@@ -369,6 +488,9 @@
 				}
 				.jump i {
 					display: none;
+				}
+				.to-bottom .pip.working {
+					animation: none;
 				}
 			}
 			@keyframes fade-in {
