@@ -607,6 +607,104 @@
 				color: var(--quiet);
 				--sel-back: var(--quiet);
 			}
+			.SubCalls {
+				display: flex;
+				flex-direction: column;
+			}
+			.ToolPresentation .SubCalls + section {
+				margin-top: 0.5lh;
+			}
+			.Card .subcalls-preview {
+				padding: 0 1ch var(--card-inset);
+			}
+			.SubCalls .subcall-row {
+				display: flex;
+				align-items: baseline;
+				gap: 1ch;
+				width: 100%;
+				padding: 0;
+				border: 0;
+				background: none;
+				color: inherit;
+				font: inherit;
+				text-align: left;
+				line-height: inherit;
+			}
+			.SubCalls .subcall-row.expandable {
+				cursor: pointer;
+			}
+			.SubCalls .subcall-row.expandable:hover {
+				text-decoration: underline;
+			}
+			.SubCalls .subcall-stamp {
+				flex: none;
+				color: var(--quiet);
+				white-space: pre;
+			}
+			.SubCalls .subcall-mark {
+				flex: none;
+				margin-left: 1ch;
+				color: var(--quiet);
+			}
+			.SubCalls .subcall-mark.error {
+				color: var(--error-fg);
+			}
+			.SubCalls .subcall-head {
+				flex: 1 1 auto;
+				min-width: 0;
+				overflow: hidden;
+				text-overflow: ellipsis;
+				white-space: nowrap;
+			}
+			.SubCalls .subcall-meta {
+				flex: none;
+				display: flex;
+				align-items: baseline;
+				gap: 1ch;
+				margin-left: auto;
+				white-space: pre;
+			}
+			.SubCalls .subcall-note {
+				color: var(--quiet);
+			}
+			.SubCalls .add {
+				color: var(--add-fg);
+				--sel-back: var(--add-fg);
+			}
+			.SubCalls .del {
+				color: var(--remove-fg);
+				--sel-back: var(--remove-fg);
+			}
+			.SubCalls .error {
+				color: var(--error-fg);
+			}
+			.SubCalls .subcall-detail {
+				margin: 0.25lh 0 0.5lh 3ch;
+				padding-left: 1ch;
+				border-left: 1px solid var(--rule);
+			}
+			.SubCalls .subcall-more {
+				align-self: flex-start;
+				margin-left: 3ch;
+				padding: 0;
+				border: 0;
+				background: none;
+				color: var(--quiet);
+				font: inherit;
+				cursor: pointer;
+			}
+			.SubCalls .subcall-more:hover {
+				text-decoration: underline;
+			}
+			.ToolPresentation .block-toggle button {
+				background: none;
+				color: inherit;
+				padding: 0.25lh 0;
+				text-decoration: underline;
+				border: 0;
+				font: inherit;
+				cursor: pointer;
+			}
 			.raw-tool button {
 				background: none;
 				color: inherit;

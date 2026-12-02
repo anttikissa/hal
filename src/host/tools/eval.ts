@@ -74,7 +74,7 @@ async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<To
 		calls: [],
 		commits: [],
 		images: [],
-		onSubCall: (entry) => ctx.onOutput?.(`${evalCard.formatLine(entry)}\n`),
+		onSubCall: (ev) => ctx.onOutput?.(evalCard.liveChunk(ev)),
 	}
 	let result = Promise.withResolvers<ToolOutput>()
 	let settled = false

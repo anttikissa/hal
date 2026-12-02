@@ -124,3 +124,77 @@ test('EDIT headers show diff counts and omit line ranges when space lacks', () =
 		expect(longHead).not.toContain('lines ')
 	}
 })
+
+test('EVAL streams live sub-calls and shows compact sub-call list in short mode', () => {
+	let ts = '2026-12-02T11:00:00.000Z'
+	let { toolPresentation } =
+		require('../common/tool-presentation.ts') as typeof import('../common/tool-presentation.ts')
+	let live =
+		toolPresentation.encodeLiveCall({ op: 'start', id: 's1', ts, name: 'read', headline: 'read this.ts:50-100' }) +
+		toolPresentation.encodeLiveCall({ op: 'end', id: 's1', status: 'done', ms: 12 }) +
+		toolPresentation.encodeLiveCall({ op: 'start', id: 's2', ts, name: 'write', headline: 'write that.ts' }) +
+		toolPresentation.encodeLiveCall({ op: 'end', id: 's2', status: 'done', ms: 20, added: 15, removed: 10 }) +
+		toolPresentation.encodeLiveCall({
+			op: 'start',
+			id: 's3',
+			ts,
+			name: 'bash',
+			headline: 'bash Run those.ts',
+			background: true,
+		})
+	let runningView = view([])
+	runningView.transcript!.items = [
+		{
+			type: 'tool',
+			id: 'ev1',
+			name: 'eval',
+			input: { code: '...', description: 'Do this and that' },
+			presentation: { title: 'eval Do this and that', blocks: [], readOnly: false },
+			partial: live,
+			key: '70',
+			ts,
+		},
+	]
+	let runningLines = plain(frame.build(runningView, 80).lines).join('\n')
+	expect(runningLines).toContain('> read this.ts:50-100')
+	expect(runningLines).toContain('> write that.ts')
+	expect(runningLines).toContain('(+15 -10)')
+	expect(runningLines).toContain('> bash Run those.ts')
+	expect(runningLines).toContain('(background)')
+
+	let settledView = view([])
+	settledView.transcript!.items = [
+		{
+			type: 'tool',
+			id: 'ev1',
+			name: 'eval',
+			input: { code: '...', description: 'Do this and that' },
+			presentation: { title: 'eval Do this and that', blocks: [], readOnly: false },
+			key: '70',
+			ts,
+		},
+		{
+			type: 'tool-result',
+			id: 'ev1',
+			output: 'ok',
+			presentation: {
+				title: 'eval Do this and that (1 read, 1 write, 1 bash)',
+				calls: [
+					{ id: 's1', ts, name: 'read', headline: 'read this.ts:50-100', status: 'done', ms: 12 },
+					{ id: 's2', ts, name: 'write', headline: 'write that.ts', status: 'done', ms: 20, added: 15, removed: 10 },
+					{ id: 's3', ts, name: 'bash', headline: 'bash Run those.ts', status: 'done', ms: 45_000, background: true },
+				],
+				blocks: [{ kind: 'code', language: 'typescript', label: 'Code', collapsed: true, text: '...' }],
+				readOnly: false,
+			},
+			key: '70.1',
+			ts,
+		},
+	]
+	let settledLines = plain(frame.build(settledView, 80).lines).join('\n')
+	expect(settledLines).toContain('eval Do this and that (1 read, 1 write, 1 bash)')
+	expect(settledLines).toContain('> read this.ts:50-100')
+	expect(settledLines).toContain('(+15 -10)')
+	expect(settledLines).toContain('(background; 45s)')
+	expect(settledLines).not.toContain('Code')
+})

@@ -2,11 +2,10 @@
 // calls, guessed aliases and MCP paths into Hal tool inputs, logs misses
 // to diag.log, throws teaching errors and records sub-calls for cards.
 import { blocks, type CommitBlock, type ToolCallBlock, type ToolResultBlock } from '../common/blocks.ts'
-import { toolDetails } from '../common/tool-details.ts'
 import { approval } from './approval.ts'
 import { blobs } from './blobs.ts'
 import { diag } from './diag.ts'
-import type { SubCall } from './eval-card.ts'
+import { evalCard, type SubCall, type SubCallEvent } from './eval-card.ts'
 import { nativeTool } from './native-tool.ts'
 import { tools, type Tool, type ToolContext } from './tools.ts'
 
@@ -14,7 +13,7 @@ export type EvalRunState = {
 	calls: SubCall[]
 	commits: CommitBlock[]
 	images: { mediaType: string; data: string; source?: string }[]
-	onSubCall?: (entry: SubCall) => void
+	onSubCall?: (ev: SubCallEvent) => void
 }
 
 // Documented convenience alias (`write`) plus observed/guessed aliases.
@@ -397,10 +396,22 @@ function unknownToolError(rawName: string, namespace: string, ctx: ToolContext):
 	} Available: ${names.join(', ')}`
 }
 
-async function runCall(call: ToolCallBlock, ctx: ToolContext, state: EvalRunState): Promise<string> {
-	let headline = toolDetails.headline(call.name, call.input).text
+async function runCall(call: ToolCallBlock, ctx: ToolContext, state: EvalRunState, alias?: string): Promise<string> {
+	let headline = evalCard.headline(call, alias)
 	if (approval.form(call, ctx.cwd, ctx.sessionId))
 		throw new Error(`needs approval; call ${call.name.toUpperCase()} directly instead: ${headline}`)
+	let displayName = alias === 'write' || alias === 'write_file' ? 'write' : call.name
+	let entry: SubCall = {
+		id: call.id,
+		ts: new Date().toISOString(),
+		name: displayName,
+		headline,
+		status: 'running',
+		readOnly: tools.readOnly(call.name, call.input),
+		...(call.name === 'bash' && call.input.background === true && { background: true }),
+	}
+	state.calls.push(entry)
+	state.onSubCall?.({ op: 'start', call: entry })
 	let start = performance.now()
 	let result: ToolResultBlock = await tools.run(call, {
 		...ctx,
@@ -409,22 +420,23 @@ async function runCall(call: ToolCallBlock, ctx: ToolContext, state: EvalRunStat
 		maxChars: evalSdk.intermediateMaxChars,
 		maxLines: Infinity,
 	})
-	let ms = Math.round(performance.now() - start)
+	entry.ms = Math.round(performance.now() - start)
 	if (result.commits?.length) state.commits.push(...result.commits)
 	for (let img of blocks.resultImages(result)) {
 		let stored = blobs.read(ctx.sessionId, img.blob)
 		if (stored) state.images.push({ mediaType: stored.mediaType, data: stored.bytes.toString('base64') })
 	}
-	let firstError = result.isError ? result.output.split('\n')[0]!.replace(/^Error:\s*/, '') : undefined
-	let entry: SubCall = {
-		name: call.name,
-		headline,
-		ms,
-		...(result.isError && { isError: true, error: firstError }),
-		...(call.name === 'edit' && !result.isError && { diff: result.output }),
+	if (result.isError) {
+		entry.status = 'error'
+		entry.error = result.output.split('\n')[0]!.replace(/^Error:\s*/, '')
+	} else {
+		entry.status = 'done'
+		if (call.name === 'edit') {
+			entry.diff = result.output
+			evalCard.applyDiffStats(entry, result.output)
+		}
 	}
-	state.calls.push(entry)
-	state.onSubCall?.(entry)
+	state.onSubCall?.({ op: 'end', call: entry })
 	if (result.isError) throw new Error(result.output)
 	if (call.name === 'bash') {
 		if (result.output === '[exit 0]') return ''
@@ -447,7 +459,7 @@ async function runSdk(
 ): Promise<string> {
 	let resolved = evalSdk.resolveSdk(name, args, ctx, namespace)
 	let call: ToolCallBlock = { type: 'tool_call', id: crypto.randomUUID(), ...resolved }
-	return evalSdk.runCall(call, ctx, state)
+	return evalSdk.runCall(call, ctx, state, name.toLowerCase())
 }
 
 export const evalSdk = {

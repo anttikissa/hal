@@ -8,12 +8,13 @@ import type { JSX } from '@solidjs/web'
 import { diff } from '../../common/diff.ts'
 import { titles } from '../../common/titles.ts'
 import { toolDetails } from '../../common/tool-details.ts'
-import type { ToolPresentation as Presentation } from '../../common/tool-presentation.ts'
+import { toolPresentation, type ToolPresentation as Presentation } from '../../common/tool-presentation.ts'
 import { folds } from '../folds.ts'
 import type { Row } from '../transcript-rows.ts'
 import type { Shown } from '../view.ts'
 import { CardHeader } from './CardHeader.tsx'
 import { Disclosure } from './Disclosure.tsx'
+import { SubCalls } from './SubCalls.tsx'
 import { ToolCommand } from './ToolCommand.tsx'
 import { ToolPresentation } from './ToolPresentation.tsx'
 
@@ -68,7 +69,12 @@ export function ToolBody(props: {
 							</Show>
 						</>,
 					)}
-					<Show when={!props.row.result && item.partial}>{(output) => <div>{output()}</div>}</Show>
+					<Show when={!props.row.result && item.partial}>
+						{(output) => {
+							let live = toolPresentation.parseLiveCalls(output())
+							return live ? <SubCalls calls={live} /> : <div>{output()}</div>
+						}}
+					</Show>
 					<div class="raw-tool">
 						<Disclosure
 							name="Raw call and result"

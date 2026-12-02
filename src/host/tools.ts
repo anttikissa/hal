@@ -285,11 +285,28 @@ async function run(call: ToolCallBlock, ctx: ToolContext): Promise<ToolResultBlo
 				result.outputBlob = blob
 			},
 		)
-	if (result.presentation && result.output && !result.isError)
-		result.presentation = {
-			...result.presentation,
-			blocks: [...result.presentation.blocks, { kind: 'text', text: { from: 0, to: result.output.length } }],
+	if (result.presentation && result.output && !result.isError) {
+		if (result.presentation.calls) {
+			let lines = result.output.split('\n').length
+			let big = lines > 10 || result.output.length > 600
+			let outBlock = {
+				kind: 'text' as const,
+				label: `Output (${lines} line${lines === 1 ? '' : 's'})`,
+				...(big && { collapsed: true }),
+				text: { from: 0, to: result.output.length },
+			}
+			let codeIdx = result.presentation.blocks.findIndex((b) => b.kind === 'code' && b.collapsed)
+			let nextBlocks = [...result.presentation.blocks]
+			if (codeIdx >= 0) nextBlocks.splice(codeIdx, 0, outBlock)
+			else nextBlocks.push(outBlock)
+			result.presentation = { ...result.presentation, blocks: nextBlocks }
+		} else {
+			result.presentation = {
+				...result.presentation,
+				blocks: [...result.presentation.blocks, { kind: 'text', text: { from: 0, to: result.output.length } }],
+			}
 		}
+	}
 	// Only a time worth showing (1 s or more, task wm0) is kept.
 	let ms = Math.round(performance.now() - start)
 	if (ms >= 1000) result.ms = ms

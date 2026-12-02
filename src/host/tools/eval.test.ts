@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
+import { toolPresentation } from '../../common/tool-presentation.ts'
 import { useHost } from '../host-fixture.test.ts'
 import { sessions } from '../sessions.ts'
 import { tools } from '../tools.ts'
@@ -72,17 +73,47 @@ return { hasHal: text.includes('hal'), hit: hit.includes('a.txt'), lines: big.tr
 	expect(res.output).toContain('hasHal: true')
 	expect(res.output).toContain('hit: true')
 	expect(res.output).toContain('lines: 250')
-	expect(res.output).toContain('first: "1"')
-	expect(res.output).toContain('[exit 2]')
+	expect(res.output).toContain('first: 1')
+	expect(res.output).toContain('--- bad ---\n[exit 2]\nboom')
 	expect(readFileSync(`${dir}/a.txt`, 'utf8')).toBe('hello\nhal\n')
-	expect(streamed.join('')).toContain('> edit a.txt')
-	expect(streamed.join('')).toContain('> bash seq 1 250')
-	expect(res.presentation?.title).toBe('eval test sdk (6 calls)')
-	// Order: code -> sub-calls -> diffs -> output
-	expect(res.presentation?.blocks[0]?.kind).toBe('code')
-	expect(res.presentation?.blocks[1]?.kind).toBe('text')
+	let live = toolPresentation.parseLiveCalls(streamed.join(''))
+	expect(live?.map((c) => c.headline)).toEqual([
+		'write a.txt',
+		'edit a.txt',
+		'read a.txt',
+		'grep "hal" in a.txt',
+		'bash seq 1 250',
+		'bash echo boom; exit 2',
+	])
+	expect(live?.every((c) => c.status === 'done')).toBe(true)
+	expect(res.presentation?.title).toBe('eval test sdk (1 write, 1 edit, 1 read, 1 grep, 2 bash)')
+	expect(res.presentation?.readOnly).toBe(false)
+	expect(res.presentation?.calls?.length).toBe(6)
+	expect(res.presentation?.calls?.[0]?.added).toBe(2)
+	expect(res.presentation?.calls?.[0]?.removed).toBe(0)
+	expect(res.presentation?.calls?.[1]?.added).toBe(1)
+	expect(res.presentation?.calls?.[1]?.removed).toBe(1)
+	// Order: diffs -> output -> collapsed code
 	expect(res.presentation?.blocks.some((b) => b.kind === 'diff')).toBe(true)
-	expect(res.presentation?.blocks.at(-1)?.kind).toBe('text')
+	expect(res.presentation?.blocks.at(-1)).toMatchObject({ kind: 'code', collapsed: true })
+
+	// Pure read-only codemode batch preserves read line ranges, readOnly look, and collapses large output.
+	let ro = await tools.run(
+		{
+			type: 'tool_call',
+			id: 'c-ro',
+			name: 'eval',
+			input: {
+				code: `return { a: await read('a.txt:1-2'), big: Array.from({ length: 30 }, (_, i) => 'line ' + i).join('\\n') }`,
+				description: 'read only',
+			},
+		},
+		ctx(),
+	)
+	expect(ro.presentation?.readOnly).toBe(true)
+	expect(ro.presentation?.title).toBe('eval read only (1 read)')
+	expect(ro.presentation?.calls?.[0]?.headline).toBe('read a.txt:1-2')
+	expect(ro.presentation?.blocks.find((b) => b.kind === 'text')?.collapsed).toBe(true)
 })
 
 test('codemode gives teaching errors, summarizes completed calls on mid-script error, awaits unawaited calls, and enforces approval', async () => {
@@ -108,7 +139,7 @@ test('codemode gives teaching errors, summarizes completed calls on mid-script e
 	)
 	expect(mid.isError).toBe(true)
 	expect(mid.output).toContain('1 sub-call already completed before error')
-	expect(mid.output).toContain('> edit ok.txt')
+	expect(mid.output).toContain('> write ok.txt')
 	expect(mid.output).toContain('× edit ok.txt')
 	expect(mid.presentation?.blocks.some((b) => b.kind === 'diff')).toBe(true)
 

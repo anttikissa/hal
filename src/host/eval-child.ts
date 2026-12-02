@@ -99,8 +99,34 @@ function compile(code: string): string {
 	}
 }
 
+function hasMultiline(v: unknown): boolean {
+	if (typeof v === 'string') return v.includes('\n')
+	if (Array.isArray(v)) return v.some((x) => typeof x === 'string' && x.includes('\n'))
+	return false
+}
+
 function show(value: unknown): string {
-	return typeof value === 'string' ? value : Bun.inspect(value)
+	if (typeof value === 'string') return value
+	if (Array.isArray(value) && value.some((v) => typeof v === 'string' && v.includes('\n')))
+		return value.map((v) => (typeof v === 'string' ? v.replace(/\n$/, '') : Bun.inspect(v))).join('\n\n')
+	if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+		let entries = Object.entries(value as Record<string, unknown>)
+		if (entries.some(([, v]) => hasMultiline(v))) {
+			let out: string[] = []
+			let prevSection = false
+			for (let [k, v] of entries) {
+				let section = hasMultiline(v)
+				let text = section
+					? `--- ${k} ---\n${show(v).replace(/\n$/, '')}`
+					: `${k}: ${typeof v === 'string' ? v : Bun.inspect(v)}`
+				if (out.length) out.push(section || prevSection ? '\n\n' : '\n')
+				out.push(text)
+				prevSection = section
+			}
+			return out.join('')
+		}
+	}
+	return Bun.inspect(value)
 }
 
 function failure(e: unknown): string {

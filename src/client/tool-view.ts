@@ -62,12 +62,13 @@ function call(item: Item & { type: 'tool' }, width: number, fold: Verbosity, loo
 					item.presentation?.title ??
 					toolDetails.headline(item.name, item.input, look.result?.output).text,
 			)
+	let style = itemView.toolStyle(item.name, look.result?.presentation ?? item.presentation)
 	let head = ansi.heading(
 		toolView.linked([toolView.unsafe(strings.clipVisual(prefix + title, hw), item, hw)], look.wait)[0]!,
-		itemView.itemStyle(item),
+		style,
 	)
 	if (item.presentation || item.presentationError || look.result?.presentation || look.result?.presentationError) {
-		let rows = presentationView.call(item, head, width, fold, look.result, itemView.itemStyle(item))
+		let rows = presentationView.call(item, head, width, fold, look.result, style)
 		toolView.heads.set(item, rows.length)
 		return rows
 	}

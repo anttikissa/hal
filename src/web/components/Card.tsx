@@ -30,6 +30,7 @@ import { titles } from '../../common/titles.ts'
 import { toolDetails } from '../../common/tool-details.ts'
 import { transcript } from '../../common/transcript.ts'
 import { Markdown } from './Markdown.tsx'
+import { SubCallsPreview } from './SubCalls.tsx'
 import { CardActions } from './CardActions.tsx'
 import { CardHeader } from './CardHeader.tsx'
 import { CardReference } from './CardReference.tsx'
@@ -107,15 +108,7 @@ export function Card(props: {
 		return item.type === 'tool' ? toolDetails.limit(item.name, item.input) : undefined
 	}
 	let activity = () => <CardActivity live={live()} since={since()} spins={spins()} limit={limit()} />
-	let latest = () => {
-		let item = props.row.item
-		return item.type === 'tool' && running() && !open()
-			? item.partial
-					?.split('\n')
-					.findLast((l) => l.trim())
-					?.trim()
-			: undefined
-	}
+	let latest = () => cardRows.latestLine(props.row.item, running(), open())
 	let fullCommand = () => {
 		let item = props.row.item
 		return item.type === 'tool' && toolDetails.fullCommand(item.name, item.input)
@@ -127,7 +120,7 @@ export function Card(props: {
 			if (on) setLevel('long')
 		},
 	)
-	let shown = () => view.show(props.row.item)
+	let shown = () => view.show(props.row.item, false, false, presentation())
 	let result = () => props.row.result && view.show(props.row.result, full(), bash())
 	// The link shows the block's id, t35, as the terminal does. Its
 	// text is drawn by CSS from data-ref, so copying the card's text
@@ -502,6 +495,13 @@ export function Card(props: {
 						</Show>
 						<Show when={latest()}>{(l) => <span class="latest">{l()}</span>}</Show>
 					</CardHeader>
+					<SubCallsPreview
+						row={props.row}
+						presentation={presentation()}
+						expanded={expanded()}
+						running={running()}
+						onOpen={() => setLevel('long')}
+					/>
 					{content(s)}
 				</article>
 			)}

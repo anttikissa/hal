@@ -25,6 +25,7 @@ import { states } from '../common/states.ts'
 import { transcript, type Shown as ItemShown, type Transcript } from '../common/transcript.ts'
 import { transcriptLive } from '../common/transcript-live.ts'
 import { titles } from '../common/titles.ts'
+import type { ToolPresentation } from '../common/tool-presentation.ts'
 import { toolDetails } from '../common/tool-details.ts'
 
 // `form`: the open question as filled in on this page.
@@ -378,7 +379,7 @@ function hints(st: ViewState, text = '', menu?: Menu): [string, string][] {
 }
 
 // `full`: a tool result's whole output, not its short rows.
-function show(item: ItemShown, full = false, bash = false): Shown {
+function show(item: ItemShown, full = false, bash = false, presentation?: ToolPresentation): Shown {
 	switch (item.type) {
 		case 'prompt':
 			if (bashResult.background(item)) return { kind: 'tool tool-bash background-result', text: card.text(item) }
@@ -395,7 +396,7 @@ function show(item: ItemShown, full = false, bash = false): Shown {
 			return { kind: 'thinking', text: item.text }
 		case 'tool': {
 			// A plugin tool's presented look (task m3a): its hue, else its kind.
-			let p = item.presentation
+			let p = presentation ?? item.presentation
 			let look =
 				p?.hue !== undefined
 					? ` tool-hue-${(Math.round(p.hue / 5) * 5) % 360}`

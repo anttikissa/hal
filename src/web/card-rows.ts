@@ -37,4 +37,12 @@ function columns(header: HTMLElement): number {
 	)
 }
 
-export const cardRows = { rows, outputLines, columns }
+function latestLine(item: Item, running: boolean, open: boolean): string | undefined {
+	if (item.type !== 'tool' || !running || open || item.partial?.includes('\x1e')) return undefined
+	return item.partial
+		?.split('\n')
+		.findLast((l) => l.trim())
+		?.trim()
+}
+
+export const cardRows = { rows, outputLines, latestLine, columns }

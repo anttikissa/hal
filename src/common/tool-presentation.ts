@@ -4,18 +4,48 @@
 // The look rides along so history replays it without the plugin (task
 // m3a): `hue` colors the card at the shared vivid levels (colors.cardHue),
 // else `readOnly` picks the read or side-effect color.
+export type PresentationCall = {
+	id: string
+	ts?: string
+	name: string
+	headline: string
+	status?: 'running' | 'done' | 'error'
+	ms?: number
+	added?: number
+	removed?: number
+	background?: boolean
+	error?: string
+	diff?: string
+}
 export type PresentationBlock = {
 	kind: 'text' | 'code' | 'diff'
 	path?: string
+	label?: string
+	collapsed?: boolean
 	language?: string
 	text: string | { from: number; to: number }
 }
 export type ToolPresentation = {
 	title: string
 	blocks: PresentationBlock[]
+	calls?: PresentationCall[]
 	hue?: number
 	readOnly?: boolean
 }
+export type LiveCallEvent =
+	| { op: 'start'; id: string; ts?: string; name: string; headline: string; background?: boolean }
+	| {
+			op: 'end'
+			id: string
+			status: 'done' | 'error'
+			ms?: number
+			added?: number
+			removed?: number
+			background?: boolean
+			error?: string
+	  }
+
+const livePrefix = '\x1e'
 
 function check(value: unknown, output = ''): void {
 	let p = value as ToolPresentation
@@ -25,11 +55,26 @@ function check(value: unknown, output = ''): void {
 		throw new Error(`Invalid tool presentation hue ${p.hue}: expected 0 <= hue < 360`)
 	if (p.readOnly !== undefined && typeof p.readOnly !== 'boolean')
 		throw new Error('Invalid tool presentation readOnly: expected a boolean')
+	if (p.calls !== undefined) {
+		if (!Array.isArray(p.calls)) throw new Error('Invalid tool presentation calls')
+		for (let c of p.calls) {
+			if (
+				!c ||
+				typeof c !== 'object' ||
+				typeof c.id !== 'string' ||
+				typeof c.name !== 'string' ||
+				typeof c.headline !== 'string'
+			)
+				throw new Error('Invalid tool presentation call')
+		}
+	}
 	for (let b of p.blocks) {
 		if (
 			!b ||
 			!['text', 'code', 'diff'].includes(b.kind) ||
 			(b.path !== undefined && typeof b.path !== 'string') ||
+			(b.label !== undefined && typeof b.label !== 'string') ||
+			(b.collapsed !== undefined && typeof b.collapsed !== 'boolean') ||
 			(b.language !== undefined && typeof b.language !== 'string')
 		)
 			throw new Error('Invalid tool presentation block')
@@ -45,6 +90,70 @@ function check(value: unknown, output = ''): void {
 		)
 			throw new Error('Invalid tool presentation output range')
 	}
+}
+
+function encodeLiveCall(ev: LiveCallEvent): string {
+	return `${livePrefix}${JSON.stringify(ev)}\n`
+}
+
+function parseLiveCalls(partial: string | undefined): PresentationCall[] | undefined {
+	if (!partial || !partial.includes(livePrefix)) return undefined
+	let list: PresentationCall[] = []
+	let byId = new Map<string, PresentationCall>()
+	for (let line of partial.split('\n')) {
+		if (!line.startsWith(livePrefix)) continue
+		let ev: LiveCallEvent
+		try {
+			ev = JSON.parse(line.slice(1))
+		} catch {
+			continue
+		}
+		if (!ev || typeof ev.id !== 'string') continue
+		if (ev.op === 'start') {
+			let existing = byId.get(ev.id)
+			if (existing) continue
+			let item: PresentationCall = {
+				id: ev.id,
+				name: ev.name,
+				headline: ev.headline,
+				status: 'running',
+				...(ev.ts && { ts: ev.ts }),
+				...(ev.background && { background: true }),
+			}
+			byId.set(ev.id, item)
+			list.push(item)
+		} else if (ev.op === 'end') {
+			let item = byId.get(ev.id)
+			if (!item) continue
+			item.status = ev.status
+			if (ev.ms !== undefined) item.ms = ev.ms
+			if (ev.added !== undefined) item.added = ev.added
+			if (ev.removed !== undefined) item.removed = ev.removed
+			if (ev.background) item.background = true
+			if (ev.error !== undefined) item.error = ev.error
+		}
+	}
+	return list.length ? list : undefined
+}
+
+function formatDuration(ms: number | undefined): string | undefined {
+	if (ms === undefined || ms < 1000) return undefined
+	let s = Math.round(ms / 1000)
+	if (s < 60) return `${s}s`
+	let m = Math.floor(s / 60)
+	let rem = s % 60
+	return rem ? `${m}m ${rem}s` : `${m}m`
+}
+
+function callMeta(c: PresentationCall): { diff?: { added: number; removed: number }; note?: string } {
+	let diff =
+		c.added !== undefined || c.removed !== undefined ? { added: c.added ?? 0, removed: c.removed ?? 0 } : undefined
+	let parts: string[] = []
+	if (c.background) parts.push('background')
+	let dur = formatDuration(c.ms)
+	if (dur) parts.push(dur)
+	else if (c.status === 'running' && !c.background) parts.push('...')
+	return { ...(diff && { diff }), ...(parts.length && { note: `(${parts.join('; ')})` }) }
 }
 
 function text(block: PresentationBlock, output = ''): string {
@@ -74,4 +183,4 @@ function replace(
 	}
 }
 
-export const toolPresentation = { check, text, replace }
+export const toolPresentation = { check, text, replace, encodeLiveCall, parseLiveCalls, callMeta }

@@ -85,7 +85,8 @@ test('eval through agyMcp forwards sub-call presentation into agyCards', async (
 		{ toolCallId: 'call_eval_1', name: 'mcp_ide-tools_eval', status: 'completed', rawInput: { code: '...' } },
 		results,
 	)
-	expect(block.presentation?.title).toBe('eval write and read (2 calls)')
+	expect(block.presentation?.title).toBe('eval write and read (1 write, 1 read)')
+	expect(block.presentation?.calls?.map((c) => c.headline)).toEqual(['write agy-note.txt', 'read agy-note.txt'])
 	expect(block.presentation?.blocks.some((b) => b.kind === 'diff')).toBe(true)
 })
 
