@@ -13,16 +13,16 @@ const help = `## MCP
 
 List and call the tools of configured MCP servers.
 MCP                                   // configured servers
-MCP "<server>"                        // its tools
-MCP "<server>.<tool>"                 // one tool in full
-MCP "<server>.<tool>" { <arguments> } // calls it; {} for none`
+MCP '<server>'                        // its tools
+MCP '<server>.<tool>'                 // one tool in full
+MCP '<server>.<tool>' { <arguments> } // calls it; {} for none`
 
 const parameters = {
 	type: 'object',
 	properties: { target: { type: 'string' }, arguments: { type: 'object' } },
 }
 
-const usage = 'MCP [ "<server>" | "<server>.<tool>" [ { <arguments> } ] ]'
+const usage = "MCP [ '<server>' | '<server>.<tool>' [ { <arguments> } ] ]"
 
 const syntax = {
 	usage: help.split('\n').slice(3),

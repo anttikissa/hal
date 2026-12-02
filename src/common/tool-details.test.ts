@@ -45,7 +45,7 @@ test('spawn and wait name the sessions their result reports', () => {
 	expect(
 		h(
 			'spawn',
-			{ name: 'v3 UI craft pass', task: 't' },
+			{ name: 'v3 UI craft pass', prompt: 't' },
 			'Started tab 3 · 31-swe · v3 UI craft pass. Its last message comes back here',
 		),
 	).toBe('spawn 31-swe (tab 3): v3 UI craft pass (autoclose ↧)')
@@ -183,7 +183,7 @@ test('multiline and invalid headline fields remain in expanded call details', ()
 		['bash', { command: 'echo ok', description: 123 }, 'description: 123'],
 		['bash', { command: 'echo ok', description: 'First\nSecond' }, 'description: First\n  Second'],
 		['send', { to: '12-xyz', text: 'Hi', description: false }, 'description: false'],
-		['spawn', { name: 'First\nSecond', task: 'Work' }, 'name: First\n  Second'],
+		['spawn', { name: 'First\nSecond', prompt: 'Work' }, 'name: First\n  Second'],
 		['inspect', { scope: 'all', fields: 'name,\nmodel' }, 'fields: name,\n  model'],
 	] as const)
 		expect(toolDetails.lines(name, input).join('\n')).toContain(detail)

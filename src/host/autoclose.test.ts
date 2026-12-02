@@ -85,7 +85,7 @@ test('hidden autoclose aliases preserve canonical reports and changes', async ()
 for (let delivery of ['steer', 'soft-steer'] as const)
 	test(`human ${delivery} promotes existing work without rewriting spawn kind`, async () => {
 		let { id } = ordinary()
-		let child = subagents.spawn(id, { kind: 'subagent', task: 'work', fork: false, cwd: '/tmp', limit: 0 })
+		let child = subagents.spawn(id, { kind: 'subagent', prompt: 'work', fork: false, cwd: '/tmp', budget: 0 })
 		await until(() => calls.length === 1)
 		prompts.submit(child, 'human intervention', undefined, delivery)
 		expect(sessions.open(child)).toMatchObject({ autoclose: false, spawn: 'subagent' })
@@ -116,7 +116,7 @@ test('questions and errors leave ordinary autoclose tabs open', async () => {
 
 test('unfinished jobs and running subagents prevent ordinary autoclose', async () => {
 	let { id } = ordinary()
-	let child = subagents.spawn(id, { kind: 'subagent-leave-open', task: 'work', fork: false, cwd: '/tmp', limit: 0 })
+	let child = subagents.spawn(id, { kind: 'subagent-leave-open', prompt: 'work', fork: false, cwd: '/tmp', budget: 0 })
 	await until(() => calls.length === 1)
 	expect(sessions.open(child).autoclose).toBe(false)
 	autoclose.finished(id)

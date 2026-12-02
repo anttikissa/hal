@@ -24,8 +24,8 @@ const summary = 'read a history entry, its whole output and images'
 const help = `## READ_ENTRY
 
 Read a history entry with the whole output and images it refers to, one part of it, or a range of entries. Text is paged; images return as images.
-READ_ENTRY "<id>" { offset?, limit?, charOffset? }?
-READ_ENTRY "<id>" "<id>" ...    // several, first page of each
+READ_ENTRY '<id>' { offset?, limit?, charOffset? }?
+READ_ENTRY '<id>' '<id>' ...    // several, first page of each
 	offset?: integer        first line, 1-based
 	limit?: integer         number of lines
 	charOffset?: integer    1-based character position; use instead of offset for lossless recovery of long or cut lines and JSON
@@ -44,7 +44,7 @@ const parameters = {
 }
 
 const syntax = {
-	usage: ['READ_ENTRY "<id>" { offset?, limit?, charOffset? }?', 'READ_ENTRY "<id>" "<id>" ...'],
+	usage: ["READ_ENTRY '<id>' { offset?, limit?, charOffset? }?", "READ_ENTRY '<id>' '<id>' ..."],
 	resolve: resolveCall,
 }
 

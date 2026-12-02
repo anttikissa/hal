@@ -23,13 +23,13 @@ EVAL /* <purpose> */
 <code>
 !!END
 - A single expression returns its value; otherwise write a function body and return the result. Top-level await works.
-- await tool('READ "a.ts"') runs a Hal tool (MCP included) and returns its text output. Chain tools in code when one result decides the next calls or raw output is large: only your return value and console.* output enter context. Example:
+- await tool("READ 'a.ts'") runs a Hal tool (MCP included) and returns its text output. Chain tools in code when one result decides the next calls or raw output is large: only your return value and console.* output enter context. Example:
 EVAL /* Find host TODO files */
 !!START
-let files = (await tool('GREP "TODO" { files: true }')).split("\n")
-return files.filter(f => f.startsWith("src/host"))
+let files = (await tool("GREP 'TODO' { files: true }")).split('\n')
+return files.filter(f => f.startsWith('src/host'))
 !!END
-- await host((a, b) => ..., a, b) runs a function inside the Hal host, for its live state, and returns its value. The function sees only its arguments, ctx and tool, and imports Hal modules with await import("hal/host/tools.ts"). It blocks all of Hal while it runs synchronously: keep it short.
+- await host((a, b) => ..., a, b) runs a function inside the Hal host, for its live state, and returns its value. The function sees only its arguments, ctx and tool, and imports Hal modules with await import('hal/host/tools.ts'). It blocks all of Hal while it runs synchronously: keep it short.
 - ctx has cwd, sessionId and callId. Aborting the call kills the process and everything it started. Timers left running keep the process alive after the call returns, as a background job: STOP t<number> stops it.`
 
 const parameters = {

@@ -43,13 +43,13 @@ async function background(self: string, gate: string, unsafe = false) {
 	return started.ref
 }
 
-function owned(parent: string, name: string, limit = 0, callId?: string) {
+function owned(parent: string, name: string, budget = 0, callId?: string) {
 	return subagents.spawn(parent, {
 		kind: 'subagent-leave-open',
-		task: name,
+		prompt: name,
 		name,
 		cwd: testHome(),
-		limit,
+		budget,
 		fork: false,
 		callId,
 	})
@@ -140,7 +140,7 @@ test('STOP walks owned descendants, leaves unrelated sessions and tabs intact, a
 
 test('STOP a recorded SPAWN call cancels its child, not siblings, and WAIT exposes questions', async () => {
 	let root = toolSession(client())
-	let spawned = invoke(root, 'SPAWN { task: "first child", kind: "subagent-leave-open" }')
+	let spawned = invoke(root, 'SPAWN { prompt: "first child", kind: "subagent-leave-open" }')
 	expect((await spawned.promise).isError).toBeUndefined()
 	await until(() => calls.length === 1)
 	let child = sessions.openIds().find((id) => sessions.open(id).parentCall === Number(spawned.ref.slice(1)))!
@@ -217,7 +217,7 @@ test('Escape exposes surviving subagents without stopping them or leaving a WAIT
 	c.conn.send({ type: 'submit', sessionId: self, text: 'delegate' })
 	await until(() => calls.length === 1)
 	calls[0]!.push(
-		{ type: 'tool_call', id: 'spawn', name: 'spawn', input: { task: 'child work', name: 'Child work' } },
+		{ type: 'tool_call', id: 'spawn', name: 'spawn', input: { prompt: 'child work', name: 'Child work' } },
 		{ type: 'tool_call', id: 'wait', name: 'wait', input: {} },
 		{ type: 'done', reason: 'tool_use' },
 	)
@@ -318,19 +318,19 @@ for await (const chunk of process.stdin) {
 		let child1 = subagents.spawn(self, {
 			kind: 'subagent-leave-open',
 			model: 'fake/m1',
-			task: 'first worker',
+			prompt: 'first worker',
 			name: 'first worker',
 			cwd: testHome(),
-			limit: 0,
+			budget: 0,
 			fork: false,
 		})
 		let child2 = subagents.spawn(self, {
 			kind: 'subagent-leave-open',
 			model: 'fake/m1',
-			task: 'second worker',
+			prompt: 'second worker',
 			name: 'second worker',
 			cwd: testHome(),
-			limit: 0,
+			budget: 0,
 			fork: false,
 		})
 		await until(() => calls.length === 2)

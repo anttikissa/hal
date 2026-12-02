@@ -27,11 +27,11 @@ const summary = 'message to session'
 const help = (vars: Record<string, string>) => `## SEND
 
 Send a message to another session. The message goes between !!START and !!END lines.
-SEND /* <purpose> */ "<session id>" { delivery? }?
+SEND /* <purpose> */ '<session id>' { delivery? }?
 !!START
 <message>
 !!END
-	delivery?: "soft-steer" | "queue" | "steer"    default "soft-steer"
+	delivery: 'soft-steer' | 'queue' | 'steer' = 'soft-steer'
 - soft-steer delivers at the next round without interrupting; queue after the current turn; steer sends it now (unsafe calls and background work are not stopped).
 - Use soft-steer for routine updates, steer to wake up a paused, failed, or waiting-for-answer session.
 - When a child asks you a question, answer with SEND.
@@ -51,7 +51,7 @@ const parameters = {
 }
 
 const syntax = {
-	usage: ['SEND "<to>" { delivery? }?', '!!START', '<message>', '!!END'],
+	usage: ["SEND '<to>' { delivery? }?", '!!START', '<message>', '!!END'],
 	positional: ['to', 'text'],
 	block: 'text',
 	aliases: { session: 'to', message: 'text' },

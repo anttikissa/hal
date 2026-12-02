@@ -28,7 +28,7 @@ import { tools, type Tool, type ToolContext } from '../tools.ts'
 const inPrompt = false
 const enableIf = '$session_interactive'
 const summary =
-	'/* Add or update API_KEY in .env */ { file: ".env", name: "API_KEY" } // prompt user securely for the key; model never sees it'
+	"/* Add or update API_KEY in .env */ { file: '.env', name: 'API_KEY' } // prompt user securely for the key; model never sees it"
 const help = `## SAVE_SECRET
 
 Prompt the user for a secret in a hidden field and write NAME=value into an env file (mode 0600 if new). The value goes only to the host and never reaches the model, history, events or logs.
@@ -37,7 +37,7 @@ SAVE_SECRET /* <purpose> */ { file, name }
 	name: string    env variable name ([A-Za-z_][A-Za-z0-9_]*)
 - Creates the file with mode 0600 if missing; otherwise preserves permissions.
 - Replaces an existing NAME= line or appends NAME=value.
-- Returns only "saved", "canceled", or an error.`
+- Returns only 'saved', 'canceled', or an error.`
 
 const parameters = {
 	type: 'object',

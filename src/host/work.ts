@@ -249,7 +249,11 @@ function inspect(t: Target): string {
 			),
 		...(!t.call ? jobs.running(t.sessionId).map((id) => `Background command: ${jobs.label(t.sessionId, id)}`) : []),
 		...(question ? [`Pending question: ${question.form.text}`] : []),
-		...(output ? [`${!t.call && notify.asked(t.sessionId) ? 'Pending question' : 'Output'}:\n${output}`] : []),
+		...(output
+			? [
+					`${!t.call && notify.asked(t.sessionId) ? 'Pending question' : t.call ? 'Output' : 'Last message'}:\n${output}`,
+				]
+			: []),
 	].join('\n')
 }
 

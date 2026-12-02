@@ -325,11 +325,11 @@ test('read_blob fetches a numbered tool call and its result from history', async
 				type: 'tool_call',
 				id: 'internal-provider-call-id',
 				name: 'spawn',
-				input: { task: 'Find tasks\nPreserve results', name: 'Benchmark search', extra: { enabled: true } },
+				input: { prompt: 'Find tasks\nPreserve results', name: 'Benchmark search', extra: { enabled: true } },
 			},
 		})
 		expect((await blobRun(`s/${spawn.n}`)).output).toBe(
-			'spawn Benchmark search (autoclose ↧)\ntask: Find tasks\n  Preserve results\nextra:\n  enabled: true\n\nNo result recorded.',
+			'spawn Benchmark search (autoclose ↧)\nprompt: Find tasks\n  Preserve results\nextra:\n  enabled: true\n\nNo result recorded.',
 		)
 		expect((await blobRun(`s/${result.n}`)).output).toContain('file contents')
 		expect((await blobRun('t999999')).isError).toBe(true)

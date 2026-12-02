@@ -59,10 +59,10 @@ test('unattended child task and compaction preserve inherited interaction mode',
 	let parent = sessions.create({ cwd: testHome(), model: 'fake/m1', interactive: false }).id
 	let child = subagents.spawn(parent, {
 		kind: 'subagent',
-		task: 'check unattended behavior',
+		prompt: 'check unattended behavior',
 		fork: false,
 		cwd: testHome(),
-		limit: 0,
+		budget: 0,
 	})
 	await until(() => calls.length === 1)
 	expect(calls[0]!.input.system).not.toContain('/*')

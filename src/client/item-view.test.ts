@@ -62,11 +62,11 @@ test('expanded tool cards preserve wrapped headlines, complete arguments and mul
 			.join('\n')
 	let spawn = render('spawn', {
 		name: 'A long session name that must not be clipped',
-		task: 'First instruction\nSecond instruction',
+		prompt: 'First instruction\nSecond instruction',
 		model: 'fake/model',
 	})
 	expect(spawn.replace(/\n/g, ' ')).toContain('must not be clipped')
-	expect(spawn).toContain('task: First instruction\n  Second instruction')
+	expect(spawn).toContain('prompt: First instruction\n  Second instruction')
 	expect(spawn).toContain('model: fake/model')
 	let bash = render('bash', {
 		command: 'echo first\necho second',

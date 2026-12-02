@@ -133,12 +133,10 @@ This is a fork of session $forked_from and shares its history.
 ::
 
 :: section "Spawn budget"
-<!-- TODO - to be reviewed by a human -11-fir: progressively disclose subagent coordination through HELP SUBAGENTS. -->
 ::: if $spawn_budget
-You may use subagents (budget: $spawn_budget, applies recursively); HELP SUBAGENTS to learn how.
-Subagents receive the same system prompt. Don't repeat its contents to subagents.
+You may spawn total $spawn_budget subagents; HELP SPAWN to learn how.
 :::: if $decision_models
-You can use decision models (e.g. openrouter/typesafe/jev-1.14) to classify many items efficiently; HELP SUBAGENTS for how.
+You can use decision models (e.g. openrouter/typesafe/jev-1.14) to classify many items efficiently; HELP SPAWN for how.
 ::::
 :::: if $session_interactive && !$subagent
 Spawn only when user approves.

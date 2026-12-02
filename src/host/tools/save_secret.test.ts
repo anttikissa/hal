@@ -261,7 +261,7 @@ test('HELP, Other tools line and card headlines describe SAVE_SECRET clearly', a
 	expect(helpRes.output).toContain('0600')
 
 	let line =
-		'\tSAVE_SECRET /* Add or update API_KEY in .env */ { file: ".env", name: "API_KEY" } // prompt user securely for the key; model never sees it'
+		"\tSAVE_SECRET /* Add or update API_KEY in .env */ { file: '.env', name: 'API_KEY' } // prompt user securely for the key; model never sees it"
 	expect(nativeTool.guides(undefined, true, { session_interactive: 'true' })).toContain(line)
 	expect(nativeTool.guides(undefined, true, { session_interactive: 'false' })).not.toContain(line)
 

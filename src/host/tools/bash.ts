@@ -16,16 +16,16 @@ BASH /* <purpose> */ { timeout?, background?, unsafeToStop?, modifies? }?
 !!START
 <command>
 !!END
-	timeout?: number          seconds; default 120, background 600
-	background?: boolean      run asynchronously; the result arrives as a message from "bash t<number>"
+	timeout: number = 120     seconds (600 when background)
+	background?: boolean      run asynchronously; the result arrives as a message from 'bash t<number>'
 	unsafeToStop?: boolean    stopping halfway might leave broken state (disk partitioning, database migrations)
 	modifies?: string[]       cwd-relative paths/globs it creates, changes or deletes; not .git/ or node_modules/
 - Specify modifies if you touch local files. Example:
-BASH /* Create files */ { modifies: ["a.txt", "b.txt"] }
+BASH /* Create files */ { modifies: ['a.txt', 'b.txt'] }
 !!START
 touch {a,b}.txt
 !!END
-- Avoid pattern "rm -rf $VAR"; "rm -rf /tmp/hal-${vars.session_id}-benchmark/" is ok.
+- Avoid pattern 'rm -rf $VAR'; 'rm -rf /tmp/hal-${vars.session_id}-benchmark/' is ok.
 - Use /tmp/hal-${vars.session_id}- prefix for scratch files.
 ::: if ${vars.session_interactive}
 - Long-running commands must use background: true, except if they contain 'git commit', which must always run on foreground.

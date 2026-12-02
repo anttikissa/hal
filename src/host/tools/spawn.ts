@@ -17,50 +17,57 @@ const inPrompt = false
 // Each spawn costs a slot, so only sessions with a spawn budget have SPAWN.
 const enableIf = '$spawn_budget'
 const summary = 'open a subagent or a session for the user'
-const help = `## SPAWN
+const help = (vars: Record<string, string>) => `## SPAWN
 
-Open a session in the tab after this one. The task goes between !!START and !!END lines.
-SPAWN { kind?, mode?, model?, cwd?, name?, limit?, tools?, systemPrompt? }?
+Open a session in the next tab. The prompt is optional for interactive sessions.
+SPAWN { kind?, mode?, model?, cwd?, name?, budget?, tools?, systemPrompt? }?
 !!START
-<task>
+<prompt>
 !!END
-	kind?: "subagent" | "subagent-leave-open" | "interactive"    default "subagent"
-	mode?: "fresh" | "fork"    default "fresh"
-	model?: string             default this session's
+	kind: 'subagent' | 'subagent-leave-open' | 'interactive' = 'subagent'
+	mode: 'fresh' | 'fork' = 'fresh'
+	model?: string             default this session's. Use aliases for common models: fable, opus, sonnet, astra, sol, terra, neon, jev
 	cwd?: string               default this session's
-	name?: string              brief, descriptive session name, e.g. "Review rendering regression"
-	limit?: number             child spawn budget; default 0
-	tools?: string[]           tools the session may call, e.g. ["read", "grep"]; default this session's
+	name?: string              brief session title, e.g. 'Review rendering regression'
+	budget: number = 0         spawn budget for child
+	tools?: string[]           allowed tools, e.g. ['read', 'grep']; default this session's
 	systemPrompt?: string      replaces the whole system prompt
-- subagent reports and closes after a clean finish; subagent-leave-open reports and stays open; interactive opens a session for the user.
-- Give the goal and constraints in the task. Only kind subagent requires a task; a leave-open subagent can wait for SEND.
-- fresh starts with only the task; fork copies this session's history so far.
-- limit is at most this session's slots left minus 1. Each spawn costs one slot from this session and every ancestor. An interactive session starts with the configured budget.
+- subagent reports and closes on clean finish; subagent-leave-open reports and stays open (use SEND for more prompts); interactive opens a tab for the user.
+- fresh starts with only the prompt; fork copies this session's history. Give the goal and constraints in the prompt. Subagents inherit your system prompt by default; don't repeat it.
 - tools: [] gives none. A focus aid, not a sandbox: BASH and EVAL can do anything.
-- systemPrompt includes AGENTS.md and skills only if asked. Keep it short; weak models do best with only what the task needs. Add as needed: $tools (guides for its tools), $agents (AGENTS.md files), $skills (skill list), $date, $session_cwd.
-- A <question> keeps a subagent open; answer through SEND. HELP SUBAGENTS covers coordination and resuming.`
+- systemPrompt omits AGENTS.md and skills unless included. Keep it short; weak models do best with only what the task needs. Add as needed: $tools (guides for its tools), $agents (AGENTS.md files), $skills (skill list), $date, $session_cwd.
+- Final messages (including failures and <question>) return to you automatically; don't poll INSPECT. A <question> keeps the subagent open; answer with SEND.
+- Coordinate with WAIT (wait until done, failed, stopped or needs answer), INSPECT <id> (status and last message), SEND (prompt or answer) and STOP <id> (pause recursively). Resume a stopped or closed subagent with SEND { delivery: 'steer' }.
+::: if ${vars.decision_models || 'false'}
+- Decision models (e.g. model: 'jev') classify many items into fixed-form output: SPAWN a subagent-leave-open with an ASON systemPrompt such as \`{ urgent: { type: 'noul', instructions: 'Does this need immediate attention?' } }\`, SEND one item per prompt with { delivery: 'queue' }, and COMMAND '/close <id>' when done.
+:::`
 
 const kinds: SpawnKind[] = ['subagent', 'subagent-leave-open', 'interactive']
 
 const parameters = {
 	type: 'object',
 	properties: {
-		task: { type: 'string' },
+		prompt: { type: 'string' },
 		kind: { type: 'string', enum: kinds },
 		mode: { type: 'string', enum: ['fork', 'fresh'] },
 		model: { type: 'string' },
 		cwd: { type: 'string' },
 		name: { type: 'string' },
-		limit: { type: 'integer', minimum: 0 },
+		budget: { type: 'integer', minimum: 0 },
 		tools: { type: 'array', items: { type: 'string' } },
 		systemPrompt: { type: 'string' },
 	},
 }
 
 const syntax = {
-	usage: ['SPAWN { kind?, mode?, model?, cwd?, name?, limit?, tools?, systemPrompt? }?', '!!START', '<task>', '!!END'],
-	block: 'task',
-	aliases: { title: 'name', goal: 'task' },
+	usage: [
+		'SPAWN { kind?, mode?, model?, cwd?, name?, budget?, tools?, systemPrompt? }?',
+		'!!START',
+		'<prompt>',
+		'!!END',
+	],
+	block: 'prompt',
+	aliases: { title: 'name', goal: 'prompt', task: 'prompt' },
 }
 
 function text(input: Record<string, unknown>, key: string): string | undefined {
@@ -75,11 +82,11 @@ async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<st
 	if (!kinds.includes(kind)) throw new Error(`kind must be one of ${kinds.join(', ')}`)
 	let mode = input.mode ?? 'fresh'
 	if (mode !== 'fork' && mode !== 'fresh') throw new Error('mode must be fork or fresh')
-	let limit = input.limit ?? 0
-	if (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 0)
-		throw new Error('limit must be a non-negative integer')
-	let task = text(input, 'task') ?? ''
-	if (!task && kind === 'subagent') throw new Error('task is required for kind subagent')
+	let budget = input.budget ?? 0
+	if (typeof budget !== 'number' || !Number.isSafeInteger(budget) || budget < 0)
+		throw new Error('budget must be a non-negative integer')
+	let prompt = text(input, 'prompt') ?? ''
+	if (!prompt && kind === 'subagent') throw new Error('prompt is required for kind subagent')
 	let model = text(input, 'model')
 	let note = ''
 	if (model !== undefined) {
@@ -95,12 +102,12 @@ async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<st
 		throw new Error('tools must be an array of tool names')
 	let id = subagents.spawn(ctx.sessionId, {
 		kind,
-		task,
+		prompt,
 		fork: mode === 'fork',
 		cwd,
 		model,
 		name: text(input, 'name'),
-		limit,
+		budget,
 		callId: ctx.callId,
 		tools: tools as string[] | undefined,
 		systemPrompt: text(input, 'systemPrompt'),
@@ -109,7 +116,7 @@ async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<st
 	if (child.tools) note += ` Tools: ${child.tools.map((t) => t.toUpperCase()).join(', ') || 'none'}.`
 	if (child.systemPrompt !== undefined) note += ' Custom system prompt.'
 	if (kind === 'interactive')
-		return `Opened ${tabs.label(id)} for the user${task ? ', working on the task' : ''}.${note}`
+		return `Opened ${tabs.label(id)} for the user${prompt ? ', working on the prompt' : ''}.${note}`
 	return `Started ${tabs.label(id)}. Its last message comes back here when it finishes; wait ends this turn until then.${note}`
 }
 

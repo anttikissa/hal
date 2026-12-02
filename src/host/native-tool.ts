@@ -227,7 +227,7 @@ function usage(tool: Tool<unknown>, interactive = false): string[] {
 	let { properties = {}, required = [] } = schema(tool)
 	let positional = tool.syntax?.positional ?? required
 	let rest = Object.keys(properties).filter((k) => !positional.includes(k) && k !== 'description')
-	let args = positional.map((k) => (required.includes(k) ? `"<${k}>"` : `"<${k}>"?`))
+	let args = positional.map((k) => (required.includes(k) ? `'<${k}>'` : `'<${k}>'?`))
 	if (rest.length) {
 		let fields = rest.map((k) => (required.includes(k) ? k : `${k}?`)).join(', ')
 		args.push(rest.some((k) => required.includes(k)) ? `{ ${fields} }` : `{ ${fields} }?`)

@@ -11,7 +11,7 @@ const help = `## WAIT
 
 Yield until selected work completes, fails, stops or asks a question, or until timeout seconds pass.
 WAIT { timeout? }?                                  // any owned background command or subagent
-WAIT "<session id> | <tool call id>" ... { timeout? }?   // until ONE of them
+WAIT '<session id> | <tool call id>' ... { timeout? }?   // until ONE of them
 	timeout?: number    seconds; default no limit
 - Output chunks do not wake you. Completed targets return immediately; reports retain their normal delivery.
 - Answer an agent through SEND. Tool references (t123 or 123) belong to this session; bare numbers mean tool calls, not tabs.`
@@ -26,7 +26,7 @@ const parameters = {
 
 const syntax = {
 	positional: ['targets'],
-	usage: ['WAIT { timeout? }?', 'WAIT "<session id> | <tool call id>" ... { timeout? }?'],
+	usage: ['WAIT { timeout? }?', "WAIT '<session id> | <tool call id>' ... { timeout? }?"],
 	aliases: { for: 'targets', id: 'targets', ids: 'targets', session: 'targets', sessions: 'targets' },
 }
 

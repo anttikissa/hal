@@ -1,5 +1,5 @@
 {
-	version: 67,
+	version: 68,
 	changes: [
 		{
 			version: 2,
@@ -1272,6 +1272,23 @@
 					kind: 'compatible',
 					target: 'common/find.findQuery',
 					description: 'Adds recency, recencyBoost and recencyHalfLifeMs'
+				}
+			]
+		},
+		{
+			version: 68,
+			changes: [
+				{
+					kind: 'breaking',
+					target: 'host/subagents.Spawn',
+					description: 'Renames limit to budget and task to prompt',
+					port: 'Update subagents.spawn callers to pass budget and prompt'
+				},
+				{
+					kind: 'breaking',
+					target: 'host/tools/spawn.tool',
+					description: 'Renames input limit to budget and task to prompt',
+					port: 'Pass budget and prompt instead of limit and task'
 				}
 			]
 		}

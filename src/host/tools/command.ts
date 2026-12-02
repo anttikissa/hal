@@ -10,15 +10,15 @@ import type { Tool, ToolContext } from '../tools.ts'
 // Configuration: true puts the whole help in the system prompt; false
 // lists only the summary under Other tools (HELP <TOOL> shows the rest).
 const inPrompt = false
-const summary = 'run slash command like "/cd ../new-project", "/move 10", or "/close"'
+const summary = "run slash command like '/cd ../new-project', '/move 10', or '/close'"
 const help = `## COMMAND
 
 Run a model-usable slash command in this session, as if typed by the user.
-COMMAND "/<name> <args>..."
+COMMAND '/<name> <args>...'
 - Examples: /cd, /rename, /resume --bg <session id>, /model. Reopen with /resume --bg to preserve user focus; use /go only for requested navigation.
 - All commands are allowed except /login, /quit, /suspend, /queue and /send; bare /budget shows your spawn slots left, but only the user may change them.
 - /restart host|both|all restarts Hal itself, interrupting every session: run it only when the user asked for it or agreed to it, never on your own initiative; ask first.
-- Use SEND for messaging and queuing. Use COMPACT instead of COMMAND "/compact"; it takes effect between rounds and continues this turn; /clear [raw prompt] ends this turn safely, clears context and optionally starts an attributed fresh turn. Calls in the same round run concurrently with it.
+- Use SEND for messaging and queuing. Use COMPACT instead of COMMAND '/compact'; it takes effect between rounds and continues this turn; /clear [raw prompt] ends this turn safely, clears context and optionally starts an attributed fresh turn. Calls in the same round run concurrently with it.
 - /rebase show, preview <plan> and run [--paused] <plan> support sparse drop/edit plans, applied atomically between rounds. Use /rebase only with explicit user consent; --paused ends this turn, otherwise it continues on rewritten context. Open tails include the executing call/result; no arbitrary insertion.`
 
 const parameters = {
@@ -28,7 +28,7 @@ const parameters = {
 }
 
 const syntax = {
-	usage: ['COMMAND "/<name> <args>..."'],
+	usage: ["COMMAND '/<name> <args>...'"],
 	// The rest of the line as typed, unless quoted.
 	resolve(raw: string) {
 		let text = raw.trim()

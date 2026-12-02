@@ -10,7 +10,7 @@ const summary = 'user'
 const help = `## NOTIFY
 
 Post a notice to the user during this turn, for example when an approach fails. The turn continues.
-NOTIFY "<text>"    // one line under 80 characters`
+NOTIFY '<text>'    // one line under 80 characters`
 
 const parameters = {
 	type: 'object',
@@ -19,7 +19,7 @@ const parameters = {
 	additionalProperties: false,
 }
 
-const syntax = { usage: ['NOTIFY "<text>"'], block: 'text' }
+const syntax = { usage: ["NOTIFY '<text>'"], block: 'text' }
 
 // Advertises under 80 characters, accepts up to 100 (task gtw).
 async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<string> {

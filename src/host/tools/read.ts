@@ -22,11 +22,11 @@ const help = `## READ
 
 Use READ to read files instead of cat or sed. Text files give their version, <filename>@<version>, for EDIT.
 - Read only needed ranges. You can read many at a time.
-	READ "src/main.ts:20-60" "src/main.test.ts:80-120"
-	READ "file.ts:1-100"
-	READ "src/main.ts:300-"
-	READ "/tmp/image.png"
-	READ "https://example.com/test.md"
+	READ 'src/main.ts:20-60' 'src/main.test.ts:80-120'
+	READ 'file.ts:1-100'
+	READ 'src/main.ts:300-'
+	READ '/tmp/image.png'
+	READ 'https://example.com/test.md'
 - Ranges are 1-based and inclusive; the default is the first 200 lines. Directories list their entries; images attach; URLs return readable text or save other files under /tmp.`
 
 const parameters = {
@@ -40,7 +40,7 @@ const parameters = {
 }
 
 const syntax = {
-	usage: ['READ "<path>:<start>-<end>"? ...   // one or more; :5 reads line 5, :5- to the end', 'READ "<url>"'],
+	usage: ["READ '<path>:<start>-<end>'? ...   // one or more; :5 reads line 5, :5- to the end", "READ '<url>'"],
 	resolve: resolveCall,
 }
 

@@ -29,16 +29,16 @@ const summary = 'agent internals and subscription status'
 const help = `## INSPECT
 
 Inspect Hal read-only.
-INSPECT "<session id>"                  // status, available output and pending question, e.g. INSPECT 12-xyz
-INSPECT "<tool call id>"                // e.g. INSPECT t150; bare numbers mean tool calls, not tabs
-INSPECT "tabs"                          // every open tab
-INSPECT "<what>" "<scope>"? "<fields>"?
+INSPECT '<session id>'                  // status, available output and pending question, e.g. INSPECT 12-xyz
+INSPECT '<tool call id>'                // e.g. INSPECT t150; bare numbers mean tool calls, not tabs
+INSPECT 'tabs'                          // every open tab
+INSPECT '<what>' '<scope>'? '<fields>'?
 INSPECT { what?, scope?, fields? }
-	what?: "sessions" | "host" | "models" | "clients" | "subscriptions" | "logins" | "files"   default "sessions"
-	scope?: "self" | "project" | "all"    sessions: default "self", the caller; "project": tabs sharing the calling cwd; files: "all" adds files Hal changed outside the Git root
-	fields?: string                       comma-separated subset, e.g. "name,cwd,context"; default all
+	what: 'sessions' | 'host' | 'models' | 'clients' | 'subscriptions' | 'logins' | 'files' = 'sessions'
+	scope?: 'self' | 'project' | 'all'    sessions: default 'self', the caller; 'project': tabs sharing the calling cwd; files: 'all' adds files Hal changed outside the Git root
+	fields?: string                       comma-separated subset, e.g. 'name,cwd,context'; default all
 What each shows:
-	sessions        open tabs; fields tab, id, name, state, model, cwd, color (project color name), context (used/window as of the last provider response); the caller is marked "(you)"
+	sessions        open tabs; fields tab, id, name, state, model, cwd, color (project color name), context (used/window as of the last provider response); the caller is marked '(you)'
 	host            fields pid, version, started, uptime, clients (count)
 	models          models by provider, the default, and which are rate limited until when
 	clients         connected clients; fields kind, pid, hostname, version (the code it runs), size (terminal columns x rows), term (TERM, terminal program, color depth), follows (shows the calling session)

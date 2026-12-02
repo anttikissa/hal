@@ -122,14 +122,14 @@ test('new interactive tabs have one shared durable output, no provider turn, and
 test('restored empty sessions and task-bearing, forked or subagent sessions receive no new greeting', async () => {
 	let restored = sessions.create({ cwd: '/tmp', model: 'fake/m1' }).id
 	expect((await fresh(restored)).items).toEqual([])
-	let base: Spawn = { kind: 'interactive', task: '', fork: false, cwd: '/tmp', limit: 0 }
+	let base: Spawn = { kind: 'interactive', prompt: '', fork: false, cwd: '/tmp', budget: 0 }
 	sessions.open(restored).slots = 10
 	let blank = subagents.spawn(restored, base)
 	expect(history.readSync(blank).map((r) => r.type)).toEqual(['output'])
 	for (let extra of [
-		{ task: 'A supplied task' },
-		{ kind: 'subagent' as const, task: 'Work' },
-		{ kind: 'subagent-leave-open' as const, task: 'Work' },
+		{ prompt: 'A supplied prompt' },
+		{ kind: 'subagent' as const, prompt: 'Work' },
+		{ kind: 'subagent-leave-open' as const, prompt: 'Work' },
 	]) {
 		let id = subagents.spawn(restored, { ...base, ...extra })
 		expect(history.readSync(id).some((r) => r.type === 'output')).toBe(false)

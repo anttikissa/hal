@@ -117,13 +117,13 @@ test('closing a parent stops owned subagent turns, but leaves an interactive chi
 	newTab(a)
 	let parent = newTab(a)
 	sessions.open(parent).model = 'fake/m1'
-	let owned = subagents.spawn(parent, { kind: 'subagent', task: 'work', fork: false, cwd: '/tmp/w', limit: 0 })
+	let owned = subagents.spawn(parent, { kind: 'subagent', prompt: 'work', fork: false, cwd: '/tmp/w', budget: 0 })
 	let interactive = subagents.spawn(parent, {
 		kind: 'interactive',
-		task: 'independent',
+		prompt: 'independent',
 		fork: false,
 		cwd: '/tmp/w',
-		limit: 0,
+		budget: 0,
 	})
 	await until(() => calls.length === 2)
 	send(a, { type: 'tab-close', sessionId: parent })
@@ -140,11 +140,11 @@ test('a child stopped by closing an idle parent cannot restart its closed tab', 
 	let parent = newTab(a)
 	let child = subagents.spawn(parent, {
 		kind: 'subagent',
-		task: 'work',
+		prompt: 'work',
 		fork: false,
 		cwd: '/tmp/w',
 		model: 'fake/m1',
-		limit: 0,
+		budget: 0,
 	})
 	await until(() => calls.length === 1)
 	send(a, { type: 'tab-close', sessionId: parent })

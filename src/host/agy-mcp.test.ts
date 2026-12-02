@@ -61,13 +61,13 @@ test('list exposes help, renders conditional tool guides, annotates read-only to
 	expect(sendSubagent.description).not.toContain('purpose shows the summary')
 })
 
-test('call runs HELP SUBAGENTS and strips agy toolSummary unless declared by the tool', async () => {
+test('call runs HELP SPAWN and strips agy toolSummary unless declared by the tool', async () => {
 	let sid = sessions.create({ cwd: testHome(), model: 'agy/gemini-4-neon' }).id
 	let signal = new AbortController().signal
 
-	let helpRes = await agyMcp.call(sid, 'help', { name: 'SUBAGENTS', toolSummary: 'Check subagent rules' }, signal)
+	let helpRes = await agyMcp.call(sid, 'help', { name: 'SPAWN', toolSummary: 'Check spawn rules' }, signal)
 	expect(helpRes.isError).toBeUndefined()
-	expect(String(helpRes.content[0]?.text)).toContain('SUBAGENTS:')
+	expect(String(helpRes.content[0]?.text)).toContain('## SPAWN')
 
 	let seen: Record<string, unknown>[] = []
 	let origAll = tools.all

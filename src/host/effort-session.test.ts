@@ -15,7 +15,7 @@ test('effort persists, inherits on fresh spawn/fork, resets on own model and ref
 	slash.change(id, { model: 'openai/gpt-6-sol:max' })
 	expect(() => slash.change(id, { model: 'gpt:banana' })).toThrow('unknown effort')
 	expect(sessions.open(id)).toMatchObject({ model: 'openai/gpt-6-sol', effort: 'max' })
-	let base = { kind: 'interactive' as const, task: '', fork: false, cwd: '/tmp', limit: 0 }
+	let base = { kind: 'interactive' as const, prompt: '', fork: false, cwd: '/tmp', budget: 0 }
 	let inherited = subagents.spawn(id, base)
 	let own = subagents.spawn(id, { ...base, model: 'openai/gpt-6.1-sol' })
 	let fork = forks.create(id)

@@ -32,12 +32,12 @@ import { tools } from './tools.ts'
 
 export type Spawn = {
 	kind: SpawnKind
-	task: string
+	prompt: string
 	fork: boolean
 	cwd: string
 	model?: string
 	name?: string
-	limit: number
+	budget: number
 	callId?: string
 	tools?: string[]
 	systemPrompt?: string
@@ -75,14 +75,14 @@ function spawn(parent: string, s: Spawn): string {
 		throw new Error(
 			`${selected.id} is rate limited until ${new Date(limited).toISOString().slice(0, 16).replace('T', ' ')} UTC on every ${selected.id.split('/')[0]} account`,
 		)
-	if (!Number.isSafeInteger(s.limit) || s.limit < 0) throw new Error('limit must be a non-negative integer')
+	if (!Number.isSafeInteger(s.budget) || s.budget < 0) throw new Error('budget must be a non-negative integer')
 	if (s.fork && s.systemPrompt !== undefined)
 		throw new Error('mode fork cannot take systemPrompt: the copied history assumes Hal’s system prompt')
 	let allowed = allowedTools(meta, s.tools)
 	let charged: SessionMeta[] = []
 	let left = meta.slots ?? settings.subagentSlots()
-	if (s.kind !== 'interactive' && s.limit > left - 1)
-		throw new Error(`limit ${s.limit} needs at least ${s.limit + 1} spawn slots, but this session has ${left} left`)
+	if (s.kind !== 'interactive' && s.budget > left - 1)
+		throw new Error(`budget ${s.budget} needs at least ${s.budget + 1} spawn slots, but this session has ${left} left`)
 	for (let at: SessionMeta | undefined = meta; at; at = at.parent ? sessions.open(at.parent) : undefined) {
 		if (charged.includes(at)) throw new Error(`parent cycle at ${at.id}`)
 		if ((at.slots ?? settings.subagentSlots()) === 0) throw new Error(`session ${at.id} has 0 spawn slots left`)
@@ -97,7 +97,7 @@ function spawn(parent: string, s: Spawn): string {
 		projectTrust: meta.projectTrust,
 	})
 	Object.assign(child, {
-		...(s.kind !== 'interactive' && { parent, slots: s.limit }),
+		...(s.kind !== 'interactive' && { parent, slots: s.budget }),
 		spawn: s.kind,
 		...(allowed && { tools: allowed }),
 		...(s.systemPrompt !== undefined && { systemPrompt: s.systemPrompt }),
@@ -111,11 +111,11 @@ function spawn(parent: string, s: Spawn): string {
 		liveFiles.save(ancestor)
 		host.broadcast(ancestor.id, { type: 'meta', sessionId: ancestor.id, meta: { ...ancestor } })
 	}
-	if (s.kind === 'interactive' && !s.task.trim() && !s.fork) greetings.open(child.id, clients.timezone(parent))
+	if (s.kind === 'interactive' && !s.prompt.trim() && !s.fork) greetings.open(child.id, clients.timezone(parent))
 	let at = tabs.file().open.indexOf(parent)
 	tabs.insert(child.id, at < 0 ? tabs.file().open.length : at + 1)
 	tabs.place(child.id)
-	let text = s.task
+	let text = s.prompt
 	if (text.trim()) {
 		let refused = prompts.submit(child.id, text, undefined, 'steer', { from: parent, label: tabs.label(parent) })
 		if (refused) throw new Error(`${child.id} did not start: ${refused}`)

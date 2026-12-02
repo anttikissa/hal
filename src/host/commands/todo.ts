@@ -44,7 +44,7 @@ export const command: SlashCommand = {
 			return error ? { error } : {}
 		}
 		try {
-			subagents.spawn(ctx.sessionId, { kind: 'subagent', task, fork: false, cwd: ctx.cwd, limit: 0 })
+			subagents.spawn(ctx.sessionId, { kind: 'subagent', prompt: task, fork: false, cwd: ctx.cwd, budget: 0 })
 		} catch (e) {
 			return {
 				error: `No TODO.md in ${ctx.cwd}, and this session is busy, so /todo needs a subagent: ${e instanceof Error ? e.message : String(e)}`,

@@ -12,8 +12,8 @@ const summary = 'search the web'
 const help = `## BRAVE
 
 Search the web with Brave Search. Returns titles, URLs and snippets.
-BRAVE "<query>" { num? }?
-	num?: integer    number of results, 1-10; default 5`
+BRAVE '<query>' { num? }?
+	num: integer = 5    number of results, 1-10`
 
 const defaultNum = 5
 const timeoutMs = 30_000
@@ -27,7 +27,7 @@ const parameters = {
 	required: ['query'],
 }
 
-const syntax = { usage: ['BRAVE "<query>" { num? }?'], block: 'query' }
+const syntax = { usage: ["BRAVE '<query>' { num? }?"], block: 'query' }
 
 type Hit = { title?: string; url?: string; description?: string }
 type Answer = { web?: { results?: Hit[] } }

@@ -51,7 +51,7 @@ async function parent(c: C, prompt = 'plan the work'): Promise<string> {
 test('spawn then wait in one round: the child is working, the parent sleeps until the handoff, and the child closes', async () => {
 	let c = client()
 	let p = await parent(c)
-	calls[0]!.push(call('s1', 'spawn', { task: 'fix the bug', mode: 'fresh', name: 'fixer' }), call('w1', 'wait'), {
+	calls[0]!.push(call('s1', 'spawn', { prompt: 'fix the bug', mode: 'fresh', name: 'fixer' }), call('w1', 'wait'), {
 		type: 'done',
 		reason: 'tool_use',
 	})
@@ -121,7 +121,7 @@ test('ordinary steering prevents pending spawn and wait calls from running', asy
 	let p = await parent(c)
 	c.conn.send({ type: 'submit', sessionId: p, text: 'also check docs' })
 	await until(() => status.inboxOf(p).length === 1)
-	calls[0]!.push(call('s1', 'spawn', { task: 'look around', mode: 'fresh' }), call('w1', 'wait'), {
+	calls[0]!.push(call('s1', 'spawn', { prompt: 'look around', mode: 'fresh' }), call('w1', 'wait'), {
 		type: 'done',
 		reason: 'tool_use',
 	})
@@ -131,12 +131,12 @@ test('ordinary steering prevents pending spawn and wait calls from running', asy
 	expect(status.stateOf(p).type).toBe('running')
 })
 
-test('slots: a spawn spends one slot, not its child limit; oversized limits refuse without spending', async () => {
+test('slots: a spawn spends one slot, not its child budget; oversized budgets refuse without spending', async () => {
 	let c = client()
 	let p = await parent(c)
 	calls[0]!.push(
-		call('s1', 'spawn', { task: 'big job', mode: 'fresh', limit: 2 }),
-		call('s2', 'spawn', { task: 'another', mode: 'fresh', limit: 2 }),
+		call('s1', 'spawn', { prompt: 'big job', mode: 'fresh', budget: 2 }),
+		call('s2', 'spawn', { prompt: 'another', mode: 'fresh', budget: 2 }),
 		{ type: 'done', reason: 'tool_use' },
 	)
 	let next = await callWith('"s2"', 1)
@@ -154,8 +154,8 @@ test('fork gives the child the history so far; fresh does not', async () => {
 	let c = client()
 	await parent(c, 'the secret word is plum')
 	calls[0]!.push(
-		call('s1', 'spawn', { task: 'forked task', mode: 'fork' }),
-		call('s2', 'spawn', { task: 'fresh task' }),
+		call('s1', 'spawn', { prompt: 'forked task', mode: 'fork' }),
+		call('s2', 'spawn', { prompt: 'fresh task' }),
 		{ type: 'done', reason: 'tool_use' },
 	)
 	let forked = await callWith('forked task')
@@ -172,7 +172,7 @@ for (let delivery of ['steer', 'soft-steer'] as const)
 	test(`human ${delivery} takes over an active delegated turn without reporting its answer`, async () => {
 		let c = client()
 		let p = await parent(c)
-		calls[0]!.push(call('s1', 'spawn', { task: 'delegated work', kind: 'subagent-leave-open' }), {
+		calls[0]!.push(call('s1', 'spawn', { prompt: 'delegated work', kind: 'subagent-leave-open' }), {
 			type: 'done',
 			reason: 'tool_use',
 		})
@@ -199,7 +199,7 @@ for (let delivery of ['steer', 'soft-steer'] as const)
 test('a human queued follow-up keeps autoclose, and its turn reports nothing to the parent', async () => {
 	let c = client()
 	let p = await parent(c)
-	calls[0]!.push(call('s1', 'spawn', { task: 'small job' }), { type: 'done', reason: 'tool_use' })
+	calls[0]!.push(call('s1', 'spawn', { prompt: 'small job' }), { type: 'done', reason: 'tool_use' })
 	let k = await callWith('small job')
 	let child = tabs.file().open[1]!
 	c.conn.send({ type: 'open', sessionId: child })
@@ -224,7 +224,7 @@ test('a human queued follow-up keeps autoclose, and its turn reports nothing to 
 test('a human slash command to a subagent leaves it closing when done', async () => {
 	let c = client()
 	await parent(c)
-	calls[0]!.push(call('s1', 'spawn', { task: 'model job' }), { type: 'done', reason: 'tool_use' })
+	calls[0]!.push(call('s1', 'spawn', { prompt: 'model job' }), { type: 'done', reason: 'tool_use' })
 	let k = await callWith('model job')
 	let child = tabs.file().open[1]!
 	c.conn.send({ type: 'open', sessionId: child })
@@ -239,7 +239,7 @@ test('spawning a model rate limited on every account is refused and spawns nothi
 	let c = client()
 	await parent(c)
 	limits.set(limits.key('fake/m1'), Date.now() + 60_000)
-	calls[0]!.push(call('s1', 'spawn', { task: 'x' }), { type: 'done', reason: 'tool_use' })
+	calls[0]!.push(call('s1', 'spawn', { prompt: 'x' }), { type: 'done', reason: 'tool_use' })
 	await until(() => calls.length === 2)
 	limits.set(limits.key('fake/m1'), 0)
 	expect(resultOf(1, 's1')).toMatchObject({
@@ -253,7 +253,10 @@ test('spawning a model rate limited on every account is refused and spawns nothi
 async function reportOf(end: (c: C, child: string, k: number) => void): Promise<string> {
 	let c = client()
 	await parent(c)
-	calls[0]!.push(call('s1', 'spawn', { task: 'doomed job' }), call('w1', 'wait'), { type: 'done', reason: 'tool_use' })
+	calls[0]!.push(call('s1', 'spawn', { prompt: 'doomed job' }), call('w1', 'wait'), {
+		type: 'done',
+		reason: 'tool_use',
+	})
 	let k = await callWith('doomed job')
 	let child = tabs.file().open[1]!
 	end(c, child, k)
@@ -293,10 +296,10 @@ test('bad input is an error result and spawns nothing', async () => {
 	await parent(c)
 	let bad = [
 		{ kind: 'subagent' },
-		{ task: 'x', kind: 'robot' },
-		{ task: 'x', limit: -1 },
-		{ task: 'x', cwd: 'no/such/dir' },
-		{ task: 'x', model: 'nope' },
+		{ prompt: 'x', kind: 'robot' },
+		{ prompt: 'x', budget: -1 },
+		{ prompt: 'x', cwd: 'no/such/dir' },
+		{ prompt: 'x', model: 'nope' },
 	]
 	calls[0]!.push(...bad.map((input, i) => call(`b${i}`, 'spawn', input)), { type: 'done', reason: 'tool_use' })
 	await until(() => calls.length === 2)
@@ -307,7 +310,7 @@ test('bad input is an error result and spawns nothing', async () => {
 test('a child question wakes its waiting parent, stays open, and ordinary send resumes it through final report', async () => {
 	let c = client()
 	let p = await parent(c)
-	calls[0]!.push(call('s1', 'spawn', { task: 'choose a format' }), call('w1', 'wait'), {
+	calls[0]!.push(call('s1', 'spawn', { prompt: 'choose a format' }), call('w1', 'wait'), {
 		type: 'done',
 		reason: 'tool_use',
 	})
@@ -344,7 +347,7 @@ test('a child question wakes its waiting parent, stays open, and ordinary send r
 test('other senders reach a child with an open question; only its human or parent answers it (task 6q5)', async () => {
 	let c = client()
 	let p = await parent(c)
-	calls[0]!.push(call('s1', 'spawn', { task: 'clarify ownership' }), call('w1', 'wait'), {
+	calls[0]!.push(call('s1', 'spawn', { prompt: 'clarify ownership' }), call('w1', 'wait'), {
 		type: 'done',
 		reason: 'tool_use',
 	})

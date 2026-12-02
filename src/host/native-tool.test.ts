@@ -160,10 +160,10 @@ test('arguments: strings, objects, comments as purpose, bare words, COMMAND', ()
 	// Field names and forms models were seen to send, accepted silently.
 	expect(nativeTool.resolve('SPAWN [{ title: "x", goal: "y" }]')).toEqual({
 		name: 'spawn',
-		input: { name: 'x', task: 'y' },
+		input: { name: 'x', prompt: 'y' },
 	})
-	expect(() => nativeTool.resolve('SPAWN [{ name: "one", task: "x" }, { name: "two", task: "y" }]')).toThrow(
-		'SPAWN takes 0 plain arguments, got another: [{"name":"one","task":"x"},{"name":"two","task":"y"}]. Usage: SPAWN { kind?, mode?, model?, cwd?, name?, limit?, tools?, systemPrompt? }? | !!START | <task> | !!END',
+	expect(() => nativeTool.resolve('SPAWN [{ name: "one", prompt: "x" }, { name: "two", prompt: "y" }]')).toThrow(
+		'SPAWN takes 0 plain arguments, got another: [{"name":"one","prompt":"x"},{"name":"two","prompt":"y"}]. Usage: SPAWN { kind?, mode?, model?, cwd?, name?, budget?, tools?, systemPrompt? }? | !!START | <prompt> | !!END',
 	)
 	expect(nativeTool.resolve('SEND { session: "2", text: "hi" }')).toEqual({
 		name: 'send',
