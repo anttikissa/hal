@@ -156,10 +156,10 @@ test('EVAL streams live sub-calls and shows compact sub-call list in short mode'
 		},
 	]
 	let runningLines = plain(frame.build(runningView, 80).lines).join('\n')
-	expect(runningLines).toContain('> read this.ts:50-100')
-	expect(runningLines).toContain('> write that.ts')
+	expect(runningLines).toContain('   read this.ts:50-100')
+	expect(runningLines).toContain('   write that.ts')
 	expect(runningLines).toContain('(+15 -10)')
-	expect(runningLines).toContain('> bash Run those.ts')
+	expect(runningLines).toContain('   bash Run those.ts')
 	expect(runningLines).toContain('(background)')
 
 	let settledView = view([])
@@ -193,8 +193,32 @@ test('EVAL streams live sub-calls and shows compact sub-call list in short mode'
 	]
 	let settledLines = plain(frame.build(settledView, 80).lines).join('\n')
 	expect(settledLines).toContain('eval Do this and that (1 read, 1 write, 1 bash)')
-	expect(settledLines).toContain('> read this.ts:50-100')
+	expect(settledLines).toContain('   read this.ts:50-100')
 	expect(settledLines).toContain('(+15 -10)')
 	expect(settledLines).toContain('(background; 45s)')
 	expect(settledLines).not.toContain('Code')
+
+	let { transcript } = require('../common/transcript.ts') as typeof import('../common/transcript.ts')
+	let start = '2026-12-02T16:27:57.000Z'
+	let end = '2026-12-02T16:28:04.000Z'
+	let hosted = transcript.blockItems(
+		[
+			{
+				type: 'hosted_tool',
+				id: 'e1',
+				name: 'eval',
+				input: { code: '...' },
+				output: 'ok',
+				presentation: {
+					title: 'eval check',
+					calls: [{ id: 'c1', ts: start, name: 'bash', headline: 'bash test', status: 'done' }],
+					blocks: [],
+				},
+			},
+		],
+		[1],
+		0,
+		{ ts: [end] },
+	)
+	expect(hosted[0]?.ts).toBe(start)
 })

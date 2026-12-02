@@ -643,12 +643,8 @@
 			}
 			.SubCalls .subcall-mark {
 				flex: none;
-				margin-left: 1ch;
+				width: 1ch;
 				color: var(--quiet);
-			}
-			.SubCalls .subcall-mark.error {
-				background: none;
-				color: var(--error-fg);
 			}
 			.SubCalls .subcall-head {
 				flex: 1 1 auto;
@@ -676,15 +672,10 @@
 				color: var(--remove-fg);
 				--sel-back: var(--remove-fg);
 			}
-			.SubCalls .error,
-			.SubCalls .subcall-err {
-				background: none;
-				color: var(--error-fg);
-			}
 			.SubCalls .subcall-detail {
-				margin: 0.25lh 0 0.5lh 3ch;
+				margin: 0.25lh 0 0.5lh 6ch;
 				padding-left: 1ch;
-				border-left: 1px solid var(--rule);
+				border-left: 1px solid var(--quiet);
 			}
 			.SubCalls .subcall-more {
 				align-self: flex-start;

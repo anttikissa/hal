@@ -27,9 +27,9 @@ function errorPaint(text: string, style: Style | undefined): string {
 
 function callRow(c: PresentationCall, width: number, style: Style | undefined): string {
 	let stamp = titles.time(c.ts)
-	let leftPrefix = stamp ? `${ansi.quiet(stamp, style)}   ` : '  '
 	let err = c.status === 'error'
-	let mark = err ? errorPaint('×', style) : ansi.quiet('>', style)
+	let mark = err ? errorPaint('×', style) : ' '
+	let leftPrefix = stamp ? `${ansi.quiet(stamp, style)} ${mark} ` : `${mark} `
 	let meta = toolPresentation.callMeta(c)
 	let rightParts: string[] = []
 	if (meta.diff) {
@@ -38,11 +38,11 @@ function callRow(c: PresentationCall, width: number, style: Style | undefined): 
 		rightParts.push(`(${add} ${del})`)
 	}
 	if (meta.note) rightParts.push(ansi.quiet(meta.note, style))
-	if (err && c.error) rightParts.push(errorPaint(strings.sliceText(ansi.clean(c.error), 0, 60), style))
 	let right = rightParts.join(' ')
 	let rightLen = strings.visLen(right)
 	let head = ansi.clean(c.headline)
-	let left = `${leftPrefix}${mark} ${head}`
+	if (err && c.error) head += errorPaint(`: ${ansi.clean(c.error)}`, style)
+	let left = `${leftPrefix}${head}`
 	if (!right) return strings.clipVisual(left, width)
 	let gap = 2
 	let avail = Math.max(1, width - rightLen - gap)

@@ -26,11 +26,11 @@ function SubCallRow(props: { call: PresentationCall }) {
 	let row = () => (
 		<>
 			<Show when={stamp()}>{(t) => <span class="subcall-stamp">{t()}</span>}</Show>
-			<span class={err() ? 'subcall-mark error' : 'subcall-mark'}>{err() ? '×' : '>'}</span>
+			<span class={err() ? 'subcall-mark exit' : 'subcall-mark'}>{err() ? '×' : '\u00a0'}</span>
 			<span class="subcall-head">
 				{props.call.headline}
 				<Show when={err() && props.call.error && !open()}>
-					<span class="subcall-err">: {props.call.error}</span>
+					<span class="subcall-err exit">: {props.call.error}</span>
 				</Show>
 			</span>
 			<Show when={meta().diff || meta().note}>
@@ -56,7 +56,7 @@ function SubCallRow(props: { call: PresentationCall }) {
 			</Show>
 			<Show when={open() && expandable()}>
 				<div class="subcall-detail" onClick={(e) => e.stopPropagation()}>
-					<Show when={props.call.error}>{(e) => <div class="error">{e()}</div>}</Show>
+					<Show when={props.call.error}>{(e) => <div class="subcall-err exit">{e()}</div>}</Show>
 					<Show when={props.call.diff}>
 						{(d) => (
 							<div class="diff">

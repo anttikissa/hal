@@ -153,7 +153,9 @@ function blockItems(list: AssistantBlock[], ns: number[] | undefined, at: number
 				...(by.ts?.[i] !== undefined && { ts: by.ts[i] }),
 			})
 		else if (b.type === 'hosted_tool') {
-			let ts = by.ts?.[i] !== undefined ? { ts: by.ts[i] } : {}
+			let first = b.presentation?.calls?.[0]?.ts
+			let rawTs = by.ts?.[i]
+			let ts = first && (!rawTs || first < rawTs) ? { ts: first } : rawTs !== undefined ? { ts: rawTs } : {}
 			let disp = {
 				...(b.presentation !== undefined && { presentation: b.presentation }),
 				...(b.presentationError !== undefined && { presentationError: b.presentationError }),
