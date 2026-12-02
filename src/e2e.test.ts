@@ -477,7 +477,10 @@ for await (let chunk of Bun.stdin.stream()) {
 	let p = run()
 	await until('the agy tab to be shown', () => seen(p, '1-ready'))
 	type(p, 'run tool\r')
-	await until('agy tool cards and reply', () => seen(p, 'AGY(run tool)') && seen(p, 'bash Echo probe-ok'))
+	await until(
+		'agy tool cards and reply',
+		() => seen(p, 'AGY(run tool)') && seen(p, 'bash Echo probe-ok') && ends().length === 1,
+	)
 
 	type(p, 'hold agy\r')
 	await until('streamed partial reply', () => seen(p, 'AGY_PART1'))
