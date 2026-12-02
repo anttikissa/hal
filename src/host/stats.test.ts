@@ -6,6 +6,7 @@ import { ason } from '../common/ason.ts'
 import { calls, client, created, fresh, restartHost, until, useHost } from './host-fixture.test.ts'
 import { subscriptions } from '../common/subscriptions.ts'
 import { auth } from './auth.ts'
+import { limits } from './limits.ts'
 import { models } from './models.ts'
 import { paths } from './paths.ts'
 import { stats } from './stats.ts'
@@ -116,6 +117,13 @@ test('the plan is the subscription account the next request takes, with its wind
 		auth.state.broken.set(String(Bun.hash('\nb\n')), 'refresh failed')
 		expect(stats.plan(id, 'anthropic/claude-opus-5-5')!.key).toBe(subscriptions.key('anthropic', 'one'))
 		auth.state.broken.clear()
+		// Every account limited: the one free first, which a waiting turn takes.
+		let now = Date.now()
+		let key = auth.all('anthropic').list[2]!.name
+		for (let [name, ms] of [['one', 7200_000], ['two', 3600_000], [key, 10_800_000]] as const)
+			limits.set(limits.key('anthropic', name), now + ms)
+		expect(stats.plan(id, 'anthropic/claude-opus-5-5')!.key).toBe(subscriptions.key('anthropic', 'two'))
+		for (let name of ['one', 'two', key]) limits.forget('anthropic', name)
 		expect(c.of('subscription-usage').at(-1).accounts[subscriptions.key('anthropic', 'two')]['5h'].used).toBe(30)
 		// An idle client receives updates without another round or snapshot.
 		let other = client()
