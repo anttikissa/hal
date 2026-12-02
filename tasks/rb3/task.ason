@@ -3,7 +3,8 @@
 	spec: 'SYSTEM.md instructs: Before working in a directory, /cd into it to bring its AGENTS.md and skills to scope.',
 	status: 'done',
 	notes: [
-		'The /cd rule is interactive-only and says the cwd AGENTS.md is already loaded: in -p benchmark runs GPT-6.1-sol obeyed it literally, issuing /cd into its own cwd and searching for AGENTS.md in every attempt (10-11 Oct, Stockroom pilot).'
+		'The /cd rule is interactive-only and says the cwd AGENTS.md is already loaded: in -p benchmark runs GPT-6.1-sol obeyed it literally, issuing /cd into its own cwd and searching for AGENTS.md in every attempt (10-11 Oct, Stockroom pilot).',
+		"SYSTEM.md (10-hon, 2 Dec, user's call): the rule reads 'Before working in another directory, /cd into it to load its instructions and skills.' The prompt names no AGENTS.md file at all, so a model has no file to go looking for; 'another' keeps it from /cd into its own cwd."
 	],
 	needs: ['15', '074'],
 	foldInto: ['15']
