@@ -2,6 +2,9 @@
 	title: 'Tab takes the first word match',
 	spec: 'Replaces 0xc "When the prefix cannot extend, Tab takes no side" for word matches. With no prefix matches, Tab extends word matches to their common prefix when it can; otherwise it takes the first, host-ranked word match: /model too completes to /model hal/tool. Ambiguous prefix matches still take no side (/model op). Invariant restored: Tab completes when only word matches exist. Both clients; menu labels unchanged.',
 	status: 'done',
+	notes: [
+		'The word-match check is one inline expression in completion.apply; a separate helper was trimmed.'
+	],
 	needs: ['0xc'],
 	foldInto: ['0xc']
 }

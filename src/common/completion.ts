@@ -23,22 +23,13 @@ function apply(text: string, items: string[], fillDefault = true): { text: strin
 	if (items.length <= 1) return { text: items[0] ?? text }
 	let prefix = items.filter((item) => item.startsWith(text))
 	let filled = completion.common(prefix.length ? prefix : items)
-	if (!prefix.length && filled.length <= text.length && items.every((item) => word(text, item)))
-		return { text: items[0]! }
+	// Word matches hold the typed argument where a word starts (after a
+	// space, / or -). Matches the host normalized (/go 4/u7 finding 4#u79,
+	// collapsed spaces) are not, and stay ambiguous.
+	let typed = text.slice(text.indexOf(' ') + 1)
+	let words = items.every((item) => [' ', '/', '-'].some((c) => item.includes(c + typed)))
+	if (!prefix.length && filled.length <= text.length && words) return { text: items[0]! }
 	return { text: filled.length > text.length ? filled : text, choices: completion.labels(items) }
-}
-
-// Whether `item` holds the argument typed in `text` where a word of its
-// argument starts. Candidates the host matched another way (normalized
-// card ids, names that complete to ids, collapsed spaces) are not.
-function word(text: string, item: string): boolean {
-	let space = text.indexOf(' ')
-	let typed = text.slice(space + 1)
-	if (space < 0 || !typed || !item.startsWith(text.slice(0, space + 1))) return false
-	let arg = item.slice(space + 1)
-	for (let i = arg.indexOf(typed); i >= 0; i = arg.indexOf(typed, i + 1))
-		if (i === 0 || ' /-'.includes(arg[i - 1]!)) return true
-	return false
 }
 
 // Short labels for candidates: all stay listed from where their shared
