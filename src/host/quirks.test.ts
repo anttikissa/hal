@@ -76,6 +76,40 @@ test('a lone !!NEW outside EDIT opens the block; !!OLD stays an error', () => {
 	fails('BASH\n!!OLD\nx\n!!END')
 })
 
+test('EVAL: unescaped inner !!NEW/!!END lines inside !!START block are preserved', () => {
+	let cmd = [
+		'EVAL /* nested edit */',
+		'!!START',
+		'let s = `EDIT',
+		'a.ts replace 1-1',
+		'!!NEW',
+		'x',
+		'!!END`',
+		'return s',
+		'!!END',
+	].join('\n')
+	expect(input(cmd)).toEqual({
+		description: 'nested edit',
+		code: 'let s = `EDIT\na.ts replace 1-1\n!!NEW\nx\n!!END`\nreturn s',
+	})
+	let innerEnd = [
+		'EVAL /* inner bare end */',
+		'!!START',
+		'let s = `EDIT',
+		'a.ts replace 1-1',
+		'!!NEW',
+		'x',
+		'!!END',
+		'b.ts replace 1-1',
+		'!!NEW',
+		'y',
+		'!!END`',
+		'return s',
+		'!!END',
+	].join('\n')
+	expect(input(innerEnd).code).toContain('\n!!END\nb.ts replace 1-1\n')
+})
+
 test('READ_BLOB is READ_ENTRY', () => {
 	expect(resolve('READ_BLOB "t35"').name).toBe('read_entry')
 })

@@ -61,7 +61,8 @@ await functions.edit('a.txt', 'world', 'hal')
 let text = await tools.read('a.txt')
 let hit = await search('hal', { in: 'a.txt' })
 let big = await shell('seq 1 250')
-return { hasHal: text.includes('hal'), hit: hit.includes('a.txt'), lines: big.trim().split('\\n').length }
+let bad = await bash('echo boom; exit 2')
+return { hasHal: text.includes('hal'), hit: hit.includes('a.txt'), lines: big.trim().split('\\n').length, first: big.split('\\n')[0], bad: bad.trim() }
 `
 	let res = await tools.run(
 		{ type: 'tool_call', id: 'c1', name: 'eval', input: { code, description: 'test sdk' } },
@@ -70,11 +71,13 @@ return { hasHal: text.includes('hal'), hit: hit.includes('a.txt'), lines: big.tr
 	expect(res.isError).toBeUndefined()
 	expect(res.output).toContain('hasHal: true')
 	expect(res.output).toContain('hit: true')
-	expect(Number(/lines:\s*(\d+)/.exec(res.output)?.[1])).toBeGreaterThanOrEqual(250)
+	expect(res.output).toContain('lines: 250')
+	expect(res.output).toContain('first: "1"')
+	expect(res.output).toContain('[exit 2]')
 	expect(readFileSync(`${dir}/a.txt`, 'utf8')).toBe('hello\nhal\n')
 	expect(streamed.join('')).toContain('> edit a.txt')
 	expect(streamed.join('')).toContain('> bash seq 1 250')
-	expect(res.presentation?.title).toBe('eval test sdk (5 calls)')
+	expect(res.presentation?.title).toBe('eval test sdk (6 calls)')
 	// Order: code -> sub-calls -> diffs -> output
 	expect(res.presentation?.blocks[0]?.kind).toBe('code')
 	expect(res.presentation?.blocks[1]?.kind).toBe('text')

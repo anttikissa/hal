@@ -37,10 +37,10 @@ function describe(tool: Tool<unknown>, sessionId: string): string {
 		return [
 			'Run async JavaScript/TypeScript in a child process (Hal codemode). Put code in `code` (no !!START/!!END markers).',
 			'Every allowed Hal tool is an async function in scope (also on tools.* and functions.*), returning text:',
-			"  read('a.ts:1-80')  read('a.ts', 'b.ts')  edit(path, old, next)  edit([{ path, old, new }])",
-			'  write(path, content)  grep(pattern, { in?, glob?, files? })  bash(cmd, { timeout?, modifies? })',
+			"  read('dir')  read('a.ts:1-80')  read('a.ts', 'b.ts')  edit(path, old, next)  edit([{ path, old, new }])",
+			'  edit({ path, delete: true })  write(path, content)  grep(pattern, { in?, glob?, files? })  bash(cmd, { timeout?, modifies? })',
 			'  mcp()  mcp.server()  mcp.server.tool(args)  inspect(...)  brave(...)  spawn(...)',
-			'Use for multi-step chains, filtering large output before returning, multi-file batches, and MCP calls. Use Promise.all for parallel reads. Only console.* output and the return value enter context.',
+			'read() lists directories or returns numbered lines (N: ...); bash() returns stdout ([exit N] only on non-zero exit). Use Promise.all for parallel reads. Only console.* output and the return value enter context.',
 		].join('\n')
 	}
 	let head = tool.description ?? tool.summary

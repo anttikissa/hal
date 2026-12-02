@@ -287,6 +287,8 @@ test('file tools work outside tracking scope and snapshot eligible literal filen
 test('$tools: inPrompt guides in full, one Other tools line for every other tool with a summary', () => {
 	let guides = nativeTool.guides()
 	expect(guides).toContain('## BASH\n')
+	expect(guides.indexOf('## EVAL\n')).toBeGreaterThanOrEqual(0)
+	expect(guides.indexOf('## EVAL\n')).toBeLessThan(guides.indexOf('## BASH\n'))
 	let others = guides.slice(guides.indexOf('## Other tools'))
 	for (let name of ['SEND', 'WAIT', 'STOP']) expect(others).toContain(`\t${name} `)
 	for (let name of ['BASH', 'HELP']) expect(others).not.toContain(`\t${name} `)

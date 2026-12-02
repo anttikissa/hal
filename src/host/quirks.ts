@@ -282,6 +282,26 @@ export const list: Quirk[] = [
 		},
 	},
 	{
+		about: 'EVAL: unescaped inner !!START/!!END/!!OLD/!!NEW lines inside !!START block (seen: gpt-6.2-sol)',
+		fix(text) {
+			if (!/^\s*EVAL(?=\s|\/\*|$)/i.test(text)) return
+			let raw = text.split(N)
+			let start = raw.findIndex((l) => l.replace(/\r$/, '') === '!!START')
+			if (start < 0) return
+			let end = raw.length - 1
+			while (end > start && !raw[end]!.trim()) end--
+			if (end <= start || raw[end]!.replace(/\r$/, '') !== '!!END') return
+			let changed = false
+			for (let i = start + 1; i < end; i++) {
+				if (/^!!+(START|END|NEW|OLD)\r?$/.test(raw[i]!)) {
+					raw[i] = `!${raw[i]}`
+					changed = true
+				}
+			}
+			return changed ? raw.join(N) : undefined
+		},
+	},
+	{
 		about: 'EDIT: "path@" with no version means "path" (seen: claude-sonnet-5-5)',
 		adjust(call) {
 			let edits = call.input.edits

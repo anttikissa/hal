@@ -283,6 +283,7 @@ function guides(
 		)
 	let sections = shown
 		.filter((t) => t.inPrompt)
+		.sort((a, b) => (a.name === 'eval' ? -1 : b.name === 'eval' ? 1 : 0))
 		.map((t) => systemPrompt.template(nativeTool.guide(t, interactive, vars), problems))
 	let others = shown.flatMap((t) => {
 		let summary = t.summary ?? t.syntax?.summary

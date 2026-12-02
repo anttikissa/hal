@@ -426,6 +426,10 @@ async function runCall(call: ToolCallBlock, ctx: ToolContext, state: EvalRunStat
 	state.calls.push(entry)
 	state.onSubCall?.(entry)
 	if (result.isError) throw new Error(result.output)
+	if (call.name === 'bash') {
+		if (result.output === '[exit 0]') return ''
+		if (result.output.startsWith('[exit 0]\n')) return result.output.slice('[exit 0]\n'.length)
+	}
 	return result.output
 }
 

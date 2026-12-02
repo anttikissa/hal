@@ -18,20 +18,21 @@ const inPrompt = true
 const summary = 'run async JavaScript/TypeScript in a child process; chain Hal and MCP tools in code'
 const help = String.raw`## EVAL
 
-Run async JavaScript/TypeScript in a child process; chain tools in code so only the return value and console.* output enter context. Use for multi-step chains, filtering large output, multi-file batches, and MCP calls.
+Default for multi-file reads/edits, multi-step chains, filtering large output, and MCP calls; use one EVAL instead of separate READ/EDIT/GREP/BASH turns. Runs async JS/TS in a child process; only the return value and console.* output enter context.
 EVAL /* <purpose> */
 !!START
 <code>
 !!END
 - Every allowed Hal tool is an async function in scope (also on tools.* and functions.*), returning text:
-	read('a.ts:1-80')  read('a.ts', 'b.ts')  edit(path, old, next)  edit([{ path, old, new }])
-	write(path, content)  grep(pattern, { in?, glob?, files? })  bash(cmd, { timeout?, modifies? })
-	mcp()  mcp.server()  mcp.server.tool(args)  tool("READ 'a.ts'")
+	read('dir')  read('a.ts:1-80')  read('a.ts', 'b.ts')  edit(path, old, next)  edit([{ path, old, new }])
+	edit({ path, delete: true })  write(path, content)  grep(pattern, { in?, glob?, files? })  bash(cmd, { timeout?, modifies? })
+	mcp()  mcp.server()  mcp.server.tool(args)
+- Prefer edit()/write() over nested tool() calls. read() lists directories or returns numbered lines (N: ...); bash() returns stdout ([exit N] only on non-zero exit).
 - Use Promise.all for parallel reads. A single expression returns its value; otherwise write a body and return. Example:
-EVAL /* Find host TODO files */
+EVAL /* Read all files in src */
 !!START
-let files = (await grep('TODO', { in: 'src/host', files: true })).split('\n')
-return files.filter(f => !f.endsWith('.test.ts'))
+let files = (await read('src')).trim().split('\n').filter(f => !f.endsWith('/')).map(f => 'src/' + f)
+return await Promise.all(files.map(f => read(f)))
 !!END
 - await host((a, b) => ..., a, b) runs inside the Hal host with (ctx, tool) and import('hal/host/...'); keep sync work short.
 - ctx has cwd, sessionId and callId. Aborting kills the process group; leftover timers stay as a background job (STOP t<n>).`
