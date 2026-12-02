@@ -7,6 +7,7 @@ import { tmpdir } from 'os'
 import { ason } from '../common/ason.ts'
 import { agy } from './agy.ts'
 import { agyAccounts } from './agy-accounts.ts'
+import { agyModels } from './agy-models.ts'
 import { agyQuota } from './agy-quota.ts'
 import { auth } from './auth.ts'
 import { clock } from './clock.ts'
@@ -40,6 +41,8 @@ afterEach(() => {
 	clock.now = origNow
 	agyAccounts.state.chosen.clear()
 	agyAccounts.state.picked.clear()
+	agyModels.state.catalog.clear()
+	agyModels.state.offered = []
 	paths.state.home = savedHome
 	rmSync(home, { recursive: true, force: true })
 })
@@ -123,6 +126,7 @@ test('fetch isolates geminiDir via temp HOME/.gemini + file token storage, clean
 		fakeAgy,
 		`import { existsSync, readFileSync } from 'fs'
 import { join } from 'path'
+if (!process.env.SSH_CONNECTION) { console.error('missing SSH_CONNECTION'); process.exit(2) }
 let markerPath = join(process.env.HOME ?? '', '.gemini', 'marker')
 if (existsSync(markerPath) && readFileSync(markerPath, 'utf8') === 'second-account') {
 	if (!process.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE) { console.error('missing AGY_CLI_FORCE_FILE_TOKEN_STORAGE'); process.exit(2) }
@@ -185,7 +189,8 @@ test('fetch aborts immediately on auth prompt and /status suggests /login agy', 
 	let fakeAgy = `${home}/fake-auth.ts`
 	writeFileSync(
 		fakeAgy,
-		`process.stdout.write('Authentication required. Please visit the URL to log in:\\nWaiting for authentication (timeout 60s)...\\n')
+		`if (!process.env.SSH_CONNECTION) { console.error('missing SSH_CONNECTION'); process.exit(2) }
+process.stdout.write('Authentication required. Please visit the URL to log in:\\nWaiting for authentication (timeout 60s)...\\n')
 await Bun.sleep(60_000)
 `,
 	)
@@ -200,4 +205,49 @@ await Bun.sleep(60_000)
 	expect(Date.now() - started).toBeLessThan(3_000)
 	expect(shown).toContain('expired@example.com<br>login expired')
 	expect(shown).toContain('To log in to expired@example.com again, run /login agy.')
+})
+
+test('agyModels.fetch skips without accounts, isolates geminiDir, and falls back to working account', async () => {
+	let fakeAgy = `${home}/fake-models.ts`
+	writeFileSync(
+		fakeAgy,
+		`import { existsSync, readFileSync } from 'fs'
+import { join } from 'path'
+if (!process.env.SSH_CONNECTION) { console.error('missing SSH_CONNECTION'); process.exit(2) }
+let markerPath = join(process.env.HOME ?? '', '.gemini', 'marker')
+if (existsSync(markerPath) && readFileSync(markerPath, 'utf8') === 'good-account') {
+	if (!process.env.AGY_CLI_FORCE_FILE_TOKEN_STORAGE) { console.error('missing AGY_CLI_FORCE_FILE_TOKEN_STORAGE'); process.exit(2) }
+	await Bun.write(${JSON.stringify(`${home}/seen-models-home`)}, process.env.HOME ?? '')
+	process.stdout.write('gemini-4-neon-high\\tGemini 4 Neon (High)\\ngemini-4-neon-medium\\tGemini 4 Neon (Medium)\\n')
+	process.exit(0)
+}
+console.error('Error: Please sign in to view available models.')
+process.exit(1)
+`,
+	)
+	let cmd = [process.execPath, fakeAgy]
+
+	// No agy accounts configured: fails without spawning agy.
+	await expect(agyModels.fetch(cmd)).rejects.toThrow('no agy login')
+
+	let dir2 = `${home}/state/agy/good/gemini`
+	mkdirSync(dir2, { recursive: true })
+	writeFileSync(`${dir2}/marker`, 'good-account')
+	writeFileSync(
+		paths.authFile(),
+		ason.stringify({
+			agy: [
+				{ email: 'broken@example.com', keychain: true },
+				{ email: 'good@example.com', geminiDir: 'state/agy/good/gemini' },
+			],
+		}) + '\n',
+		{ mode: 0o600 },
+	)
+
+	let list = await agyModels.fetch(cmd)
+	expect(list).toEqual(['gemini-4-neon'])
+	expect(agyModels.displayName('gemini-4-neon')).toBe('Gemini 4 Neon')
+	let seenTmpHome = readFileSync(`${home}/seen-models-home`, 'utf8')
+	expect(seenTmpHome).not.toBe(process.env.HOME)
+	expect(existsSync(seenTmpHome)).toBe(false)
 })

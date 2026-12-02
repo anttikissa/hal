@@ -3,7 +3,11 @@
 // /effort levels (low, medium, high, xhigh, max) onto agy variants and
 // thought_level config options. Task xbp.
 
+import { mkdtempSync, rmSync, symlinkSync } from 'fs'
+import { tmpdir } from 'os'
+import { join } from 'path'
 import { effortLevels, type EffortLevel } from '../common/effort-levels.ts'
+import { agyAccounts, type AgyAccount } from './agy-accounts.ts'
 import type { Capability } from './model-effort.ts'
 
 export type ModelEntry = {
@@ -64,44 +68,78 @@ function known(): string[] {
 			]
 }
 
+async function fetchForAccount(command: string[], account: AgyAccount, signal?: AbortSignal): Promise<string[]> {
+	let tmpHome: string | undefined
+	if (account.geminiDir) {
+		tmpHome = mkdtempSync(join(tmpdir(), 'hal-agy-models-'))
+		symlinkSync(account.geminiDir, join(tmpHome, '.gemini'))
+	}
+	try {
+		let ssh = { SSH_CONNECTION: '127.0.0.1 1 127.0.0.1 22' }
+		let proc = Bun.spawn([...command, 'models'], {
+			cwd: tmpHome ?? tmpdir(),
+			env: tmpHome
+				? { ...process.env, ...ssh, HOME: tmpHome, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
+				: { ...process.env, ...ssh },
+			stdin: 'ignore',
+			stdout: 'pipe',
+			stderr: 'pipe',
+		})
+		let onAbort = () => {
+			try {
+				proc.kill()
+			} catch {}
+		}
+		signal?.addEventListener('abort', onAbort, { once: true })
+		try {
+			let [stdout, stderr, code] = await Promise.all([
+				new Response(proc.stdout as ReadableStream<Uint8Array>).text(),
+				new Response(proc.stderr as ReadableStream<Uint8Array>).text(),
+				proc.exited,
+			])
+			if (signal?.aborted) throw new Error('aborted')
+			if (code !== 0) {
+				let err = stderr.trim()
+				throw new Error(`agy models exited with code ${code}${err ? `\nstderr:\n${err}` : ''}`)
+			}
+			let parsed: { modelId: string; name?: string }[] = []
+			for (let line of stdout.split(/\r?\n/)) {
+				let tab = line.indexOf('\t')
+				if (tab > 0) {
+					let id = line.slice(0, tab).trim()
+					let name = line.slice(tab + 1).trim()
+					if (id && !/\s/.test(id)) parsed.push({ modelId: id, name })
+					continue
+				}
+				let m = /^([a-z0-9][a-z0-9._-]+)\s{2,}(.+)$/.exec(line.trim())
+				if (m) parsed.push({ modelId: m[1]!, name: m[2]!.trim() })
+			}
+			if (!parsed.length) throw new Error('agy models returned no models')
+			agyModels.record(parsed)
+			return [...state.catalog.keys()]
+		} finally {
+			signal?.removeEventListener('abort', onAbort)
+		}
+	} finally {
+		if (tmpHome) rmSync(tmpHome, { recursive: true, force: true })
+	}
+}
+
 async function fetch(command: string[], signal?: AbortSignal): Promise<string[]> {
 	if (state.catalog.size) return [...state.catalog.keys()]
-	let proc = Bun.spawn([...command, 'models'], { stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' })
-	let onAbort = () => {
-		try {
-			proc.kill()
-		} catch {}
-	}
-	signal?.addEventListener('abort', onAbort, { once: true })
-	try {
-		let [stdout, stderr, code] = await Promise.all([
-			new Response(proc.stdout as ReadableStream<Uint8Array>).text(),
-			new Response(proc.stderr as ReadableStream<Uint8Array>).text(),
-			proc.exited,
-		])
+	let accounts = agyAccounts.list()
+	if (!accounts.length) throw new Error('no agy login')
+	let lastError: unknown
+	for (let account of accounts) {
 		if (signal?.aborted) throw new Error('aborted')
-		if (code !== 0) {
-			let err = stderr.trim()
-			throw new Error(`agy models exited with code ${code}${err ? `\nstderr:\n${err}` : ''}`)
+		try {
+			return await fetchForAccount(command, account, signal)
+		} catch (e) {
+			if (signal?.aborted) throw new Error('aborted')
+			lastError = e
 		}
-		let parsed: { modelId: string; name?: string }[] = []
-		for (let line of stdout.split(/\r?\n/)) {
-			let tab = line.indexOf('\t')
-			if (tab > 0) {
-				let id = line.slice(0, tab).trim()
-				let name = line.slice(tab + 1).trim()
-				if (id && !/\s/.test(id)) parsed.push({ modelId: id, name })
-				continue
-			}
-			let m = /^([a-z0-9][a-z0-9._-]+)\s{2,}(.+)$/.exec(line.trim())
-			if (m) parsed.push({ modelId: m[1]!, name: m[2]!.trim() })
-		}
-		if (!parsed.length) throw new Error('agy models returned no models')
-		agyModels.record(parsed)
-		return [...state.catalog.keys()]
-	} finally {
-		signal?.removeEventListener('abort', onAbort)
 	}
+	throw lastError ?? new Error('agy models failed')
 }
 
 function displayName(model: string): string | undefined {
