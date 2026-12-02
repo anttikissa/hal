@@ -67,7 +67,7 @@ export const synthetic = {
 			),
 	} as Record<string, Synthetic>,
 	descriptions: {
-		tool: 'Tool protocol server - no AI',
+		tool: 'Tool protocol server',
 		intro: 'Intro',
 		'scroll-test': 'Test scrolling: scripted scroll',
 		'queue-test': 'Steering and queue testing',
