@@ -315,6 +315,16 @@ async function rows(sessionId: string, model: string): Promise<UsageRow[]> {
 				let loginRequired = false
 				try {
 					windows = await agyQuota.fetch(account)
+					// Live quota outdates recorded limits: drop them when Gemini has
+					// room, or hold until the spent window resets.
+					let spent = ['5h', '7d'].map((k) => windows[k]).filter((w) => w && w.used >= 100)
+					let at = Math.max(0, ...spent.map((w) => Date.parse(w!.resets ?? '') || 0))
+					if (!spent.length) {
+						if (limits.forget('agy', account.name, false)) auth.state.logins++
+					} else if (at && !agyAccounts.verifyOf(account.name)) {
+						limits.forget('agy', account.name, false)
+						limits.set(limits.key('agy', account.name), at)
+					}
 				} catch (e) {
 					let failure = statusUsage.problem(e)
 					refreshError = statusUsage.redact(e instanceof Error ? e.message : String(e), account.entry)

@@ -99,9 +99,9 @@ test('auth.ason agy entries drive listing, slots, stats.plan, /account, /status 
 
 	agyQuota.fetch = async (account) =>
 		account.name === 'first@example.com'
-			? { '5h': { used: 10, resets: new Date(now + 3600_000).toISOString() }, '7d': { used: 2 } }
+			? { '5h': { used: 100, resets: new Date(now + 3600_000).toISOString() }, '7d': { used: 2 } }
 			: { '5h': { used: 0 }, '7d': { used: 0 } }
-	limits.set(limits.key('agy', 'first@example.com'), now + 3600_000)
+	limits.set(limits.key('agy', 'first@example.com'), now + 2 * 86400_000)
 	agyAccounts.needsVerification(
 		'second@example.com',
 		'Verify your account to continue.',
@@ -111,8 +111,8 @@ test('auth.ason agy entries drive listing, slots, stats.plan, /account, /status 
 	expect(shown).toContain('Antigravity accounts:')
 	expect(shown).toContain('| Slot | Account | 5h | 7d | Status |')
 	expect(shown).toContain('| y1 | first@example.com |')
-	expect(shown).toContain('10% used')
-	expect(shown).toContain('| limited until')
+	expect(shown).toContain('100% used')
+	expect(shown).toContain('| limited until 09:00')
 	expect(shown).toContain('| y2 * | second@example.com |')
 	expect(shown).toContain('| Verification required')
 	expect(shown).toContain('https://accounts.google.com/v3/verify')
