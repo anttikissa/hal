@@ -35,7 +35,7 @@ SPAWN { kind?, mode?, model?, cwd?, name?, budget?, tools?, systemPrompt? }?
 - subagent reports and closes on clean finish; subagent-leave-open reports and stays open (use SEND for more prompts); interactive opens a tab for the user.
 - fresh starts with only the prompt; fork copies this session's history. Give the goal and constraints in the prompt. Subagents inherit your system prompt by default; don't repeat it.
 - tools: [] gives none. A focus aid, not a sandbox: BASH and EVAL can do anything.
-- systemPrompt omits AGENTS.md and skills unless included. Keep it short; weak models do best with only what the task needs. Add as needed: $tools (guides for its tools), $agents (AGENTS.md files), $skills (skill list), $date, $session_cwd.
+- systemPrompt omits instructions and skills unless included. Keep it short; weak models do best with only what the task needs. Add as needed: $tools (guides for its tools), $agents (AGENTS.md files), $skills (skill list), $date, $session_cwd.
 - Final messages (including failures and <question>) return to you automatically; don't poll INSPECT. A <question> keeps the subagent open; answer with SEND.
 - Coordinate with WAIT (wait until done, failed, stopped or needs answer), INSPECT <id> (status and last message), SEND (prompt or answer) and STOP <id> (pause recursively). Resume a stopped or closed subagent with SEND { delivery: 'steer' }.
 ::: if ${vars.decision_models || 'false'}
