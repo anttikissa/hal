@@ -24,7 +24,7 @@ function predict(text: string, known: Known | undefined, current?: Menu): Menu |
 function receive(input: string, items: string[], previous?: Menu, descriptions?: string[]): Menu | undefined {
 	if (!items.length) return undefined
 	let shown = completion.group(input, items, descriptions)
-	let short = completion.apply(input, shown.items).choices
+	let short = shown.items.length > 1 ? completion.labels(shown.items) : undefined
 	let choices = shown.items.map((value, i) => {
 		let name = value.trimEnd().split(' ')[0]!
 		let label = short?.[i] ?? (name === value.trimEnd() ? name : value.slice(value.lastIndexOf(' ') + 1))

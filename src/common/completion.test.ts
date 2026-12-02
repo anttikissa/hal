@@ -38,4 +38,9 @@ test('prefix matches complete without losing word-match alternatives or qualifie
 		text: '/model acme/big-',
 		choices: ['big-1', 'big-2'],
 	})
+	expect(completion.apply('/model too', ['/model hal/tool', '/model openrouter/x/toolcall:free']).text).toBe(
+		'/model hal/tool',
+	)
+	expect(completion.apply('/go 4/u7', ['/go 4#u79', '/go 4#u78']).text).toBe('/go 4/u7')
+	expect(completion.apply('/blocks tool  ', ['/blocks tool short', '/blocks tool long']).text).toBe('/blocks tool  ')
 })

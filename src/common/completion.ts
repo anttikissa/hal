@@ -13,9 +13,8 @@ function request(sessionId: string, text: string): unknown {
 
 // Explicit completion fills a declared default for a bare command, if
 // `fillDefault`. Otherwise prefix matches complete first, word matches
-// only as a fallback.
-// All candidates stay listed from where their shared part last breaks
-// (a whole name, a directory's last part), including provider-qualified ids.
+// only as a fallback: when they cannot extend the text, Tab takes the
+// first, host-ranked one (/model too completes to hal/tool).
 function apply(text: string, items: string[], fillDefault = true): { text: string; choices?: string[] } {
 	let bare = /^\/([a-z][a-z0-9-]*)\s*$/.exec(text)
 	let args = bare && fillDefault ? commandList.byName(bare[1]!)?.defaultArgs : undefined
@@ -23,17 +22,38 @@ function apply(text: string, items: string[], fillDefault = true): { text: strin
 	if (preferred && items.includes(preferred)) return { text: preferred }
 	if (items.length <= 1) return { text: items[0] ?? text }
 	let prefix = items.filter((item) => item.startsWith(text))
-	let shared = completion.common(items)
 	let filled = completion.common(prefix.length ? prefix : items)
+	if (!prefix.length && filled.length <= text.length && items.every((item) => word(text, item)))
+		return { text: items[0]! }
+	return { text: filled.length > text.length ? filled : text, choices: completion.labels(items) }
+}
+
+// Whether `item` holds the argument typed in `text` where a word of its
+// argument starts. Candidates the host matched another way (normalized
+// card ids, names that complete to ids, collapsed spaces) are not.
+function word(text: string, item: string): boolean {
+	let space = text.indexOf(' ')
+	let typed = text.slice(space + 1)
+	if (space < 0 || !typed || !item.startsWith(text.slice(0, space + 1))) return false
+	let arg = item.slice(space + 1)
+	for (let i = arg.indexOf(typed); i >= 0; i = arg.indexOf(typed, i + 1))
+		if (i === 0 || ' /-'.includes(arg[i - 1]!)) return true
+	return false
+}
+
+// Short labels for candidates: all stay listed from where their shared
+// part last breaks (a whole name, a directory's last part), including
+// provider-qualified ids.
+function labels(items: string[]): string[] {
+	let shared = completion.common(items)
 	// Cut where the shared part last breaks (a space or /), so a name
 	// with spaces stays whole and a path shows its last part.
 	let cut = Math.max(shared.lastIndexOf(' '), shared.lastIndexOf('/')) + 1
-	let choices = items.map((item) => {
+	return items.map((item) => {
 		let s = item.trimEnd()
 		if (!s.includes(' ')) return s
 		return s.slice(cut) || s.slice(Math.max(s.lastIndexOf(' '), s.slice(0, -1).lastIndexOf('/')) + 1)
 	})
-	return { text: filled.length > text.length ? filled : text, choices }
 }
 
 // Prefix matches sharing a next "/" collapse into that prefix, like a
@@ -73,4 +93,4 @@ function common(values: string[]): string {
 	})
 }
 
-export const completion = { request, apply, group, common }
+export const completion = { request, apply, labels, group, common }
