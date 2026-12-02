@@ -20,7 +20,7 @@ const help = `## GREP
 
 Search files with GREP. This system has no rg; don't use grep -r.
 	GREP 'handleClick|onSubmit'
-	GREP 'resolve(' { in: ['src', 'test'], glob: '*.ts', context: 2 }
+	GREP 'resolve\\\\(' { in: ['src', 'test'], glob: '*.ts', context: 2 }
 	GREP 'TODO' { files: true }
 - The pattern is a regex (rg syntax); an invalid one is searched as literal |-separated alternatives. glob '!*.test.ts' excludes. Git-ignored files are skipped; at most 100 matches show.`
 
