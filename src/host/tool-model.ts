@@ -19,12 +19,9 @@ function run(records: HistoryRecord[], sessionId: string): Reply {
 	for (let i = records.length - 1; i >= 0; i--) {
 		let r = records[i]!
 		if (r.type === 'assistant' && r.block.type === 'tool_call') return {}
-		if (r.type !== 'user' || r.blocks.some((b) => b.type === 'tool_result')) continue
-		let cmd = r.blocks
-			.filter((b) => b.type === 'text')
-			.map((b) => b.text)
-			.join('\n')
-		if (cmd) return { stream: toolModel.call(cmd, sessionId) }
+		if (r.type !== 'user' || !r.blocks.length || r.blocks.some((b) => b.type === 'tool_result')) continue
+		let cmd = r.blocks.flatMap((b) => (b.type === 'text' && b.from === undefined ? [b.text] : [])).join('\n')
+		return cmd ? { stream: toolModel.call(cmd, sessionId) } : {}
 	}
 	return { say: toolModel.welcome }
 }

@@ -1,0 +1,7 @@
+{
+	title: 'Ignore incoming from-messages in hal/tool',
+	spec: 'hal/tool executes only text blocks without a sender `from` (human prompts, hal -p and scheduled jobs). Incoming messages carrying `from` (subagent reports, background bash completions, plugin loader reports, SEND and /send) appear in the session and end the turn silently without executing as tool commands or repeating the welcome. When a prompt record bundles incoming `from` messages with a non-`from` prompt, only the non-`from` text executes. Invariant restored: messages sent from another session or background job never execute as tool protocol commands in hal/tool.',
+	status: 'done',
+	needs: ['0kt'],
+	foldInto: ['0kt']
+}

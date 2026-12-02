@@ -3,6 +3,7 @@ import { writeFileSync } from 'fs'
 import { history } from './history.ts'
 import { calls, client, created, fresh, testHome, until, useHost } from './host-fixture.test.ts'
 import { greetings } from './greetings.ts'
+import { prompts } from './prompts.ts'
 import { sessions } from './sessions.ts'
 import { toolModel } from './tool-model.ts'
 
@@ -81,4 +82,45 @@ test('empty direct-tool sessions get a durable welcome without consuming a comma
 	expect(history.readSync(id)).toHaveLength(1)
 	expect(history.readSync(id)[0]).toMatchObject({ type: 'output', text: toolModel.welcome, synthetic: true })
 	expect(toolModel.run(history.readSync(id), id)).toEqual({ say: toolModel.welcome })
+})
+
+test('incoming messages with from are not executed as tool commands', async () => {
+	let c = client(),
+		id = created(c, testHome())
+	c.conn.send({ type: 'submit', sessionId: id, text: '/model hal/tool' })
+	await until(() => history.readSync(id).some((r) => r.type === 'output' && r.text.includes(toolModel.welcome)))
+	let welcomesBefore = history
+		.readSync(id)
+		.filter((r) => r.type === 'output' && r.text.includes(toolModel.welcome)).length
+	for (let [index, msg] of [
+		{
+			text: "{ urgent: { type: 'noul', noul: 0.08 } }",
+			from: '23-ids',
+			label: '23-ids (tab 17)',
+			advisory: true as const,
+		},
+		{ text: 'BASH "echo should-not-run"', from: id, label: 'bash t1', advisory: true as const },
+	].entries()) {
+		expect(
+			prompts.submit(id, msg.text, undefined, 'steer', { from: msg.from, label: msg.label, advisory: msg.advisory }),
+		).toBeUndefined()
+		await until(() => c.of('turn-end').length === index + 1)
+	}
+	let records = history.readSync(id)
+	expect(records.filter((r) => r.type === 'assistant')).toHaveLength(0)
+	expect(records.filter((r) => r.type === 'output' && r.text.includes(toolModel.welcome))).toHaveLength(welcomesBefore)
+	// Bundled from + human text runs only the human text.
+	let bundled = history.append(id, {
+		type: 'user',
+		blocks: [
+			{ type: 'text', text: 'BASH "echo ignored"', from: '23-ids', label: '23-ids (tab 17)' },
+			{ type: 'text', text: 'HELP BASH', interactive: true },
+		],
+	})
+	let reply = toolModel.run([...records, bundled], id)
+	expect(reply.stream).toBeDefined()
+	let events = []
+	for await (let e of reply.stream!) events.push(e)
+	expect(events.find((e) => e.type === 'tool_call')).toMatchObject({ name: 'help', cmd: 'HELP BASH' })
+	expect(calls).toHaveLength(0)
 })
