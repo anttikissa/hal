@@ -188,6 +188,13 @@ browserTest('a bottom reader stays at the bottom as content and composer change'
 		await b.evaluate(`document.querySelector('.Transcript .Card:last-of-type').style.minHeight = '3000px'`)
 		await b.evaluate(frames)
 		expect(await b.evaluate(atBottom)).toBe(true)
+		// Input that moves nothing at the bottom leaves following on.
+		await b.evaluate(
+			`document.querySelector('.Transcript').dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true }))`,
+		)
+		await b.evaluate(`document.querySelector('.Transcript .Card:last-of-type').style.minHeight = '4000px'`)
+		await b.evaluate(frames)
+		expect(await b.evaluate(atBottom)).toBe(true)
 		// Composer grows and shrinks: no transient gap in any frame.
 		let gaps = await b.evaluate(`(async () => {
 			let t = document.querySelector('.Transcript'), box = document.querySelector('textarea'), gaps = []

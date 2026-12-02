@@ -144,7 +144,6 @@ function init(el: HTMLElement, slide: () => void) {
 		if (!('onscrollend' in el)) timer = setTimeout(settled, 200)
 	}
 	let release = () => {
-		reading()
 		moving = true
 		arm()
 	}
