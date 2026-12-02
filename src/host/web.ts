@@ -85,7 +85,6 @@ type Data = {
 	manualUpdates?: boolean
 	page?: string
 	info?: ClientInfo
-	dropped?: boolean
 }
 type Socket = ServerWebSocket<Data>
 
@@ -309,30 +308,19 @@ const websocket = {
 		if (ws.data.stale && !ws.data.manualUpdates) return ws.close(4000, 'reload')
 		if (ws.data.stale) ws.send(ason.stringify({ type: 'web-update' }, 'short'))
 		web.state.sockets.add(ws)
-		ws.data.conn = host.adapt((message) => ws.send(message) || web.dropped(ws), ws.data.info)
+		ws.data.conn = host.adapt((message) => {
+			ws.send(message)
+		}, ws.data.info)
 	},
 	message(ws: Socket, message: string | Buffer) {
 		if (!webAuth.validHash(ws.data.loginHash)) return ws.close(4001, 'logged out')
 		webAuth.touch(ws.data.loginHash)
 		ws.data.conn?.receive(String(message))
 	},
-	close(ws: Socket, code: number, reason: string) {
-		if (code === 4002) diag.log(`web: ${web.client(ws)} missed events (${reason}); it resyncs`)
+	close(ws: Socket) {
 		web.state.sockets.delete(ws)
 		ws.data.conn?.close()
 	},
-}
-
-function client(ws: Socket): string {
-	return [ws.data.info?.kind, ws.data.info?.address, ws.data.info?.userAgent].filter(Boolean).join(' ')
-}
-
-// The first dropped send on a socket; the Bun close follows.
-function dropped(ws: Socket): void {
-	if (ws.data.dropped) return
-	ws.data.dropped = true
-	let buffered = ws.getBufferedAmount()
-	diag.log(`web: dropped events to ${web.client(ws)}: send buffer full (${buffered} bytes); closing so it resyncs`)
 }
 
 // Try the preferred port and the next free port through 9100. Other
@@ -417,7 +405,5 @@ export const web = {
 	blob,
 	fetch,
 	start,
-	dropped,
-	client,
 	stop,
 }

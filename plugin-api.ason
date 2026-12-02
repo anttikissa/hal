@@ -1,5 +1,5 @@
 {
-	version: 71,
+	version: 72,
 	changes: [
 		{
 			version: 2,
@@ -1374,6 +1374,23 @@
 					kind: 'compatible',
 					target: 'host/agy-cards.agyCards.complete',
 					description: 'Returns optional commits from MCP tool results'
+				}
+			]
+		},
+		{
+			version: 72,
+			changes: [
+				{
+					kind: 'breaking',
+					target: 'host/web.web.dropped',
+					description: 'Removes temporary dropped-event diagnostic logger',
+					port: 'Rely on closeOnBackpressureLimit'
+				},
+				{
+					kind: 'breaking',
+					target: 'host/web.web.client',
+					description: 'Removes helper used only by temporary dropped/missed event logging',
+					port: 'Format ws.data.info directly'
 				}
 			]
 		}
