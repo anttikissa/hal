@@ -325,6 +325,25 @@ for await (let chunk of Bun.stdin.stream()) {
 	expect((e5[0] as any).message).toContain('https://accounts.google.com/v3/signin/continue?plt=TOKEN123')
 })
 
+test('with rotateAccounts agy skips limited and held accounts and waits for the first reset', () => {
+	provider.state.providers.agy = { ...agyProvider, rotateAccounts: true }
+	writeAuth({
+		agy: [
+			{ email: 'a@example.com', keychain: true },
+			{ email: 'b@example.com', geminiDir: 'b' },
+		],
+	})
+	limits.set(limits.key('agy', 'a@example.com'), now + 7200_000)
+	expect(agyAccounts.pick('gemini-4-neon', 's1').name).toBe('b@example.com')
+	limits.set(limits.key('agy', 'b@example.com'), now + 3600_000)
+	expect(() => agyAccounts.pick('gemini-4-neon', 's1')).toThrow('agy is out of quota')
+	expect(stats.plan('s1', 'agy/gemini-4-neon')).toMatchObject({ account: 'y2' })
+	limits.forget('agy', 'b@example.com')
+	agyAccounts.needsVerification('b@example.com', 'Verify', undefined, 's1')
+	limits.forget('agy', 'a@example.com')
+	expect(agyAccounts.pick('gemini-4-neon', 's1').name).toBe('a@example.com')
+})
+
 test('intro offers /login agy only when agy is available and recognizes stored agy accounts', () => {
 	profile.text = () => ''
 	let ts = new Date().toISOString()

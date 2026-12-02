@@ -1,6 +1,7 @@
 // /account: this session moves to a chosen login of its model's provider,
 // or to the next one. Claude and ChatGPT rotation still leaves it once it
-// is rate limited or broken (auth.ts); agy never rotates (agy-accounts.ts).
+// is rate limited or broken (auth.ts); agy only with its provider's
+// rotateAccounts (agy-accounts.ts).
 
 import { agyAccounts } from '../agy-accounts.ts'
 import { auth, type Kind } from '../auth.ts'

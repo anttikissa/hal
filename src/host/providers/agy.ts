@@ -12,6 +12,7 @@ export const provider: Provider = {
 	inTurnSteer: true,
 	noAutoRetry: true,
 	externalContext: true,
+	rotateAccounts: false,
 	request: (req) => ({
 		url: 'acp:agy',
 		headers: {},
