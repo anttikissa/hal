@@ -1,5 +1,5 @@
 {
-	version: 73,
+	version: 74,
 	changes: [
 		{
 			version: 2,
@@ -1423,6 +1423,26 @@
 					target: 'host/agy-accounts.rotates',
 					description: 'Removed',
 					port: "Use host/account-select.rotates('agy')"
+				}
+			]
+		},
+		{
+			version: 74,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'host/commits.beginSync',
+					description: 'Adds synchronous reflog watch start alongside commits.logSize and CommitWatch'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/file-changes.waitForCall',
+					description: "Exposes waiting for a running turn's tool_call or hosted_tool card number"
+				},
+				{
+					kind: 'compatible',
+					target: 'host/agy-cards.tracker',
+					description: 'Adds per-turn commit tracker for native agy shell tools'
 				}
 			]
 		}

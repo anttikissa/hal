@@ -294,16 +294,19 @@ async function* record(
 		for await (let event of events) {
 			if (signal?.aborted) break
 			blocks.apply(turn, event)
+			let added: [string, number][] = []
 			while (running.ns.length < turn.blocks.length) {
 				let i = running.ns.length
 				let n = history.number(id)
 				running.ns.push(n)
 				running.starts.push(new Date().toISOString())
 				let b = turn.blocks[i]
-				if (b && (b.type === 'tool_call' || b.type === 'hosted_tool'))
-					for (let fn of history.state.blockListeners) fn(id, b.id, n)
+				if (b && (b.type === 'tool_call' || b.type === 'hosted_tool')) added.push([b.id, n])
 			}
-			flush(turn.blocks.length - 1)
+			// hosted_tool arrives complete; flush it before notifying listeners so
+			// follow-up records (file_changes, commit cards) stay after it in history.
+			flush(turn.blocks.at(-1)?.type === 'hosted_tool' ? turn.blocks.length : turn.blocks.length - 1)
+			for (let [callId, n] of added) for (let fn of history.state.blockListeners) fn(id, callId, n)
 			if (turn.end) break
 			yield event
 		}

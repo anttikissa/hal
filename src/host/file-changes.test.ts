@@ -418,6 +418,21 @@ test('a concurrent trailerless commit goes to the call that printed its hash', a
 	expect((await theirs).commits).toMatchObject([{ subject: 'theirs' }])
 })
 
+test('a concurrent trailed commit stays unclaimed until its own active committing call finishes', async () => {
+	let other = sessions.create({ cwd, model: 'fake/m' }).id
+	let git = 'git -c user.name=t -c user.email=t@example.com'
+	let wait = (f: string) => `until [ -f ${f} ]; do sleep 0.01; done`
+	let committing = bash(
+		`printf c > c && ${git} add c && ${git} commit -m owned -m 'Session: ${other}' && touch committed && ${wait('done')}`,
+		undefined,
+		context(other),
+	)
+	let bystander = bash(`${wait('committed')}; echo ok`)
+	expect((await bystander).commits).toBeUndefined()
+	writeFileSync(`${cwd}/done`, '')
+	expect((await committing).commits).toMatchObject([{ subject: 'owned' }])
+})
+
 test('fileChanges.record stores agy-style diffs, links hosted_tool call numbers, notifies neighbors, and protects secrets', async () => {
 	let other = sessions.create({ cwd, model: 'fake/m' }).id
 	writeFileSync(`${cwd}/.gitignore`, 'ignored.txt\n')

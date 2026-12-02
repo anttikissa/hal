@@ -5,9 +5,9 @@
 // A commit names a session only through its Session trailer (task pdw),
 // cross-checked against that session's own calls; never by timing.
 
-import { existsSync } from 'fs'
+import { existsSync, statSync } from 'fs'
 import { basename, join, relative } from 'path'
-import type { CommitBlock, ToolResultBlock } from '../common/blocks.ts'
+import type { CommitBlock, HostedToolBlock, ToolResultBlock } from '../common/blocks.ts'
 import type { HistoryRecord } from '../common/replay.ts'
 import { open, stat } from 'fs/promises'
 import type { NoticeEvent } from '../common/notices.ts'
@@ -20,7 +20,7 @@ import { sessions } from './sessions.ts'
 import { tabs } from './tabs.ts'
 import { transcript } from '../common/transcript.ts'
 
-type Watch = {
+export type CommitWatch = {
 	sessionId: string
 	callId?: string
 	cwd: string
@@ -30,6 +30,7 @@ type Watch = {
 	command?: string
 	output?: string
 }
+type Watch = CommitWatch
 // What commits.committed gets: one commit a Bash call of `sessionId` made
 // (its Session trailer names that session). Paths are absolute; a binary
 // file counts -1 lines. Hooks may rewrite files' counts for the card and
@@ -47,6 +48,31 @@ export type Committed = {
 	tags: string[]
 }
 type Entry = { hash: string; time: number; amend: boolean }
+
+// Current reflog size in bytes; a missing reflog counts as empty so initial commits show.
+function logSize(log: string): number {
+	try {
+		return statSync(log).size
+	} catch (e: any) {
+		if (e?.code === 'ENOENT') return 0
+		throw e
+	}
+}
+
+// Synchronous watch start for callers that already resolved the reflog path
+// and cannot yield across an async tick before an external command runs.
+function beginSync(sessionId: string, cwd: string, log: string, callId?: string, size?: number, start?: number): Watch {
+	let watch: Watch = {
+		sessionId,
+		...(callId && { callId }),
+		cwd,
+		log,
+		size: size ?? commits.logSize(log),
+		start: start ?? Date.now(),
+	}
+	commits.state.active.add(watch)
+	return watch
+}
 
 // A missing reflog before the call counts as empty, so an initial commit shows.
 async function begin(sessionId: string, cwd: string, log: string, callId?: string): Promise<Watch> {
@@ -105,11 +131,20 @@ function committing(command = ''): boolean {
 	return /\bgit\b[^;&|]*\bcommit\b/.test(command)
 }
 
+function hostedCommand(block: HostedToolBlock): string {
+	let input = block.input
+	if (!input || typeof input !== 'object') return ''
+	if (block.name === 'run_command' || 'CommandLine' in input || 'command' in input)
+		return String((input as any).CommandLine ?? (input as any).command ?? '')
+	return ''
+}
+
 // Whether `records` (the claimed session's history) back its claim to
 // the commit `short` made at `time` (unix seconds; the reflog's whole
 // seconds, so the second after counts too): 'yes' when a bash call
-// running then has "commit" in its command, or a tool result from then
-// on prints the hash; 'wait' while a call running then has no result.
+// running then has "commit" in its command, or a tool result or
+// hosted_tool from then on prints the hash (or ran a hosted commit);
+// 'wait' while a call running then has no result.
 function check(records: HistoryRecord[], short: string, time: number): 'yes' | 'no' | 'wait' {
 	let from = time * 1000,
 		to = from + 1000
@@ -118,6 +153,9 @@ function check(records: HistoryRecord[], short: string, time: number): 'yes' | '
 	for (let r of records) {
 		if (r.type === 'assistant' && r.block.type === 'tool_call' && r.block.name === 'bash')
 			calls.set(r.block.id, { command: String((r.block.input as any)?.command ?? ''), start: Date.parse(r.ts) })
+		if (r.type === 'assistant' && r.block.type === 'hosted_tool' && Date.parse(r.ts) >= from) {
+			if (r.block.output.includes(short) || hostedCommand(r.block).includes('commit')) printed = true
+		}
 		if (r.type !== 'user') continue
 		for (let b of r.blocks) {
 			if (b.type !== 'tool_result') continue
@@ -144,7 +182,7 @@ function verify(id: string, short: string, subject: string, time: number): void 
 		}
 	}
 	let stop = history.onAppend((sid, r) => {
-		if (sid === id && r.type === 'user') run()
+		if (sid === id && (r.type === 'user' || (r.type === 'assistant' && r.block.type === 'hosted_tool'))) run()
 	})
 	run()
 }
@@ -222,8 +260,19 @@ async function finish(watch: Watch): Promise<{ lines: string[]; commits: CommitB
 			let rival = [...commits.state.active].some(
 				(w) => w !== watch && w.log === watch.log && w.start < (e.time + 1) * 1000 && committing(w.command),
 			)
+			let ownerActive =
+				!!id &&
+				id !== watch.sessionId &&
+				[...commits.state.active].some(
+					(w) =>
+						w !== watch &&
+						w.sessionId === id &&
+						w.log === watch.log &&
+						w.start < (e.time + 1) * 1000 &&
+						committing(w.command),
+				)
 			let own = !id && committing(watch.command) && (!!watch.output?.includes(c.short) || !rival)
-			if (!id && !own && rival) {
+			if ((!id && !own && rival) || ownerActive) {
 				commits.state.seen = commits.state.seen.filter((h) => h !== e.hash)
 				continue
 			}
@@ -314,6 +363,8 @@ function announce(
 export const commits = {
 	state: { seen: [] as string[], active: new Set<Watch>() },
 	remember: 500,
+	logSize,
+	beginSync,
 	begin,
 	parse,
 	appended,

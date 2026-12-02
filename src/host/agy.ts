@@ -22,7 +22,6 @@ import { agyPrompt, type AcpContent } from './agy-prompt.ts'
 import { agyAccounts, type AgyAccount } from './agy-accounts.ts'
 import { auth } from './auth.ts'
 import { clock } from './clock.ts'
-import { commits } from './commits.ts'
 
 type Update = Record<string, any>
 type Agent = {
@@ -387,6 +386,9 @@ async function turn(
 	}
 	let sawUpdate = false
 	let pendingChanges = Promise.resolve()
+	let tracker = agyCards.tracker(sessionId, cwd)
+	await tracker.ready()
+	if (signal.aborted) return
 	let onUpdate = (u: Update) => {
 		sawUpdate = true
 		let kind = u.sessionUpdate
@@ -412,14 +414,16 @@ async function turn(
 			if (tool.status === 'completed' || tool.status === 'failed') {
 				agent.tools.delete(u.toolCallId)
 				flushWarning()
-				let { block, record, commits: made } = agyCards.complete(sessionId, cwd, tool, agent.mcpResults)
+				let { block, record } = tracker.complete(tool, agent.mcpResults)
 				emit(block)
-				if (made?.length) commits.cards(sessionId, made)
 				if (record) pendingChanges = pendingChanges.then(record)
+			} else {
+				tracker.update(tool)
 			}
 		}
 	}
 	let cancelTurn = (reason?: unknown) => {
+		tracker.dispose()
 		let abort = agent.turnAbort
 		agent.turnAbort = undefined
 		abort?.abort(reason)
@@ -519,6 +523,7 @@ async function turn(
 		}
 		throw e
 	} finally {
+		tracker.dispose()
 		signal.removeEventListener('abort', onAbort)
 		if (agent.onUpdate === onUpdate) agent.onUpdate = undefined
 		if (!steered && agent.turnAbort === turnAbort) {

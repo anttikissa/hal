@@ -9,12 +9,24 @@ import { home } from '../common/home.ts'
 import { toolDetails } from '../common/tool-details.ts'
 import { toolPresentation, type PresentationBlock, type ToolPresentation } from '../common/tool-presentation.ts'
 import type { McpResult } from './agy-mcp.ts'
+import { commits, type CommitWatch } from './commits.ts'
 import { diag } from './diag.ts'
 import { fileChanges, type DiffInput } from './file-changes.ts'
+import { history } from './history.ts'
+import { host } from './host.ts'
 import { textDiff } from './text-diff.ts'
 import { toolPresentations } from './tool-presentation.ts'
 
 type AcpTool = Record<string, any>
+export type ToolTracker = {
+	ready(): Promise<void>
+	update(tool: AcpTool): void
+	complete(
+		tool: AcpTool,
+		mcpResults: Map<string, McpResult[]>,
+	): { block: HostedToolBlock; record?: () => Promise<void> }
+	dispose(): void
+}
 
 const MCP_PREFIX = 'mcp_ide-tools_'
 const READ_ONLY_KINDS = new Set(['read', 'search', 'think', 'fetch'])
@@ -289,4 +301,119 @@ function complete(
 	}
 }
 
-export const agyCards = { hosted, stripAgyMeta, diffs, complete }
+function isShellTool(tool: AcpTool): boolean {
+	let rawName = String(tool.name ?? '')
+	return !rawName.startsWith(MCP_PREFIX) && (rawName === 'run_command' || tool.kind === 'execute')
+}
+
+function shellCommand(tool: AcpTool): string | undefined {
+	let rawInput =
+		tool.rawInput && typeof tool.rawInput === 'object'
+			? tool.rawInput
+			: tool.args && typeof tool.args === 'object'
+				? tool.args
+				: undefined
+	return str(rawInput?.CommandLine ?? rawInput?.command)
+}
+
+// Tracks native agy shell commands across one turn so commits made via
+// run_command emit Commit cards, run commits.committed hooks, and notify
+// other tabs just like Hal's bash tool.
+function tracker(sessionId: string, cwd: string): ToolTracker {
+	let log: string | undefined
+	let fallbackSize = 0
+	let fallbackStart = Date.now()
+	let watches = new Map<string, CommitWatch>()
+
+	let snapshot = () => {
+		if (!log) return
+		try {
+			fallbackSize = commits.logSize(log)
+			fallbackStart = Date.now()
+		} catch (e: any) {
+			diag.log(`agy commits ${sessionId}: ${e?.message ?? e}`)
+		}
+	}
+
+	return {
+		async ready() {
+			try {
+				log = await fileChanges.headLog(cwd)
+			} catch (e: any) {
+				diag.log(`agy commits ${sessionId}: ${e?.message ?? e}`)
+			}
+			snapshot()
+		},
+		update(tool: AcpTool) {
+			if (!log || !isShellTool(tool)) return
+			let id = str(tool.toolCallId)
+			if (!id) return
+			let watch = watches.get(id)
+			if (!watch) {
+				try {
+					watch = commits.beginSync(sessionId, cwd, log, id, fallbackSize, fallbackStart)
+					watches.set(id, watch)
+				} catch (e: any) {
+					diag.log(`agy commits ${sessionId}: ${e?.message ?? e}`)
+					return
+				}
+			}
+			let cmd = shellCommand(tool)
+			if (cmd) watch.command = cmd
+		},
+		complete(tool: AcpTool, mcpResults: Map<string, McpResult[]>) {
+			let res = agyCards.complete(sessionId, cwd, tool, mcpResults)
+			let id = str(tool.toolCallId) ?? res.block.id
+			let watch = watches.get(id)
+			if (watch) watches.delete(id)
+			if (!watch && log && isShellTool(tool)) {
+				try {
+					watch = commits.beginSync(sessionId, cwd, log, id, fallbackSize, fallbackStart)
+				} catch (e: any) {
+					diag.log(`agy commits ${sessionId}: ${e?.message ?? e}`)
+				}
+			}
+			if (watch) {
+				watch.command = shellCommand(tool) ?? watch.command
+				watch.output = res.block.output
+			} else if (!watches.size) {
+				snapshot()
+			}
+			let mcpCommits = res.commits
+			if (!res.record && !watch && !mcpCommits?.length) return { block: res.block }
+			return {
+				block: res.block,
+				record: async () => {
+					if (res.record) await res.record()
+					if (mcpCommits?.length) {
+						await fileChanges.waitForCall(sessionId, res.block.id)
+						commits.cards(sessionId, mcpCommits)
+					}
+					if (watch) {
+						try {
+							await fileChanges.waitForCall(sessionId, res.block.id)
+							let { lines, commits: made } = await commits.finish(watch)
+							if (made.length) commits.cards(sessionId, made)
+							let shown = new Set(made.flatMap((c) => [...(c.lines ?? []), ...(c.tags ?? [])]))
+							let errs = lines.filter((l) => !shown.has(l))
+							if (errs.length) {
+								let text = errs.join('\n')
+								let { n, ts } = history.append(sessionId, { type: 'output', text, error: true })
+								host.broadcast(sessionId, { type: 'output', sessionId, text, error: true, n, ts })
+							}
+						} finally {
+							commits.state.active.delete(watch)
+							snapshot()
+						}
+					}
+				},
+			}
+		},
+		dispose() {
+			for (let watch of watches.values()) commits.state.active.delete(watch)
+			watches.clear()
+		},
+	}
+}
+
+export const agyCards = { hosted, stripAgyMeta, diffs, complete, tracker }

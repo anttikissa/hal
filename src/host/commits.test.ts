@@ -27,4 +27,17 @@ test('a trailer is confirmed by a running commit command or a printed hash; else
 	expect(commits.check([...running, result('a', '[main abc1234] Fix', 1003)], 'abc1234', 1000)).toBe('yes')
 	// Output from before the commit does not count; a call that ended before it was not running.
 	expect(commits.check([call('a', 'git commit', 900), result('a', 'abc1234', 950)], 'abc1234', 1000)).toBe('no')
+
+	// Hosted shell tools (agy run_command) land on completion (ts >= commit time).
+	const hosted = (command: string, output: string, s: number) =>
+		({
+			type: 'assistant',
+			block: { type: 'hosted_tool', id: 'h1', name: 'run_command', input: { CommandLine: command }, output },
+			ts: at(s),
+			n: 0,
+		}) as unknown as HistoryRecord
+	expect(commits.check([hosted('git commit -qm msg', '', 1000)], 'abc1234', 1000)).toBe('yes')
+	expect(commits.check([hosted('scripts/ship', '[main abc1234] Fix', 1002)], 'abc1234', 1000)).toBe('yes')
+	expect(commits.check([hosted('./test', 'ok', 1002)], 'abc1234', 1000)).toBe('no')
+	expect(commits.check([hosted('git commit -qm old', 'abc1234', 950)], 'abc1234', 1000)).toBe('no')
 })

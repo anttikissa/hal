@@ -374,5 +374,6 @@ export const fileChanges = {
 	headLog,
 	begin,
 	finish,
+	waitForCall,
 	record,
 }

@@ -10,6 +10,8 @@ import { agy } from './agy.ts'
 import { agyAccounts } from './agy-accounts.ts'
 import { agyPrompt, type PrefixState } from './agy-prompt.ts'
 import { auth } from './auth.ts'
+import { commits } from './commits.ts'
+import { fileChanges } from './file-changes.ts'
 import { history } from './history.ts'
 import { historyInput } from './history-input.ts'
 import { paths } from './paths.ts'
@@ -328,4 +330,89 @@ for await (let chunk of Bun.stdin.stream()) {
 	)
 	let editChange = recs.find((r) => r.type === 'file_changes' && r.toolId === 'call_e1')
 	expect(editChange).toMatchObject({ call: editHosted?.n, files: [{ path: 'note.txt' }] })
+})
+
+test('agy native run_command commits emit Commit cards, run hooks, and stay after the bash card', async () => {
+	let repo = `${home}/repo`
+	mkdirSync(repo, { recursive: true })
+	expect((await fileChanges.git(repo, ['init', '-q'])).code).toBe(0)
+	let geminiDir = `${home}/state/agy/acct/gemini`
+	mkdirSync(`${geminiDir}/antigravity-cli/log`, { recursive: true })
+	mkdirSync(`${home}/secrets`, { recursive: true })
+	writeFileSync(paths.authFile(), ason.stringify({ agy: { geminiDir } }) + '\n')
+
+	let id = sessions.create({ cwd: repo, model: 'agy/gemini-4-neon' }).id
+	let fakeAgy = `${home}/fake-agy-commit.ts`
+	writeFileSync(
+		fakeAgy,
+		`import { writeFileSync } from 'fs'
+const send = (m: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\\n')
+let sid = 'acp-commit-1'
+const dec = new TextDecoder()
+let buf = ''
+for await (let chunk of Bun.stdin.stream()) {
+	buf += dec.decode(chunk, { stream: true })
+	let lines = buf.split('\\n')
+	buf = lines.pop()!
+	for (let line of lines) {
+		if (!line.trim()) continue
+		let m = JSON.parse(line)
+		if (m.method === 'initialize') send({ id: m.id, result: { protocolVersion: 1 } })
+		else if (m.method === 'session/new') send({ id: m.id, result: { sessionId: sid, models: { currentModelId: 'gemini-4-neon-high', availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon' }] } } })
+		else if (m.method === 'session/set_model') send({ id: m.id, result: {} })
+		else if (m.method === 'session/prompt') {
+			let cmd = "git -c user.name=t -c user.email=t@example.com commit -qm 'Add greeting' -m 'Session: ${id}'"
+			send({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'tool_call', toolCallId: 'call_c1', name: 'run_command', kind: 'execute', status: 'in_progress', rawInput: { CommandLine: cmd } } } })
+			writeFileSync(${JSON.stringify(`${repo}/hello.ts`)}, 'export const hi = 1\\nexport const bye = 2\\n')
+			Bun.spawnSync(['git', 'add', 'hello.ts'], { cwd: ${JSON.stringify(repo)} })
+			Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'Add greeting', '-m', 'Session: ${id}'], { cwd: ${JSON.stringify(repo)} })
+			send({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'tool_call_update', toolCallId: 'call_c1', status: 'completed', content: [{ type: 'content', content: { type: 'text', text: 'Command exited with code 0.\\n' } }] } } })
+			send({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'committed' } } } })
+			send({ id: m.id, result: { stopReason: 'end_turn' } })
+		}
+	}
+}
+`,
+	)
+	agy.command = () => [process.execPath, fakeAgy]
+	let seen: any[] = []
+	let origCommitted = commits.committed
+	commits.committed = async (info) => {
+		seen.push(info)
+		info.tags.push('+2 -0')
+		return ['loc +2 -0']
+	}
+	try {
+		let u1: Message = { role: 'user', blocks: [{ type: 'text', text: 'commit it' }] }
+		for await (let _ of history.record(
+			id,
+			'agy',
+			provider.stream('agy/gemini-4-neon', { sessionId: id, messages: [u1] }),
+		)) {
+			/* drain */
+		}
+		history.end(id, { type: 'done', reason: 'end' })
+		let recs = history.readSync(id)
+		let runIdx = recs.findIndex(
+			(r) => r.type === 'assistant' && r.block.type === 'hosted_tool' && r.block.id === 'call_c1',
+		)
+		let commitIdx = recs.findIndex((r) => r.type === 'output' && !!r.commit)
+		expect(runIdx).toBeGreaterThanOrEqual(0)
+		expect(commitIdx).toBeGreaterThan(runIdx)
+		let commitRec = recs[commitIdx] as Extract<HistoryRecord, { type: 'output' }>
+		expect(commitRec.n).toBeGreaterThan(recs[runIdx]!.n!)
+		expect(commitRec.commit).toMatchObject({
+			subject: 'Add greeting',
+			files: [{ path: 'hello.ts', added: 2, removed: 0 }],
+			lines: ['loc +2 -0'],
+			tags: ['+2 -0'],
+		})
+		expect(seen).toMatchObject([{ sessionId: id, callId: 'call_c1', subject: 'Add greeting' }])
+		expect(recs.some((r) => r.type === 'output' && r.error)).toBe(false)
+		expect(commits.state.active.size).toBe(0)
+	} finally {
+		commits.committed = origCommitted
+		commits.state.seen = []
+		commits.state.active.clear()
+	}
 })
