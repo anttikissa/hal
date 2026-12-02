@@ -13,6 +13,7 @@ export type Endpoint = {
 	login?: string
 	images?: false
 	models?: false
+	rotateAccounts?: boolean
 	headers?: (req: ProviderRequest) => Record<string, string>
 	capability?: (model: string) => Capability | undefined
 }
@@ -33,7 +34,9 @@ function create(name: string): Provider {
 		(implementation ??= (require('./openai-compat.ts') as typeof import('./openai-compat.ts')).openaiCompat.create(
 			name,
 		))
+	let ep = compatCatalog.endpoints()[name]
 	let p: Provider = {
+		...(ep?.rotateAccounts !== undefined && { rotateAccounts: ep.rotateAccounts }),
 		request: (req) => load().request(req),
 		parse: (messages) => load().parse(messages),
 		rejected: (account) => load().rejected?.(account),
@@ -62,6 +65,7 @@ export const compatCatalog = {
 				keyEnv: 'OPENCODE_API_KEY',
 				login: 'opencode',
 				models: false,
+				rotateAccounts: true,
 				headers: (req) => ({ 'user-agent': 'hal', ...(req.sessionId && { 'x-opencode-session': req.sessionId }) }),
 			},
 			ollama: { baseUrl: 'http://localhost:11434/v1' },

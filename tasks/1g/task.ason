@@ -10,7 +10,8 @@
 		"Display: status-row.ts modelName turns claude-<family>-<maj>[-<min>][-date] into 'Opus 5.5', other ids show without the provider; clipVisual ends a clipped left side with '…'. The row is always drawn (blank before the first snapshot) so the chrome height stays steady (p0). Role is connection.state.link.role: 'client' shows as 'peer'.",
 		"Not done: live context/usage updates mid-turn (only at turn end, snapshot or /model), the old ≠host version badge, and the web's layout.",
 		'Bug fixed: the web model-name gauge showed an account whose login was broken (refresh failing), because stats.plan took pickAccount()[0] while pick() passes broken and rate-limited accounts over. Invariant: the plan is the account the next request actually uses (auth.skipped mirrors pick()).',
-		'Bug fix (23-jar, 2026-12-02): with every Claude or ChatGPT account rate limited the status row showed no account. Invariant restored: stats.plan names the subscription whose limit ends first (the one a waiting turn resumes on); broken logins and model refusals stay passed over.'
+		'Bug fix (23-jar, 2026-12-02): with every Claude or ChatGPT account rate limited the status row showed no account. Invariant restored: stats.plan names the subscription whose limit ends first (the one a waiting turn resumes on); broken logins and model refusals stay passed over.',
+		"Shared selection (23-jar, 2026-12-02): stats.plan calls auth.next() instead of duplicating auth.pick()'s skip/limit sort, so status always agrees with requests including Provider.rotateAccounts."
 	],
 	needs: ['p0'],
 	foldInto: ['7w']

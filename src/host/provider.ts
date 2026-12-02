@@ -74,9 +74,9 @@ export type Provider = {
 	// Provider owns its own conversation context; before it reports usage,
 	// Hal shows context as unknown instead of 0.
 	externalContext?: boolean
-	// agy: a rate-limited or held account hands the session to another
-	// login (Claude and ChatGPT always do). Off: its terms forbid pooling
-	// entitlements.
+	// Whether a rate-limited, broken or held account hands the session to
+	// another login of this provider. Default true; agy sets it false
+	// because its terms forbid pooling entitlements.
 	rotateAccounts?: boolean
 	// Optional lifecycle hooks for providers that run per-session processes.
 	stop?(sessionId: string): void

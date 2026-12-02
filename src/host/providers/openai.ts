@@ -62,6 +62,7 @@ export const provider: Provider & {
 	contextWindow,
 	subscriptionWindow: 272_000,
 	webSearch,
+	rotateAccounts: true,
 	available: () => providers.available('openai'),
 	request: (req) => load().request(req),
 	parse: (messages) => load().parse(messages),

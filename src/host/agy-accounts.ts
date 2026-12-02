@@ -7,14 +7,11 @@
 // the provider sets rotateAccounts (providers/agy.ts; task xbp).
 import { existsSync } from 'fs'
 import { isAbsolute, resolve } from 'path'
+import { accountSelect } from './account-select.ts'
 import { auth } from './auth.ts'
-import { clients } from './clients.ts'
-import { clock } from './clock.ts'
 import { limits } from './limits.ts'
-import { usageWindows } from '../common/usage-windows.ts'
 import { liveFiles } from './live-file.ts'
 import { paths } from './paths.ts'
-import { provider } from './provider.ts'
 import { secrets } from './secrets.ts'
 import { agyPrompt } from './agy-prompt.ts'
 
@@ -75,60 +72,53 @@ function verifyOf(account: string): { message: string; url?: string } | undefine
 
 function needsVerification(account: string, message: string, url?: string, session?: string): void {
 	limits.setVerify(limits.key('agy', account), message, url)
-	if (session && agyAccounts.rotates() && state.picked.get(session) === account) state.picked.delete(session)
+	if (session && accountSelect.rotates('agy') && state.picked.get(session) === account) state.picked.delete(session)
 }
 
 function verified(account: string): void {
 	limits.clearVerify(limits.key('agy', account))
 }
 
-// Whether the agy provider moves a session off a limited or held account.
-function rotates(): boolean {
-	return !!provider.state.providers.agy?.rotateAccounts
-}
-
 function hasOther(excluding: string): boolean {
 	return agyAccounts.list().some((a) => a.name !== excluding && !agyAccounts.verifyOf(a.name))
 }
 
-// The accounts `session` may use, its own first: /account pick, else last
-// used (agy.ason survives restarts), else first in auth.ason. Without
-// rotation, only its own.
-function candidates(all: AgyAccount[], session?: string): { order: AgyAccount[]; picked?: string } {
+// Accounts in preference order for `session`: /account pick, else last
+// used (agy.ason survives restarts), else first in auth.ason.
+function ordered(all: AgyAccount[], session?: string): { order: AgyAccount[]; picked?: string } {
 	let picked = session ? state.picked.get(session) : undefined
 	let mine = picked ?? (session ? (state.chosen.get(session) ?? saved(session)) : undefined)
-	let a = all.find((b) => b.name === mine) ?? all[0]!
-	return { order: agyAccounts.rotates() ? [a, ...all.filter((b) => b !== a)] : [a], picked }
+	let first = all.find((b) => b.name === mine) ?? all[0]!
+	return { order: [first, ...all.filter((b) => b !== first)], picked }
 }
 
-// Skips held accounts while rotating; /account's pick is tried anyway so
-// verifying in a browser can clear it.
-function skips(a: AgyAccount, picked?: string): boolean {
-	return agyAccounts.rotates() && !!agyAccounts.verifyOf(a.name) && a.name !== picked
+function choose(accounts: AgyAccount[], model: string, session?: string) {
+	let rotate = accountSelect.rotates('agy')
+	let { order, picked } = ordered(accounts, session)
+	let choice = accountSelect.select(order, rotate, (a) => {
+		// Skip held accounts while rotating; /account's pick is tried anyway
+		// so verifying in a browser can clear it.
+		if (rotate && agyAccounts.verifyOf(a.name) && a.name !== picked) return { skip: 'verify' }
+		let until = limits.on(`agy/${model}`, a.name)
+		return until ? { limited: until } : undefined
+	})
+	return { order, picked, choice }
 }
 
 // The session's account for its next request, without mutating state
-// (used by stats.plan): when every candidate is rate limited, the one
-// whose limit ends first, which a waiting turn resumes on.
+// (used by stats.plan): first usable candidate, else earliest-reset
+// limited, else the session's account when every candidate is held.
 function next(model: string, session?: string): AgyAccount | undefined {
 	let accounts = agyAccounts.list()
 	if (!accounts.length) return undefined
-	let { order, picked } = candidates(accounts, session)
-	let soonest: AgyAccount | undefined
-	let soonestAt = Infinity
-	for (let a of order) {
-		if (skips(a, picked)) continue
-		let until = limits.on(`agy/${model}`, a.name)
-		if (!until) return a
-		if (until < soonestAt) [soonest, soonestAt] = [a, until]
-	}
-	return soonest ?? order[0]
+	let { order, choice } = choose(accounts, model, session)
+	return choice.next ?? order[0]
 }
 
 // The session's current account name for /status (* marker).
 function selected(session: string): string | undefined {
 	let accounts = agyAccounts.list()
-	return accounts.length ? candidates(accounts, session).order[0]!.name : undefined
+	return accounts.length ? ordered(accounts, session).order[0]!.name : undefined
 }
 
 // The session's account for a request. Throws `limited` when every
@@ -137,32 +127,25 @@ function selected(session: string): string | undefined {
 function pick(model: string, session?: string): AgyAccount {
 	let accounts = agyAccounts.list()
 	if (!accounts.length) throw auth.fail('no agy login; run /login agy')
-	let { order, picked } = candidates(accounts, session)
-	let zone = session ? clients.timezone(session) : undefined
-	let slot = (b: AgyAccount) => auth.slot('agy', accounts.indexOf(b))
-	let out: AgyAccount[] = []
-	let soonest = Infinity
-	let when: string[] = []
-	for (let a of order) {
-		if (skips(a, picked)) continue
-		let until = limits.on(`agy/${model}`, a.name)
-		if (!until) {
-			if (session) {
-				state.chosen.set(session, a.name)
-				if (picked && picked !== a.name) state.picked.delete(session)
-			}
-			return a
+	let { order, picked, choice } = choose(accounts, model, session)
+	if (choice.usable.length) {
+		let a = choice.usable[0]!
+		if (session) {
+			state.chosen.set(session, a.name)
+			if (picked && picked !== a.name) state.picked.delete(session)
 		}
-		soonest = Math.min(soonest, until)
-		out.push(a)
-		when.push(`${slot(a)} ${a.name} until ${usageWindows.reset(new Date(until).toISOString(), clock.now(), zone)}`)
+		return a
 	}
-	if (soonest < Infinity) {
-		let free = accounts
-			.filter((b) => !out.includes(b) && !limits.on(`agy/${model}`, b.name) && !agyAccounts.verifyOf(b.name))
-			.map((b) => `/account ${slot(b)} switches to ${b.name}`)
-		let message = `agy is out of quota for ${model}: ${when.join(', ')}`
-		throw Object.assign(new Error([message, ...free].join('; ')), { failure: 'limited', retryAt: soonest })
+	if (choice.wait) {
+		let message = accountSelect.waitMessage({
+			headline: `agy is out of quota for ${model}`,
+			all: accounts,
+			limited: choice.limited,
+			slot: (b) => auth.slot('agy', accounts.indexOf(b)),
+			free: (b) => !limits.on(`agy/${model}`, b.name) && !agyAccounts.verifyOf(b.name),
+			session,
+		})
+		throw Object.assign(new Error(message), { failure: 'limited', retryAt: choice.wait.until })
 	}
 	// Every account needs verification: try the first so a verified user can recover.
 	let a = order[0]!
@@ -235,7 +218,6 @@ export const agyAccounts = {
 	verifyOf,
 	needsVerification,
 	verified,
-	rotates,
 	hasOther,
 	save,
 	learnEmail,

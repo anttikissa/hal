@@ -8,6 +8,7 @@ import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from
 import { homedir } from 'os'
 import type { ErrorEvent, Usage } from '../common/blocks.ts'
 import { strings } from '../common/strings.ts'
+import { accountSelect } from './account-select.ts'
 import { agyAccounts } from './agy-accounts.ts'
 import { clock } from './clock.ts'
 
@@ -202,7 +203,7 @@ function warningError(
 	if (agyLog.isVerification(warning) || parsed?.reason === 'VALIDATION_REQUIRED') {
 		let message = parsed?.detail ?? `Verification required${logPath ? ` (see ${logPath})` : ''}`
 		agyAccounts.needsVerification(account, parsed?.message ?? 'Verification required', parsed?.url, sessionId)
-		let rotate = agyAccounts.rotates() && agyAccounts.hasOther(account)
+		let rotate = accountSelect.rotates('agy') && agyAccounts.hasOther(account)
 		return {
 			type: 'error',
 			message: `${message}\nVerify in a browser, or switch account with /account.`,

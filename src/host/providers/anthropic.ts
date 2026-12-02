@@ -15,6 +15,7 @@ function webSearch(model: string): boolean {
 
 export const provider: Provider & { webSearch: typeof webSearch } = {
 	webSearch,
+	rotateAccounts: true,
 	available: () => providers.available('anthropic'),
 	request: (req) => load().request(req),
 	parse: (messages) => load().parse(messages),

@@ -9,7 +9,6 @@ import type { Plan, Stats } from '../common/snapshot.ts'
 import type { HistoryRecord } from '../common/replay.ts'
 import { agyAccounts } from './agy-accounts.ts'
 import { auth, type Kind } from './auth.ts'
-import { limits } from './limits.ts'
 import { models } from './models.ts'
 import { provider } from './provider.ts'
 import { subscriptions } from '../common/subscriptions.ts'
@@ -53,16 +52,8 @@ function plan(id: string, model: string): Plan | undefined {
 	if (kind !== 'anthropic' && kind !== 'openai') return undefined
 	try {
 		let { list } = auth.all(kind as Kind)
-		let subs = list.filter((a) => typeof a.entry.accessToken === 'string' && a.entry.accessToken)
-		let order = auth.pickAccount(kind as Kind, list, { session: id })
-		let model = parsed!.model
-		// When every account is rate limited, the one whose limit ends first:
-		// a waiting turn resumes on it.
-		let waiting = order
-			.filter((a) => !auth.skipped(kind as Kind, a) && !limits.refusal(limits.key(`${kind}/${model}`, a.name)))
-			.map((a) => ({ a, until: limits.on(`${kind}/${model}`, a.name) }))
-			.sort((x, y) => x.until - y.until)[0]?.a
-		let next = order.find((a) => !auth.skipped(kind as Kind, a, model)) ?? waiting
+		let subs = list.filter((a) => auth.usable(a.entry.accessToken))
+		let next = auth.next(kind as Kind, parsed!.model, { session: id }, list)
 		if (!next || !subs.includes(next)) return undefined
 		return {
 			account: auth.slot(kind as Kind, list.indexOf(next)),

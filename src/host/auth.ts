@@ -25,6 +25,7 @@
 // file (changed()).
 
 import { existsSync, statSync } from 'fs'
+import { accountSelect, type AccountState } from './account-select.ts'
 import { clock } from './clock.ts'
 import { limits } from './limits.ts'
 import { liveFiles } from './live-file.ts'
@@ -183,14 +184,19 @@ const subscription = (a: Account): boolean => usable(a.entry.accessToken)
 
 // One replaceable account chooser for local.ts. Its default ranks the
 // subscriptions by usage.order(), the session's own first while
-// usage.keeps(), then API keys in order: a key has no usage windows, so
-// ranked with them it would always look least used.
+// usage.keeps() (or always when rotation is off), then API keys in order:
+// a key has no usage windows, so ranked with them it would always look
+// least used.
 function pickAccount(kind: Kind, list: Account[], who: For = {}): Account[] {
 	let out = usage.order(kind, list.filter(subscription), (a) => a.name)
 	let mine = who.session ? auth.state.chosen.get(`${kind} ${who.session}`) : undefined
 	let i = out.findIndex((a) => a.name === mine)
 	if (i > 0 && usage.keeps(kind, mine!, out[0]!.name)) out.unshift(...out.splice(i, 1))
 	out.push(...list.filter((a) => !subscription(a)))
+	if (!accountSelect.rotates(kind) && mine) {
+		let k = out.findIndex((a) => a.name === mine)
+		if (k > 0) out.unshift(...out.splice(k, 1))
+	}
 	// An account picked with /account goes first, whatever its usage.
 	let picked = who.session ? auth.state.picked.get(`${kind} ${who.session}`) : undefined
 	let j = out.findIndex((a) => a.name === picked)
@@ -198,51 +204,56 @@ function pickAccount(kind: Kind, list: Account[], who: For = {}): Account[] {
 	return out
 }
 
-// Whether pick() passes `account` over: its login is broken, or it is
-// rate limited for `model`.
-function skipped(kind: Kind, account: Account, model?: string): boolean {
-	return (
-		auth.state.broken.has(fingerprint(account.entry)) ||
-		(!!model &&
-			(!!limits.refusal(limits.key(`${kind}/${model}`, account.name)) ||
-				limits.on(`${kind}/${model}`, account.name) > 0))
-	)
+type Skip = { kind: 'broken' | 'refused'; message: string }
+
+function checkAccount(kind: Kind, account: Account, model?: string): AccountState<Skip> {
+	let why = auth.state.broken.get(fingerprint(account.entry))
+	if (why) return { skip: { kind: 'broken', message: why } }
+	let refusal = model ? limits.refusal(limits.key(`${kind}/${model}`, account.name)) : undefined
+	if (refusal) return { skip: { kind: 'refused', message: refusal } }
+	let until = model ? limits.on(`${kind}/${model}`, account.name) : 0
+	return until ? { limited: until } : undefined
+}
+
+// The account pick() would try or wait on next, without mutating state
+// (used by stats.plan).
+function next(kind: Kind, model: string, who: For = {}, list = auth.all(kind).list): Account | undefined {
+	return accountSelect.select(auth.pickAccount(kind, list, who), accountSelect.rotates(kind), (a) =>
+		checkAccount(kind, a, model),
+	).next
 }
 
 // A valid credential of `kind`, refreshing an expired token first, from
-// the first account (in order()) neither broken nor limited for
-// `model`. Concurrent callers share one refresh.
+// the first eligible account neither broken nor limited for `model`.
+// Concurrent callers share one refresh.
 async function pick(kind: Kind, model?: string, who: For = {}): Promise<Credential> {
 	let { data, list } = auth.all(kind)
-	list = auth.pickAccount(kind, list, who)
-	let limitedUntil = Infinity
+	let order = auth.pickAccount(kind, list, who)
+	let rotate = accountSelect.rotates(kind)
+	let choice = accountSelect.select(order, rotate, (a) => checkAccount(kind, a, model))
 	let problems: string[] = []
 	let refused = false
 	// Why each subscription passed over was, for the fallback notice.
 	let skipped: string[] = []
-	for (let account of list) {
-		let why = auth.state.broken.get(fingerprint(account.entry))
-		if (why) {
-			problems.push(why)
-			if (subscription(account)) skipped.push(`${account.name}: ${why}`)
-			auth.tellBroken(kind, account, why, who)
+	for (let { account, state } of choice.entries) {
+		if (state && 'skip' in state) {
+			if (state.skip.kind === 'broken') {
+				problems.push(state.skip.message)
+				if (subscription(account)) skipped.push(`${account.name}: ${state.skip.message}`)
+				auth.tellBroken(kind, account, state.skip.message, who)
+			} else {
+				refused = true
+				problems.push(`${account.name}: ${state.skip.message}`)
+				if (subscription(account)) skipped.push(`${account.name}: ${state.skip.message}`)
+			}
 			continue
 		}
-		let refusal = model ? limits.refusal(limits.key(`${kind}/${model}`, account.name)) : undefined
-		if (refusal) {
-			refused = true
-			problems.push(`${account.name}: ${refusal}`)
-			if (subscription(account)) skipped.push(`${account.name}: ${refusal}`)
-			continue
-		}
-		let until = model ? limits.on(`${kind}/${model}`, account.name) : 0
-		if (until) {
-			limitedUntil = Math.min(limitedUntil, until)
+		if (state && 'limited' in state) {
 			if (subscription(account)) {
 				let { clients } = require('./clients.ts') as typeof import('./clients.ts')
 				let zone = who.session ? clients.timezone(who.session) : undefined
 				skipped.push(
-					`${account.name}: rate limited until ${usageWindows.reset(new Date(until).toISOString(), clock.now(), zone)}`,
+					`${account.name}: rate limited until ${usageWindows.reset(new Date(state.limited).toISOString(), clock.now(), zone)}`,
 				)
 			}
 			continue
@@ -272,10 +283,18 @@ async function pick(kind: Kind, model?: string, who: For = {}): Promise<Credenti
 			auth.tellBroken(kind, account, e.message, who)
 		}
 	}
-	if (limitedUntil < Infinity) {
-		throw Object.assign(fail(`every usable ${kind} account is rate limited for ${model}`, 'limited'), {
-			retryAt: limitedUntil,
-		})
+	if (choice.wait) {
+		let message = rotate
+			? `every usable ${kind} account is rate limited for ${model}`
+			: accountSelect.waitMessage({
+					headline: `${kind} is rate limited for ${model}`,
+					all: list,
+					limited: choice.limited,
+					slot: (b) => auth.slot(kind, list.indexOf(b)),
+					free: (b) => !checkAccount(kind, b, model),
+					session: who.session,
+				})
+		throw Object.assign(fail(message, 'limited'), { retryAt: choice.wait.until })
 	}
 	throw Object.assign(new Error(problems.join('; ')), { failure: refused ? undefined : 'auth' })
 }
@@ -420,7 +439,7 @@ export const auth = {
 	// the account's position in all() (a1, o3, g2, y1).
 	slot: (kind: Kind | 'agy', i: number): string =>
 		`${{ anthropic: 'a', openai: 'o', 'opencode-go': 'g', agy: 'y' }[kind]}${i + 1}`,
-	skipped,
+	next,
 	limitedUntil,
 	pick,
 	anthropic: (model?: string, who?: For) => auth.pick('anthropic', model, who),

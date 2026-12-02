@@ -1,5 +1,5 @@
 {
-	version: 72,
+	version: 73,
 	changes: [
 		{
 			version: 2,
@@ -1391,6 +1391,38 @@
 					target: 'host/web.web.client',
 					description: 'Removes helper used only by temporary dropped/missed event logging',
 					port: 'Format ws.data.info directly'
+				}
+			]
+		},
+		{
+			version: 73,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'host/account-select',
+					description: 'Adds shared account selection (rotates, select, waitMessage)'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/auth.next',
+					description: 'Returns the account pick() tries or waits on next without mutating state'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/provider.Provider.rotateAccounts',
+					description: 'Applies to every multi-account provider (default true; false on agy)'
+				},
+				{
+					kind: 'breaking',
+					target: 'host/auth.skipped',
+					description: 'Removed',
+					port: 'Use host/auth.next or host/account-select.select'
+				},
+				{
+					kind: 'breaking',
+					target: 'host/agy-accounts.rotates',
+					description: 'Removed',
+					port: "Use host/account-select.rotates('agy')"
 				}
 			]
 		}

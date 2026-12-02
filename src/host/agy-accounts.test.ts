@@ -47,6 +47,7 @@ beforeEach(() => {
 	clock.now = () => now
 	agyAccounts.state.chosen.clear()
 	agyAccounts.state.picked.clear()
+	provider.register('agy', agyProvider)
 })
 
 afterEach(() => {
