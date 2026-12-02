@@ -2,7 +2,8 @@
 // `agy -p /quota --output-format json`. For accounts with a `geminiDir`,
 // runs agy under a temporary HOME with `.gemini` symlinked to that directory
 // and AGY_CLI_FORCE_FILE_TOKEN_STORAGE set so agy reads the account's file token instead of
-// the OS Keychain. Task xbp.
+// the OS Keychain. SSH_CONNECTION keeps a logged-out agy from opening a
+// browser login. Task xbp.
 
 import { mkdtempSync, rmSync, symlinkSync } from 'fs'
 import { tmpdir } from 'os'
@@ -73,9 +74,12 @@ async function fetch(account: AgyAccount): Promise<Windows> {
 		let args = [...agy.command(), '-p', '/quota', '--output-format', 'json']
 		let proc: ReturnType<typeof Bun.spawn>
 		try {
+			let ssh = { SSH_CONNECTION: '127.0.0.1 1 127.0.0.1 22' }
 			proc = Bun.spawn(args, {
 				cwd: tmpHome ?? tmpdir(),
-				env: tmpHome ? { ...process.env, HOME: tmpHome, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' } : process.env,
+				env: tmpHome
+					? { ...process.env, ...ssh, HOME: tmpHome, AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
+					: { ...process.env, ...ssh },
 				stdin: 'ignore',
 				stdout: 'pipe',
 				stderr: 'pipe',
