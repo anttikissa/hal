@@ -2,10 +2,13 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { replay } from '../common/replay.ts'
 import { transcript } from '../common/transcript.ts'
+import { changes as sessionChanges } from './changes.ts'
 import { commits } from './commits.ts'
 import { fileChanges } from './file-changes.ts'
+import { fileEditors } from './file-editors.ts'
 import { history } from './history.ts'
 import { host } from './host.ts'
+import { neighbors } from './neighbors.ts'
 import { sessions } from './sessions.ts'
 import { tools } from './tools.ts'
 import type { ToolContext } from './tools.ts'
@@ -413,4 +416,48 @@ test('a concurrent trailerless commit goes to the call that printed its hash', a
 	expect((await mine).commits).toMatchObject([{ subject: 'mine' }])
 	writeFileSync(`${cwd}/end`, '')
 	expect((await theirs).commits).toMatchObject([{ subject: 'theirs' }])
+})
+
+test('fileChanges.record stores agy-style diffs, links hosted_tool call numbers, notifies neighbors, and protects secrets', async () => {
+	let other = sessions.create({ cwd, model: 'fake/m' }).id
+	writeFileSync(`${cwd}/.gitignore`, 'ignored.txt\n')
+	writeFileSync(`${cwd}/note.txt`, 'after\n')
+	writeFileSync(`${cwd}/.env`, 'SECRET=1\n')
+	writeFileSync(`${cwd}/ignored.txt`, 'skip\n')
+	let release!: () => void
+	let gate = new Promise<void>((r) => {
+		release = r
+	})
+	let stream = (async function* () {
+		yield { type: 'hosted_tool' as const, id: 'call_edit', name: 'edit_file', input: {}, output: 'ok' }
+		await gate
+		yield { type: 'done' as const, reason: 'end' as const }
+	})()
+	let draining = (async () => {
+		for await (let _ of history.record(id, 'agy', stream, {})) {
+		}
+	})()
+	await fileChanges.record({ sessionId: id, cwd, callId: 'call_edit' }, [
+		{ path: `${cwd}/note.txt`, oldText: 'before\n', newText: 'after\n' },
+		{ path: `${cwd}/.env`, oldText: null, newText: 'SECRET=1\n' },
+		{ path: `${cwd}/ignored.txt`, oldText: null, newText: 'skip\n' },
+	])
+	release()
+	await draining
+
+	let records = history.readSync(id)
+	let hosted = records.find((r) => r.type === 'assistant' && r.block.type === 'hosted_tool')!
+	let rec = records.find((r) => r.type === 'file_changes')!
+	expect(rec.type === 'file_changes' && rec.call).toBe(hosted.n)
+	expect(rec.type === 'file_changes' && rec.files.map((f) => f.path)).toEqual(['note.txt', '.env'])
+	// Sensitive file keeps metadata only and never writes secret text to file-blobs.
+	let envChange = rec.type === 'file_changes' ? rec.files.find((f) => f.path === '.env')! : undefined
+	expect(envChange?.after).toEqual({ size: 9, mtime: 0 })
+
+	let list = sessionChanges.list(id)
+	let note = list.find((f) => f.name === 'note.txt')!
+	expect(await sessionChanges.diff(id, note.before, note.after)).toContain('-before\n+after')
+	expect(await fileEditors.report(cwd, 'project', 'UTC')).toContain(`note.txt: ${id} (closed) t${hosted.n}`)
+	expect(await fileEditors.report(cwd, 'project', 'UTC')).toContain(' - current')
+	expect(neighbors.notes(other, cwd).join('\n')).toContain('modified note.txt')
 })

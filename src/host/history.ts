@@ -216,7 +216,12 @@ function local(id: string): HistoryRecord[] {
 function callNumber(id: string, callId: string): number | undefined {
 	return history
 		.readSync(id)
-		.findLast((r) => r.type === 'assistant' && r.block.type === 'tool_call' && r.block.id === callId)?.n
+		.findLast(
+			(r) =>
+				r.type === 'assistant' &&
+				(r.block.type === 'tool_call' || r.block.type === 'hosted_tool') &&
+				r.block.id === callId,
+		)?.n
 }
 
 // True if the last turn has no end record. Reads the marks (pages.ts),
@@ -290,8 +295,13 @@ async function* record(
 			if (signal?.aborted) break
 			blocks.apply(turn, event)
 			while (running.ns.length < turn.blocks.length) {
-				running.ns.push(history.number(id))
+				let i = running.ns.length
+				let n = history.number(id)
+				running.ns.push(n)
 				running.starts.push(new Date().toISOString())
+				let b = turn.blocks[i]
+				if (b && (b.type === 'tool_call' || b.type === 'hosted_tool'))
+					for (let fn of history.state.blockListeners) fn(id, b.id, n)
 			}
 			flush(turn.blocks.length - 1)
 			if (turn.end) break
@@ -300,6 +310,7 @@ async function* record(
 	} catch (e: any) {
 		turn.end = { type: 'error', message: String(e?.message ?? e) }
 	} finally {
+		for (let fn of history.state.blockListeners) fn(id, '', undefined)
 		if (signal?.aborted && turn.end?.type !== 'done' && turn.blocks.at(-1)?.type === 'text') running.interrupted = true
 		flush(turn.blocks.length)
 		if (!running.ended && Object.keys(turn.usage).length) {
@@ -454,6 +465,7 @@ export const history = {
 		cache: new Map<string, { size: number; records: HistoryRecord[] }>(),
 		next: new Map<string, number>(),
 		listeners: new Set<(id: string, record: HistoryRecord) => void>(),
+		blockListeners: new Set<(id: string, callId: string, n?: number) => void>(),
 	},
 	check: (value: unknown) => historyCheck.check(value),
 	blockRecord,

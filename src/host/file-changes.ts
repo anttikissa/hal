@@ -272,6 +272,93 @@ async function finish(observation: Observation): Promise<{ lines: string[]; comm
 	return found
 }
 
+export type DiffInput = { path: string; oldText?: string | null; newText?: string | null }
+
+async function storeText(
+	sessionId: string,
+	absolute: string,
+	canon: string,
+	text: string | null | undefined,
+): Promise<FileSnapshot> {
+	if (text === null || text === undefined) return null
+	let bytes = Buffer.from(text, 'utf8')
+	if (bytes.length > fileChanges.maxBytes || approval.sensitive(absolute) || approval.sensitive(canon))
+		return { size: bytes.length, mtime: 0 }
+	let hash = createHash('sha256').update(bytes).digest('hex')
+	let target = fileChanges.blobPath(sessionId, hash)
+	await mkdir(dirname(target), { recursive: true, mode: 0o700 })
+	try {
+		await writeFile(target, bytes, { mode: 0o600, flag: 'wx' })
+	} catch (e: any) {
+		if (e.code !== 'EEXIST') throw e
+	}
+	return hash
+}
+
+function waitForCall(id: string, callId: string): Promise<number | undefined> {
+	let running = history.state.running.get(id)
+	if (!running) return Promise.resolve(undefined)
+	let i = running.turn.blocks.findIndex((b) => (b.type === 'tool_call' || b.type === 'hosted_tool') && b.id === callId)
+	if (i >= 0) return Promise.resolve(running.ns[i])
+	return new Promise((resolve) => {
+		let onBlock = (sid: string, cid: string, n?: number) => {
+			if (sid !== id || (cid && cid !== callId)) return
+			history.state.blockListeners.delete(onBlock)
+			resolve(n)
+		}
+		history.state.blockListeners.add(onBlock)
+	})
+}
+
+// Records file edits reported directly by an external agent (such as agy's ACP
+// diff blocks) under the same tracking, sensitivity and size rules as finish().
+async function record(ctx: Pick<ToolContext, 'sessionId' | 'cwd' | 'callId'>, diffs: DiffInput[]): Promise<void> {
+	if (!diffs.length) return
+	let entries = diffs.map((d) => {
+		let rel = relative(ctx.cwd, d.path)
+		let name = rel && !rel.startsWith('..') && !isAbsolute(rel) ? normalize(rel) : normalize(d.path)
+		return { name, diff: d }
+	})
+	let allowed = new Set(
+		await fileChanges.tracked(
+			ctx.cwd,
+			entries.map((e) => e.name),
+			false,
+		),
+	)
+	let files: FileChange[] = []
+	for (let { name, diff } of entries) {
+		if (!allowed.has(name)) continue
+		let absolute = resolve(ctx.cwd, name)
+		let canon = await fileChanges.canonical(absolute)
+		let a = await storeText(ctx.sessionId, absolute, canon, diff.oldText)
+		let b = await storeText(ctx.sessionId, absolute, canon, diff.newText)
+		if (JSON.stringify(a) !== JSON.stringify(b)) files.push({ path: name, before: a, after: b })
+	}
+	if (!files.length) return
+	let call = ctx.callId ? await waitForCall(ctx.sessionId, ctx.callId) : undefined
+	history.append(ctx.sessionId, {
+		type: 'file_changes',
+		toolId: ctx.callId ?? '',
+		...(call !== undefined && { call }),
+		cwd: ctx.cwd,
+		files,
+	})
+	host.broadcast(ctx.sessionId, { type: 'turn-stats', sessionId: ctx.sessionId, stats: stats.of(ctx.sessionId) })
+	let declared = neighbors.start(
+		ctx.sessionId,
+		ctx.cwd,
+		files.map((f) => f.path),
+	)
+	neighbors.end(declared)
+	await pluginFiles.changed(files, {
+		sessionId: ctx.sessionId,
+		cwd: ctx.cwd,
+		callId: ctx.callId,
+		signal: new AbortController().signal,
+	})
+}
+
 export const fileChanges = {
 	state: { locks: [] as Lock[] },
 	maxBytes: 1_000_000,
@@ -287,4 +374,5 @@ export const fileChanges = {
 	headLog,
 	begin,
 	finish,
+	record,
 }

@@ -385,6 +385,7 @@ async function turn(
 		pendingWarning = undefined
 	}
 	let sawUpdate = false
+	let pendingChanges = Promise.resolve()
 	let onUpdate = (u: Update) => {
 		sawUpdate = true
 		let kind = u.sessionUpdate
@@ -410,10 +411,9 @@ async function turn(
 			if (tool.status === 'completed' || tool.status === 'failed') {
 				agent.tools.delete(u.toolCallId)
 				flushWarning()
-				let rawName = String(tool.name ?? '')
-				let mcpName = rawName.startsWith('mcp_ide-tools_') ? rawName.slice('mcp_ide-tools_'.length) : undefined
-				let mcpResult = mcpName ? agent.mcpResults.get(mcpName)?.shift() : undefined
-				emit(agyCards.hosted(tool, cwd, mcpResult))
+				let { block, record } = agyCards.complete(sessionId, cwd, tool, agent.mcpResults)
+				emit(block)
+				if (record) pendingChanges = pendingChanges.then(record)
 			}
 		}
 	}
@@ -489,6 +489,7 @@ async function turn(
 				agyPrompt.saveState(sessionId, agent)
 			}
 		}
+		await pendingChanges
 		let usage = agyLog.extractUsage(result?.usage)
 		if (Object.keys(usage).length || lastUsed !== undefined)
 			emit({ type: 'usage', usage, ...(lastUsed !== undefined && { context: lastUsed }) })

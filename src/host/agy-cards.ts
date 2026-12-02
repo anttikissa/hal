@@ -9,6 +9,8 @@ import { home } from '../common/home.ts'
 import { toolDetails } from '../common/tool-details.ts'
 import { toolPresentation, type PresentationBlock, type ToolPresentation } from '../common/tool-presentation.ts'
 import type { McpResult } from './agy-mcp.ts'
+import { diag } from './diag.ts'
+import { fileChanges, type DiffInput } from './file-changes.ts'
 import { textDiff } from './text-diff.ts'
 import { toolPresentations } from './tool-presentation.ts'
 
@@ -247,4 +249,41 @@ function hosted(tool: AcpTool, cwd: string, mcpResult?: McpResult): HostedToolBl
 	}
 }
 
-export const agyCards = { hosted, stripAgyMeta }
+function diffs(tool: AcpTool): DiffInput[] {
+	let input = tool.rawInput && typeof tool.rawInput === 'object' ? tool.rawInput : tool.args
+	let created = tool.name === 'write_file' && !input?.Overwrite && !input?.Append
+	return (tool.content ?? [])
+		.filter((c: any) => c?.type === 'diff' && typeof c.path === 'string')
+		.map((d: any) => ({
+			path: d.path as string,
+			oldText: d.oldText == null || (created && d.oldText === '') ? null : String(d.oldText),
+			newText: d.newText == null ? null : String(d.newText),
+		}))
+}
+
+function complete(
+	sessionId: string,
+	cwd: string,
+	tool: AcpTool,
+	mcpResults: Map<string, McpResult[]>,
+): { block: HostedToolBlock; record?: () => Promise<void> } {
+	let rawName = String(tool.name ?? '')
+	let mcpName = rawName.startsWith(MCP_PREFIX) ? rawName.slice(MCP_PREFIX.length) : undefined
+	let mcpResult = mcpName ? mcpResults.get(mcpName)?.shift() : undefined
+	let block = agyCards.hosted(tool, cwd, mcpResult)
+	let list = tool.status === 'completed' && !mcpName ? agyCards.diffs(tool) : []
+	return {
+		block,
+		...(list.length && {
+			record: async () => {
+				try {
+					await fileChanges.record({ sessionId, cwd, callId: block.id }, list)
+				} catch (e: any) {
+					diag.log(`agy file-changes ${sessionId}: ${e?.message ?? e}`)
+				}
+			},
+		}),
+	}
+}
+
+export const agyCards = { hosted, stripAgyMeta, diffs, complete }

@@ -265,6 +265,10 @@ for await (let chunk of Bun.stdin.stream()) {
 		else if (m.method === 'session/resume') { sid = m.params.sessionId; send({ id: m.id, result: {} }) }
 		else if (m.method === 'session/set_model') send({ id: m.id, result: {} })
 		else if (m.method === 'session/prompt') {
+			let txt = (m.params.prompt ?? []).map((p: any) => p.text ?? '').join('\\n')
+			if (txt.includes('edit file')) {
+				send({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'tool_call_update', toolCallId: 'call_e1', name: 'edit_file', status: 'completed', kind: 'edit', content: [{ type: 'diff', path: ${JSON.stringify(`${home}/note.txt`)}, oldText: 'old\\n', newText: 'new\\n' }] } } })
+			}
 			send({ method: 'session/update', params: { sessionId: sid, update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'ok' } } } })
 			send({ id: m.id, result: { stopReason: 'end_turn' } })
 		}
@@ -307,4 +311,21 @@ for await (let chunk of Bun.stdin.stream()) {
 	let editText = editPrompt.map((p: any) => p.text ?? '').join('\n')
 	expect(editText).toContain('edited their previous prompt')
 	expect(editText).toContain('right prompt')
+
+	// An agy edit_file ACP diff records file_changes linked to the hosted_tool card number.
+	let u4: Message = { role: 'user', blocks: [{ type: 'text', text: 'edit file' }] }
+	for await (let _ of history.record(
+		id,
+		'agy',
+		provider.stream('agy/gemini-4-neon', { sessionId: id, messages: [u1, a1, u2Edited, a2, u3, a2, u4] }),
+	)) {
+		/* drain */
+	}
+	history.end(id, { type: 'done', reason: 'end' })
+	let recs = history.readSync(id)
+	let editHosted = recs.find(
+		(r) => r.type === 'assistant' && r.block.type === 'hosted_tool' && r.block.id === 'call_e1',
+	)
+	let editChange = recs.find((r) => r.type === 'file_changes' && r.toolId === 'call_e1')
+	expect(editChange).toMatchObject({ call: editHosted?.n, files: [{ path: 'note.txt' }] })
 })
