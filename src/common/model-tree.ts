@@ -111,7 +111,7 @@ function tree(ids: string[], keep = ''): Node {
 		let later = n.nodes.filter(bucket).flatMap(finish)
 		n.all = [...inner, ...n.ids.map((i) => i.id), ...later]
 		let preferred = modelAliases.select(
-			({ 'z-ai': 'glm', moonshotai: 'kimi' } as Record<string, string>)[n.name] ?? n.name,
+			({ 'z-ai': 'glm', moonshotai: 'kimi', typesafe: 'jev' } as Record<string, string>)[n.name] ?? n.name,
 			n.all,
 		)
 		// A provider has a default only through an alias (anthropic: opus);

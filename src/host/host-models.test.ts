@@ -14,6 +14,7 @@ import { client, until } from './host-fixture.test.ts'
 import { picker } from '../common/picker.ts'
 import { paths } from './paths.ts'
 import { apiKeys } from './api-keys.ts'
+import { compatCatalog } from './compat-catalog.ts'
 
 // /model and the model list: the host lists every configured
 // provider's models, and switching is an ordinary command.
@@ -239,6 +240,7 @@ test('reseller aliases and picker defaults rank versions before general-purpose 
 			deepseek: ['deepseek/deepseek-v4.1-flash', 'deepseek/deepseek-v4-pro'],
 			minimax: ['minimax/minimax-m3', 'minimax/minimax-m2.7'],
 			grok: ['x-ai/grok-4.7', 'x-ai/grok-4.6'],
+			jev: ['typesafe/jev-1.14', 'typesafe/jev-1.13', 'typesafe/jev-router', '~typesafe/jev-latest'],
 		}
 		let ids = Object.values(groups)
 			.flat()
@@ -254,6 +256,28 @@ test('reseller aliases and picker defaults rank versions before general-purpose 
 				`/model ${expected}`,
 			)
 		}
+	} finally {
+		if (key === undefined) delete process.env.OPENROUTER_API_KEY
+		else process.env.OPENROUTER_API_KEY = key
+	}
+})
+
+test('jev resolves through OpenRouter fallback before live listing and completes in /model', () => {
+	let key = process.env.OPENROUTER_API_KEY
+	try {
+		provider.state.providers = { openrouter: compatCatalog.create('openrouter') }
+		models.state.lists.clear()
+		delete process.env.OPENROUTER_API_KEY
+		expect(models.resolve('jev').login).toBe('/login openrouter')
+		process.env.OPENROUTER_API_KEY = 'test-key'
+		expect(models.resolve('jev').id).toBe('openrouter/typesafe/jev-1.14')
+		let c = client()
+		let id = created(c)
+		c.conn.send({ type: 'complete', sessionId: id, text: '/model je' })
+		expect(c.of('completions').at(-1)).toMatchObject({
+			items: ['/model jev'],
+			descriptions: ['openrouter/typesafe/jev-1.14'],
+		})
 	} finally {
 		if (key === undefined) delete process.env.OPENROUTER_API_KEY
 		else process.env.OPENROUTER_API_KEY = key
@@ -352,7 +376,7 @@ test('HAL descriptions reach the shared picker without provider requests and pre
 		expect(st.items[i]).toContain(id)
 		expect(st.values![i]!.split('\t')[1]).toBe(event.names[id])
 	}
-	st = picker.step(st, { key: 'x', text: 'no AI' }, ids, event.names).state
+	st = picker.step(st, { key: 'x', text: 'protocol' }, ids, event.names).state
 	expect(picker.command('s1', st, { type: 'submit', item: st.selected, answers: {} })?.text).toBe('/model hal/tool')
 })
 

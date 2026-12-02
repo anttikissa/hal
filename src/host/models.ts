@@ -195,6 +195,7 @@ function resolve(input: string): { id?: string; login?: string } {
 			'glm',
 			'minimax',
 			'grok',
+			'jev',
 		].includes(family)
 	)
 		return { id: input }
@@ -205,7 +206,9 @@ function resolve(input: string): { id?: string; login?: string } {
 				? 'anthropic'
 				: family === 'neon'
 					? 'agy'
-					: undefined
+					: family === 'jev'
+						? 'openrouter'
+						: undefined
 	let candidates = models
 		.known()
 		.filter((id) => (own ? id.startsWith(`${own}/`) : id.split('/').slice(1).join('/').toLowerCase().includes(family)))
@@ -241,7 +244,9 @@ function resolve(input: string): { id?: string; login?: string } {
 					? '/login claude'
 					: own === 'agy'
 						? 'install the Antigravity CLI (agy) and sign in'
-						: '/login opencode or /login openrouter',
+						: own === 'openrouter'
+							? '/login openrouter'
+							: '/login opencode or /login openrouter',
 	}
 }
 

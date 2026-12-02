@@ -112,7 +112,11 @@ function refilter(st: ModalState, ids: string[], names: Record<string, string> =
 		// alias's model ("claude": opus 5.5), else the higher row, so the
 		// most capable of equal matches.
 		let q = fuzzy.words(query)
-		let preferred = new Set(Object.keys(modelAliases.families).map((alias) => modelAliases.select(alias, ids)))
+		let preferred = new Set(
+			[...Object.keys(modelAliases.families), query.trim().toLowerCase()].map((alias) =>
+				modelAliases.select(alias, ids),
+			),
+		)
 		let best = (text: (r: TreeRow) => string | undefined) => {
 			let found = { i: -1, score: -1, preferred: false }
 			built.rows.forEach((r, i) => {

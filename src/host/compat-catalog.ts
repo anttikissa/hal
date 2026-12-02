@@ -2,6 +2,7 @@
 // one table: base URL, key, login and capabilities. create() makes a
 // provider that loads openai-compat.ts only when first used.
 import { apiKeys } from './api-keys.ts'
+import { decisions } from './decisions.ts'
 import type { Capability } from './model-effort.ts'
 import { effortCatalog } from './effort-catalog.ts'
 import type { Provider, ProviderRequest } from './provider.ts'
@@ -45,6 +46,7 @@ function create(name: string): Provider {
 			compatCatalog.endpoints()[name]?.capability?.(model) ?? compatCatalog.cachedCapability(name, model),
 	}
 	if (compatCatalog.endpoints()[name]?.models !== false) p.models = (signal) => load().models!(signal)
+	if (name === 'openrouter') p.known = () => [...decisions.ids]
 	return p
 }
 
