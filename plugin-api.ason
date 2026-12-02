@@ -1,5 +1,5 @@
 {
-	version: 70,
+	version: 71,
 	changes: [
 		{
 			version: 2,
@@ -1339,6 +1339,41 @@
 					kind: 'compatible',
 					target: 'client/tool-view.toolView.resultStatus',
 					description: 'Accepts DiffSource and optional room column budget'
+				}
+			]
+		},
+		{
+			version: 71,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'host/tools.ToolContext',
+					description: 'Adds optional maxChars and maxLines overrides'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/tools.ToolOutput',
+					description: 'Adds optional presentation field'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/eval-sdk.evalSdk',
+					description: 'Adds host-side codemode SDK resolver and sub-call runner'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/eval-card.evalCard',
+					description: 'Adds EVAL sub-call line, error summary and presentation formatters'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/agy-mcp.agyMcp.call',
+					description: 'Accepts optional onResult callback with presentation and commits'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/agy-cards.agyCards.complete',
+					description: 'Returns optional commits from MCP tool results'
 				}
 			]
 		}

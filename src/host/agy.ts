@@ -22,6 +22,7 @@ import { agyPrompt, type AcpContent } from './agy-prompt.ts'
 import { agyAccounts, type AgyAccount } from './agy-accounts.ts'
 import { auth } from './auth.ts'
 import { clock } from './clock.ts'
+import { commits } from './commits.ts'
 
 type Update = Record<string, any>
 type Agent = {
@@ -411,8 +412,9 @@ async function turn(
 			if (tool.status === 'completed' || tool.status === 'failed') {
 				agent.tools.delete(u.toolCallId)
 				flushWarning()
-				let { block, record } = agyCards.complete(sessionId, cwd, tool, agent.mcpResults)
+				let { block, record, commits: made } = agyCards.complete(sessionId, cwd, tool, agent.mcpResults)
 				emit(block)
+				if (made?.length) commits.cards(sessionId, made)
 				if (record) pendingChanges = pendingChanges.then(record)
 			}
 		}

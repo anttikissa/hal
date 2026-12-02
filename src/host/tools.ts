@@ -13,6 +13,7 @@ import { spawn } from 'child_process'
 import { existsSync, readdirSync } from 'fs'
 import type { CommitBlock, ToolCallBlock, ToolResultBlock } from '../common/blocks.ts'
 import { toolDetails } from '../common/tool-details.ts'
+import type { ToolPresentation } from '../common/tool-presentation.ts'
 import { toolPresentations } from './tool-presentation.ts'
 import { nativeTool } from './native-tool.ts'
 import { blobs } from './blobs.ts'
@@ -37,6 +38,9 @@ export type ToolContext = CallContext & {
 	onOutput?: (chunk: string) => void
 	// A background job keeps onOutput's stream past the call; call the end.
 	holdOutput?: () => () => void
+	// Override output caps for intermediate sub-calls (EVAL codemode).
+	maxChars?: number
+	maxLines?: number
 }
 // `diff`: what the call changed, for display only; providers never see it.
 export type ToolOutput =
@@ -48,6 +52,7 @@ export type ToolOutput =
 			diff?: string
 			isError?: boolean
 			commits?: CommitBlock[]
+			presentation?: ToolPresentation
 	  }
 
 // One file per tool in src/host/tools/, named like it (read.ts is
@@ -246,6 +251,7 @@ async function run(call: ToolCallBlock, ctx: ToolContext): Promise<ToolResultBlo
 				...(out.isError && { isError: true }),
 				...(out.diff !== undefined && { diff: out.diff }),
 				...(out.commits?.length && { commits: out.commits }),
+				...(out.presentation && { presentation: out.presentation }),
 			}
 			let images = []
 			for (let image of [...(out.image ? [out.image] : []), ...(out.images ?? [])]) {
@@ -273,12 +279,17 @@ async function run(call: ToolCallBlock, ctx: ToolContext): Promise<ToolResultBlo
 		result.output = tools.cap(
 			result.output,
 			ctx.sessionId,
-			call.name === 'bash' ? tools.bashMaxChars : tools.maxChars,
-			call.name === 'bash' ? tools.bashMaxLines : Infinity,
+			ctx.maxChars ?? (call.name === 'bash' ? tools.bashMaxChars : tools.maxChars),
+			ctx.maxLines ?? (call.name === 'bash' ? tools.bashMaxLines : Infinity),
 			(blob) => {
 				result.outputBlob = blob
 			},
 		)
+	if (result.presentation && result.output && !result.isError)
+		result.presentation = {
+			...result.presentation,
+			blocks: [...result.presentation.blocks, { kind: 'text', text: { from: 0, to: result.output.length } }],
+		}
 	// Only a time worth showing (1 s or more, task wm0) is kept.
 	let ms = Math.round(performance.now() - start)
 	if (ms >= 1000) result.ms = ms
@@ -369,8 +380,8 @@ export const tools = {
 			.all()
 			.map((t) => ({ name: t.name, description: t.description ?? t.summary ?? '', inputSchema: t.parameters })),
 	killAfterMs: 2000,
-	// Bash streams its output while it runs, a background job until it ends.
-	streams: (call: ToolCallBlock): boolean => call.name === 'bash',
+	// Bash and EVAL stream progress/output while running, background jobs until they end.
+	streams: (call: ToolCallBlock): boolean => call.name === 'bash' || call.name === 'eval',
 	// A foreground call flagged unsafeToStop (task ker).
 	unsafe: (call: ToolCallBlock): boolean =>
 		call.name === 'bash' && call.input.unsafeToStop === true && call.input.background !== true,

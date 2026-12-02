@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import { createConnection } from 'net'
 import { testHome, useHost } from './host-fixture.test.ts'
-import { agyMcp } from './agy-mcp.ts'
+import { agyCards } from './agy-cards.ts'
+import { agyMcp, type McpResult } from './agy-mcp.ts'
 import { sessions } from './sessions.ts'
 import { tools, type Tool } from './tools.ts'
 
@@ -59,6 +60,33 @@ test('list exposes help, renders conditional tool guides, annotates read-only to
 	let sendSubagent = agyMcp.list(subagent).find((t) => t.name === 'send')!
 	expect(sendSubagent.description).not.toContain(':::')
 	expect(sendSubagent.description).not.toContain('purpose shows the summary')
+
+	let evalTool = listed.find((t) => t.name === 'eval')!
+	expect(evalTool.description).toContain('Hal codemode')
+	expect(evalTool.description).toContain('read(')
+	expect(evalTool.description).not.toContain('EVAL /*')
+})
+
+test('eval through agyMcp forwards sub-call presentation into agyCards', async () => {
+	let cwd = testHome()
+	let sid = sessions.create({ cwd, model: 'agy/gemini-4-neon' }).id
+	let results = new Map<string, McpResult[]>()
+	let res = await agyMcp.call(
+		sid,
+		'eval',
+		{ code: `await write('agy-note.txt', 'hi\\n'); return await read('agy-note.txt')`, description: 'write and read' },
+		new AbortController().signal,
+		(r) => results.set(r.name, [...(results.get(r.name) ?? []), r]),
+	)
+	expect(res.isError).toBeUndefined()
+	let { block } = agyCards.complete(
+		sid,
+		cwd,
+		{ toolCallId: 'call_eval_1', name: 'mcp_ide-tools_eval', status: 'completed', rawInput: { code: '...' } },
+		results,
+	)
+	expect(block.presentation?.title).toBe('eval write and read (2 calls)')
+	expect(block.presentation?.blocks.some((b) => b.kind === 'diff')).toBe(true)
 })
 
 test('call runs HELP SPAWN and strips agy toolSummary unless declared by the tool', async () => {

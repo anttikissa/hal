@@ -6,7 +6,8 @@
 
 import { readFileSync } from 'fs'
 import type { Socket } from 'bun'
-import { blocks } from '../common/blocks.ts'
+import { blocks, type CommitBlock } from '../common/blocks.ts'
+import type { ToolPresentation } from '../common/tool-presentation.ts'
 import { blobs } from './blobs.ts'
 import { diag } from './diag.ts'
 import { nativeTool } from './native-tool.ts'
@@ -16,7 +17,13 @@ import { systemPrompt } from './system-prompt.ts'
 import { tools, type Tool } from './tools.ts'
 
 export type McpBridge = { port: number; notifyToolsChanged(): void; stop(): void }
-export type McpResult = { name: string; output: string; isError?: boolean }
+export type McpResult = {
+	name: string
+	output: string
+	isError?: boolean
+	presentation?: ToolPresentation
+	commits?: CommitBlock[]
+}
 
 type RpcRequest = { jsonrpc?: string; id?: number | string; method?: string; params?: Record<string, any> }
 type SocketState = { buf: string; decoder: TextDecoder; pending: Uint8Array[] }
@@ -26,6 +33,16 @@ const bridges = new Set<McpBridge>()
 const encoder = new TextEncoder()
 
 function describe(tool: Tool<unknown>, sessionId: string): string {
+	if (tool.name === 'eval') {
+		return [
+			'Run async JavaScript/TypeScript in a child process (Hal codemode). Put code in `code` (no !!START/!!END markers).',
+			'Every allowed Hal tool is an async function in scope (also on tools.* and functions.*), returning text:',
+			"  read('a.ts:1-80')  read('a.ts', 'b.ts')  edit(path, old, next)  edit([{ path, old, new }])",
+			'  write(path, content)  grep(pattern, { in?, glob?, files? })  bash(cmd, { timeout?, modifies? })',
+			'  mcp()  mcp.server()  mcp.server.tool(args)  inspect(...)  brave(...)  spawn(...)',
+			'Use for multi-step chains, filtering large output before returning, multi-file batches, and MCP calls. Use Promise.all for parallel reads. Only console.* output and the return value enter context.',
+		].join('\n')
+	}
 	let head = tool.description ?? tool.summary
 	if (!tool.help) return head ?? tool.name
 	let open = sessions.state.open.has(sessionId)
@@ -67,13 +84,17 @@ async function call(
 	name: string,
 	args: Record<string, unknown>,
 	signal: AbortSignal,
+	onResult?: (res: McpResult) => void,
 ): Promise<{ content: Record<string, unknown>[]; isError?: boolean }> {
 	let found = tools.allowed(sessionId).find((t) => t.name === name)
-	if (agyMcp.excluded.has(name) || !found)
+	if (agyMcp.excluded.has(name) || !found) {
+		let text = `Tool '${name}' is not available in this Hal session.`
+		onResult?.({ name, output: text, isError: true })
 		return {
-			content: [{ type: 'text', text: `Tool '${name}' is not available in this Hal session.` }],
+			content: [{ type: 'text', text }],
 			isError: true,
 		}
+	}
 	let props = (found.parameters as { properties?: Record<string, unknown> } | undefined)?.properties
 	let input = args
 	if ('toolSummary' in args && (!props || !Object.hasOwn(props, 'toolSummary'))) {
@@ -85,6 +106,13 @@ async function call(
 		{ type: 'tool_call', id: crypto.randomUUID(), name, input },
 		{ cwd: meta.cwd, sessionId, model: meta.model, signal },
 	)
+	onResult?.({
+		name,
+		output: result.output,
+		...(result.isError && { isError: true }),
+		...(result.presentation && { presentation: result.presentation }),
+		...(result.commits?.length && { commits: result.commits }),
+	})
 	let content: Record<string, unknown>[] = [{ type: 'text', text: result.output }]
 	for (let img of blocks.resultImages(result)) {
 		let stored = blobs.read(sessionId, img.blob)
@@ -122,12 +150,7 @@ async function handle(
 			try {
 				let signal = getSignal()
 				if (!signal) throw new Error(`Hal tools run only during a turn of session ${sessionId}.`)
-				let res = await agyMcp.call(sessionId, name, args, signal)
-				let text = res.content
-					.filter((c): c is { type: 'text'; text: string } => c.type === 'text' && typeof c.text === 'string')
-					.map((c) => c.text)
-					.join('\n')
-				onResult?.({ name, output: text, ...(res.isError && { isError: true }) })
+				let res = await agyMcp.call(sessionId, name, args, signal, onResult)
 				return reply(res)
 			} catch (e) {
 				let text = `Error: ${e instanceof Error ? e.message : String(e)}`

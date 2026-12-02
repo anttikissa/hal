@@ -49,6 +49,7 @@ function has(tool: Tool<unknown>): boolean {
 function present(call: ToolCallBlock, result?: ToolResultBlock): ToolPresentation | undefined {
 	let tool = tools.all().find((t) => t.name === call.name)
 	if (!tool || !toolCard.has(tool)) return undefined
+	if (result?.presentation) return result.presentation
 	let blocks = args(tool, call.input)
 	// A failure shows complete, once, under these blocks.
 	if (result?.output && !result.isError) blocks.push({ kind: 'text', text: { from: 0, to: result.output.length } })

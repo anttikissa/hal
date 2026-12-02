@@ -225,7 +225,7 @@ function system(req: ProviderRequest, cwd: string): string {
 		let end = start < 0 ? -1 : text.indexOf('\n</file>', start)
 		if (end >= 0) text = text.slice(0, start) + text.slice(end + '\n</file>'.length)
 	}
-	return `${text}\n\nYour own tools replace Hal's BASH, READ, EDIT and GREP; Hal's other tools are your ide-tools MCP tools. Write file paths as plain inline code, not markdown file:// links.`
+	return `${text}\n\nYour own tools replace Hal's BASH, READ, EDIT and GREP for single calls; Hal's other tools are your ide-tools MCP tools. For multi-step chains, filtering large output, multi-file batches, or MCP calls in one round-trip, use mcp_ide-tools_eval (codemode with read, edit, write, grep, bash, mcp, ...). Write file paths as plain inline code, not markdown file:// links.`
 }
 
 function textLen(parts: AcpContent[]): number {

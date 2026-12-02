@@ -4,7 +4,7 @@
 // Task xbp.
 
 import { relative } from 'path'
-import type { HostedToolBlock } from '../common/blocks.ts'
+import type { CommitBlock, HostedToolBlock } from '../common/blocks.ts'
 import { home } from '../common/home.ts'
 import { toolDetails } from '../common/tool-details.ts'
 import { toolPresentation, type PresentationBlock, type ToolPresentation } from '../common/tool-presentation.ts'
@@ -138,10 +138,11 @@ function hosted(tool: AcpTool, cwd: string, mcpResult?: McpResult): HostedToolBl
 		delete rawInput.toolSummary
 		let output = mcpResult ? mcpResult.output : stripAgyMeta(rawText(tool))
 		let presentation = checked(
-			toolPresentations.present(
-				{ type: 'tool_call', id, name, input: rawInput },
-				{ type: 'tool_result', id, output, ...(isError && { isError: true }) },
-			),
+			mcpResult?.presentation ??
+				toolPresentations.present(
+					{ type: 'tool_call', id, name, input: rawInput },
+					{ type: 'tool_result', id, output, ...(isError && { isError: true }) },
+				),
 			output,
 		)
 		return {
@@ -267,7 +268,7 @@ function complete(
 	cwd: string,
 	tool: AcpTool,
 	mcpResults: Map<string, McpResult[]>,
-): { block: HostedToolBlock; record?: () => Promise<void> } {
+): { block: HostedToolBlock; record?: () => Promise<void>; commits?: CommitBlock[] } {
 	let rawName = String(tool.name ?? '')
 	let mcpName = rawName.startsWith(MCP_PREFIX) ? rawName.slice(MCP_PREFIX.length) : undefined
 	let mcpResult = mcpName ? mcpResults.get(mcpName)?.shift() : undefined
@@ -275,6 +276,7 @@ function complete(
 	let list = tool.status === 'completed' && !mcpName ? agyCards.diffs(tool) : []
 	return {
 		block,
+		...(mcpResult?.commits?.length && { commits: mcpResult.commits }),
 		...(list.length && {
 			record: async () => {
 				try {
