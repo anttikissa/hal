@@ -35,14 +35,7 @@ export function ToolBody(props: {
 	let resultSection = (label: JSX.Element) =>
 		resultTime() ? (
 			<div class="result-output">
-				<CardHeader
-					inline
-					time={resultTime()}
-					timeTitle={titles.exactTime(props.row.result?.ts)}
-					label={label}
-					result={props.row.result}
-					bash={props.bash}
-				/>
+				<CardHeader inline time={resultTime()} label={label} result={props.row.result} bash={props.bash} />
 			</div>
 		) : (
 			label

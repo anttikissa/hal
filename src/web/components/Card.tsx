@@ -458,7 +458,6 @@ export function Card(props: {
 				>
 					<CardHeader
 						time={time()}
-						timeTitle={titles.exactTime((props.row.item as { ts?: string }).ts, props.row.result?.ms)}
 						name={canToggle() ? (head() ?? titles.who(props.row.item) ?? 'Card') : undefined}
 						open={expanded()}
 						label={headerLabel()}

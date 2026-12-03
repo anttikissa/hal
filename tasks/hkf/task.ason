@@ -7,7 +7,7 @@
 		'Streaming sub-calls DX verification (opus + sol + Chromium): (1) whole-file write() returns numbered N: lines from fileText.read without +/- marks, so evalCard.applyDiffStats also counts /^\\d+: / lines to show (+N -0); (2) web .subcall-diff needs the .diff class to inherit --add-fg/--remove-fg from the theme stylesheet.',
 		'Phone UI fixes: (1) view.show replaces tool-<name> with tool-read/tool-bash/tool-hue-N when presentation sets readOnly/hue so CSS source order does not let .tool-eval override .tool-read; (2) .SubCalls .error and .subcall-err set background: none and render error text inside .subcall-head with ellipsis so errors do not paint a red box or overflow narrow screens; (3) evalCard.toPresentationCall omits status: running on settled cards when a sibling call rejected first.',
 		'Sub-call polish: plain indent (no > marker; x in same 1ch gutter via Hal .exit class and border-left var(--quiet)), inline : <error> in terminal, and transcript.ts uses the first sub-call ts when hosted_tool completion ts is later so agy EVAL headers never post-date their sub-calls.',
-		'Replaced transcript.ts hosted_tool timestamp fallback with true source start timestamps + block.ms from agy/agy-mcp/agy-cards/history; web card stamps and EVAL sub-call stamps show titles.exactTime(ts, ms) via Hal-styled fast [data-tip] hover tooltip (src/web/tip.ts, aria-description, no native title=).'
+		'Replaced transcript.ts hosted_tool timestamp fallback with true source start timestamps + block.ms from agy/agy-mcp/agy-cards/history; EVAL sub-call rows show inline HH:MM:SS (titles.clock) in the existing indent, display >=300ms durations immediately (ms / bashResult.duration), and reveal <300ms durations on row hover via pure CSS.'
 	],
 	needs: ['v99', 'xbp']
 }

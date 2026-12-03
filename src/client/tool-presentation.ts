@@ -26,10 +26,10 @@ function errorPaint(text: string, style: Style | undefined): string {
 }
 
 function callRow(c: PresentationCall, width: number, style: Style | undefined): string {
-	let stamp = titles.time(c.ts)
+	let stamp = titles.clock(c.ts)
 	let err = c.status === 'error'
-	let mark = err ? errorPaint('×', style) : ' '
-	let leftPrefix = stamp ? `${ansi.quiet(stamp, style)} ${mark} ` : `${mark} `
+	let mark = err ? `${errorPaint('×', style)} ` : ''
+	let leftPrefix = stamp ? `${ansi.quiet(stamp, style)} ${mark}` : mark ? mark : '  '
 	let meta = toolPresentation.callMeta(c)
 	let rightParts: string[] = []
 	if (meta.diff) {

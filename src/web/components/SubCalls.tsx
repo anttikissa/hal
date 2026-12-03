@@ -16,8 +16,7 @@ function SubCallRow(props: { call: PresentationCall }) {
 	let [open, setOpen] = createSignal(false)
 	let expandable = () => !!(props.call.diff || props.call.error)
 	let meta = () => toolPresentation.callMeta(props.call)
-	let stamp = () => titles.time(props.call.ts)
-	let tip = () => titles.exactTime(props.call.ts, props.call.ms)
+	let stamp = () => titles.clock(props.call.ts)
 	let err = () => props.call.status === 'error'
 	let toggle = (e: MouseEvent) => {
 		if (!expandable()) return
@@ -26,21 +25,17 @@ function SubCallRow(props: { call: PresentationCall }) {
 	}
 	let row = () => (
 		<>
-			<Show when={stamp()}>
-				{(t) => (
-					<span class="subcall-stamp" data-tip={tip()} aria-description={tip()}>
-						{t()}
-					</span>
-				)}
+			<Show when={stamp()}>{(t) => <span class="subcall-stamp">{t()}</span>}</Show>
+			<Show when={err()}>
+				<span class="subcall-mark exit">×</span>
 			</Show>
-			<span class={err() ? 'subcall-mark exit' : 'subcall-mark'}>{err() ? '×' : '\u00a0'}</span>
 			<span class="subcall-head">
 				{props.call.headline}
 				<Show when={err() && props.call.error && !open()}>
 					<span class="subcall-err exit">: {props.call.error}</span>
 				</Show>
 			</span>
-			<Show when={meta().diff || meta().note}>
+			<Show when={meta().diff || meta().note || meta().hoverNote}>
 				<span class="subcall-meta">
 					<Show when={meta().diff}>
 						{(d) => (
@@ -50,6 +45,7 @@ function SubCallRow(props: { call: PresentationCall }) {
 						)}
 					</Show>
 					<Show when={meta().note}>{(n) => <span class="subcall-note">{n()}</span>}</Show>
+					<Show when={meta().hoverNote}>{(n) => <span class="subcall-note quick">{n()}</span>}</Show>
 				</span>
 			</Show>
 		</>

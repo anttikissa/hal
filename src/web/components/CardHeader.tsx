@@ -70,7 +70,6 @@ function watchDiffHeader(header: HTMLElement) {
 export function CardHeader(props: {
 	inline?: boolean
 	time?: string
-	timeTitle?: string
 	label?: JSX.Element
 	reference?: JSX.Element
 	actions?: JSX.Element
@@ -143,15 +142,8 @@ export function CardHeader(props: {
 		>
 			<span class="flow">
 				<Show when={props.time || props.name}>
-					<Show
-						when={props.name !== undefined}
-						fallback={
-							<span class="stamp" data-tip={props.timeTitle} aria-description={props.timeTitle}>
-								{props.time}
-							</span>
-						}
-					>
-						<Disclosure class="stamp mark" tip={props.timeTitle} name={props.name ?? ''} open={!!props.open}>
+					<Show when={props.name !== undefined} fallback={<span class="stamp">{props.time}</span>}>
+						<Disclosure class="stamp mark" name={props.name ?? ''} open={!!props.open}>
 							{props.time}
 						</Disclosure>
 					</Show>

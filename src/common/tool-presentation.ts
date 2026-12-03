@@ -4,6 +4,10 @@
 // The look rides along so history replays it without the plugin (task
 // m3a): `hue` colors the card at the shared vivid levels (colors.cardHue),
 // else `readOnly` picks the read or side-effect color.
+import { bashResult } from './bash-result.ts'
+
+const slowCallMs = 300
+
 export type PresentationCall = {
 	id: string
 	ts?: string
@@ -137,23 +141,29 @@ function parseLiveCalls(partial: string | undefined): PresentationCall[] | undef
 }
 
 function formatDuration(ms: number | undefined): string | undefined {
-	if (ms === undefined || ms < 1000) return undefined
-	let s = Math.round(ms / 1000)
-	if (s < 60) return `${s}s`
-	let m = Math.floor(s / 60)
-	let rem = s % 60
-	return rem ? `${m}m ${rem}s` : `${m}m`
+	if (ms === undefined || ms < 0) return undefined
+	return ms < 1000 ? `${Math.round(ms)}ms` : bashResult.duration(ms)
 }
 
-function callMeta(c: PresentationCall): { diff?: { added: number; removed: number }; note?: string } {
+function callMeta(c: PresentationCall): {
+	diff?: { added: number; removed: number }
+	note?: string
+	hoverNote?: string
+} {
 	let diff =
 		c.added !== undefined || c.removed !== undefined ? { added: c.added ?? 0, removed: c.removed ?? 0 } : undefined
 	let parts: string[] = []
 	if (c.background) parts.push('background')
 	let dur = formatDuration(c.ms)
-	if (dur) parts.push(dur)
+	let slow = c.ms !== undefined && c.ms >= slowCallMs
+	if (dur && slow) parts.push(dur)
 	else if (c.status === 'running' && !c.background) parts.push('...')
-	return { ...(diff && { diff }), ...(parts.length && { note: `(${parts.join('; ')})` }) }
+	let hoverNote = dur && !slow && !c.background && c.status !== 'running' ? `(${dur})` : undefined
+	return {
+		...(diff && { diff }),
+		...(parts.length && { note: `(${parts.join('; ')})` }),
+		...(hoverNote && { hoverNote }),
+	}
 }
 
 function text(block: PresentationBlock, output = ''): string {

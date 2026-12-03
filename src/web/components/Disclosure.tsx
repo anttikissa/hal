@@ -5,7 +5,6 @@ import type { JSX } from '@solidjs/web'
 
 export function Disclosure(props: {
 	class?: string
-	tip?: string
 	name: string
 	open: boolean
 	onClick?: () => void
@@ -15,8 +14,6 @@ export function Disclosure(props: {
 		<button
 			type="button"
 			class={props.class}
-			data-tip={props.tip}
-			aria-description={props.tip}
 			aria-label={props.name}
 			aria-expanded={props.open ? 'true' : 'false'}
 			onClick={props.onClick}

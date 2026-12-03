@@ -156,10 +156,10 @@ test('EVAL streams live sub-calls and shows compact sub-call list in short mode'
 		},
 	]
 	let runningLines = plain(frame.build(runningView, 80).lines).join('\n')
-	expect(runningLines).toContain('   read this.ts:50-100')
-	expect(runningLines).toContain('   write that.ts')
+	expect(runningLines).toContain(':00 read this.ts:50-100')
+	expect(runningLines).toContain(':00 write that.ts')
 	expect(runningLines).toContain('(+15 -10)')
-	expect(runningLines).toContain('   bash Run those.ts')
+	expect(runningLines).toContain(':00 bash Run those.ts')
 	expect(runningLines).toContain('(background)')
 
 	let settledView = view([])
@@ -193,17 +193,24 @@ test('EVAL streams live sub-calls and shows compact sub-call list in short mode'
 	]
 	let settledLines = plain(frame.build(settledView, 80).lines).join('\n')
 	expect(settledLines).toContain('eval Do this and that (1 read, 1 write, 1 bash)')
-	expect(settledLines).toContain('   read this.ts:50-100')
+	expect(settledLines).toContain(':00 read this.ts:50-100')
 	expect(settledLines).toContain('(+15 -10)')
-	expect(settledLines).toContain('(background; 45s)')
+	expect(settledLines).toContain('(background; 45.0s)')
 	expect(settledLines).not.toContain('Code')
 
 	let { titles } = require('../common/titles.ts') as typeof import('../common/titles.ts')
 	let { transcript } = require('../common/transcript.ts') as typeof import('../common/transcript.ts')
 	let t0 = new Date(2026, 11, 2, 18, 27, 57, 100).toISOString()
-	expect(titles.exactTime(t0)).toContain('18:27:57')
-	expect(titles.exactTime(t0, 20)).toContain('18:27:57 (20ms)')
-	expect(titles.exactTime(t0, 6251)).toContain('18:27:57 - 18:28:03 (6.2s)')
+	expect(titles.clock(t0)).toBe('18:27:57')
+	expect(toolPresentation.callMeta({ id: 'q', name: 'read', headline: 'read a', status: 'done', ms: 34 })).toEqual({
+		hoverNote: '(34ms)',
+	})
+	expect(toolPresentation.callMeta({ id: 'm', name: 'bash', headline: 'bash a', status: 'done', ms: 420 })).toEqual({
+		note: '(420ms)',
+	})
+	expect(toolPresentation.callMeta({ id: 's', name: 'bash', headline: 'bash a', status: 'done', ms: 6540 })).toEqual({
+		note: '(6.5s)',
+	})
 	let hosted = transcript.blockItems(
 		[
 			{
