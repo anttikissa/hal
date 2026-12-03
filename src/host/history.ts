@@ -40,11 +40,13 @@ type NewRecord = HistoryRecord extends infer R ? (R extends HistoryRecord ? Omit
 // `context`: what the latest earlier round with usage took in.
 // `by`: the model and effort writing the turn; `starts`: when each
 // block (by `ns` index) started, its record's ts (task hp).
+// `recording`: true only while history.record() is actively draining a round.
 type Running = {
 	turn: Turn
 	written: number
 	prior: Usage
 	ended?: boolean
+	recording?: boolean
 	ns: number[]
 	starts: string[]
 	by: By
@@ -278,6 +280,7 @@ async function* record(
 		turn: blocks.newTurn(providerName),
 		written: 0,
 		prior,
+		recording: true,
 		ns: [],
 		starts: [],
 		by,
@@ -313,6 +316,7 @@ async function* record(
 	} catch (e: any) {
 		turn.end = { type: 'error', message: String(e?.message ?? e) }
 	} finally {
+		running.recording = false
 		for (let fn of history.state.blockListeners) fn(id, '', undefined)
 		if (signal?.aborted && turn.end?.type !== 'done' && turn.blocks.at(-1)?.type === 'text') running.interrupted = true
 		flush(turn.blocks.length)

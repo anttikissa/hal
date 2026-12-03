@@ -476,3 +476,39 @@ test('fileChanges.record stores agy-style diffs, links hosted_tool call numbers,
 	expect(await fileEditors.report(cwd, 'project', 'UTC')).toContain(' - current')
 	expect(neighbors.notes(other, cwd).join('\n')).toContain('modified note.txt')
 })
+
+test('waitForCall returns immediately between recorded rounds and stops waiting on abort', async () => {
+	// Between rounds (e.g. during compaction), history.state.running is still set
+	// from the finished round, but no history.record() is actively draining it.
+	let doneRound = (async function* () {
+		yield { type: 'text' as const, text: 'before compact' }
+		yield { type: 'done' as const, reason: 'end' as const }
+	})()
+	for await (let _ of history.record(id, 'agy', doneRound, {})) {
+	}
+	expect(history.state.running.has(id)).toBe(true)
+	expect(await fileChanges.waitForCall(id, 'unrecorded_call')).toBeUndefined()
+	expect(history.state.blockListeners.size).toBe(0)
+
+	// While a round IS recording, aborting the wait resolves and removes the listener.
+	let release!: () => void
+	let gate = new Promise<void>((r) => {
+		release = r
+	})
+	let openRound = (async function* () {
+		await gate
+		yield { type: 'done' as const, reason: 'end' as const }
+	})()
+	let draining = (async () => {
+		for await (let _ of history.record(id, 'agy', openRound, {})) {
+		}
+	})()
+	let abort = new AbortController()
+	let waiting = fileChanges.waitForCall(id, 'never_arrives', abort.signal)
+	expect(history.state.blockListeners.size).toBe(1)
+	abort.abort()
+	expect(await waiting).toBeUndefined()
+	expect(history.state.blockListeners.size).toBe(0)
+	release()
+	await draining
+})

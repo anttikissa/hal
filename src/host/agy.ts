@@ -10,6 +10,7 @@ import type { StreamEvent } from '../common/blocks.ts'
 import type { ProviderRequest, SseMessage } from './provider.ts'
 import { settings } from '../common/settings.ts'
 import { sessions } from './sessions.ts'
+import { contextTransitions } from './context-transitions.ts'
 import { diag } from './diag.ts'
 import { jobs } from './jobs.ts'
 import { turns } from './turns.ts'
@@ -252,12 +253,36 @@ function receive(agent: Agent, line: string): void {
 	else pending.resolve(msg.result)
 }
 
+function cancelActive(agent: Agent, reason?: unknown): void {
+	let abort = agent.turnAbort
+	agent.turnAbort = undefined
+	abort?.abort(reason)
+	if (agent.acpSession && !agent.exited) {
+		agent.tools.clear()
+		agent.mcpResults.clear()
+		try {
+			write(agent, { method: 'session/cancel', params: { sessionId: agent.acpSession } })
+		} catch {}
+	}
+}
+
 function awaitCancel(agent: Agent): void {
 	if (!agent.acpSession || !agent.prompts.size) return
 	let wait = Promise.race([Promise.allSettled(agent.prompts).then(() => {}), Bun.sleep(5000)]).finally(() => {
 		if (agent.canceling === wait) agent.canceling = undefined
 	})
 	agent.canceling = wait
+}
+
+async function waitCancel(agent: Agent, signal: AbortSignal): Promise<void> {
+	if (!agent.canceling) return
+	await Promise.race([
+		agent.canceling,
+		new Promise<void>((resolve) => {
+			if (signal.aborted) return resolve()
+			signal.addEventListener('abort', () => resolve(), { once: true })
+		}),
+	])
 }
 
 // Hal's system prompt rides on session/new and session/resume.
@@ -334,17 +359,21 @@ async function turn(
 	system: string,
 ): Promise<void> {
 	let sessionId = agent.sessionId
-	if (agent.canceling) {
-		await Promise.race([
-			agent.canceling,
-			new Promise<void>((resolve) => {
-				if (signal.aborted) return resolve()
-				signal.addEventListener('abort', () => resolve(), { once: true })
-			}),
-		])
+	let compacting = contextTransitions.state.compacting.has(sessionId)
+	if (compacting && agent.prompts.size && !agent.canceling) {
+		cancelActive(agent)
+		awaitCancel(agent)
 	}
+	await waitCancel(agent, signal)
 	if (signal.aborted) return
+	if (compacting && agent.prompts.size) agent.acpSession = undefined
 	let fresh = agyPrompt.unseen(agent, req.messages, cwd)
+	if (!fresh && agent.prompts.size) {
+		cancelActive(agent)
+		awaitCancel(agent)
+		await waitCancel(agent, signal)
+		if (signal.aborted) return
+	}
 	let content: AcpContent[]
 	if (fresh) {
 		content = agyPrompt.promptContent(fresh.messages, req, fresh.edited)
@@ -386,7 +415,7 @@ async function turn(
 	}
 	let sawUpdate = false
 	let pendingChanges = Promise.resolve()
-	let tracker = agyCards.tracker(sessionId, cwd)
+	let tracker = agyCards.tracker(sessionId, cwd, signal)
 	await tracker.ready()
 	if (signal.aborted) return
 	let onUpdate = (u: Update) => {
@@ -424,16 +453,7 @@ async function turn(
 	}
 	let cancelTurn = (reason?: unknown) => {
 		tracker.dispose()
-		let abort = agent.turnAbort
-		agent.turnAbort = undefined
-		abort?.abort(reason)
-		if (agent.acpSession && !agent.exited) {
-			agent.tools.clear()
-			agent.mcpResults.clear()
-			try {
-				write(agent, { method: 'session/cancel', params: { sessionId: agent.acpSession } })
-			} catch {}
-		}
+		cancelActive(agent, reason)
 	}
 	agent.onUpdate = onUpdate
 	let gen = ++agent.turnGen
@@ -443,9 +463,14 @@ async function turn(
 	let onAbort = () => {
 		if (agent.onUpdate === onUpdate) agent.onUpdate = undefined
 		// A steer injects a prompt into the running agy turn without aborting
-		// in-flight MCP tools; /model and /cd cancel the turn like Stop.
+		// in-flight MCP tools; /model, /cd and pending context transitions cancel
+		// the turn like Stop so the next call does not collide with it.
 		let now = sessions.open(sessionId)
-		let changed = now.cwd !== cwd || now.model !== started.model || now.effort !== started.effort
+		let changed =
+			now.cwd !== cwd ||
+			now.model !== started.model ||
+			now.effort !== started.effort ||
+			Boolean(contextTransitions.pending(sessionId))
 		if (signal.reason === jobs.steered && !changed) {
 			steered = true
 			let running = turns.state.running.get(sessionId)
