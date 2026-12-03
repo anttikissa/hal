@@ -435,6 +435,7 @@ export const auth = {
 	accounts,
 	accountName,
 	pickAccount,
+	checkAccount,
 	// The id /status shows and /logout takes: the provider's letter and
 	// the account's position in all() (a1, o3, g2, y1).
 	slot: (kind: Kind | 'agy', i: number): string =>

@@ -79,6 +79,11 @@ function verified(account: string): void {
 	limits.clearVerify(limits.key('agy', account))
 }
 
+// Whether `account` has quota for `model` and no verification hold.
+function free(model: string, account: string): boolean {
+	return !limits.on(`agy/${model}`, account) && !agyAccounts.verifyOf(account)
+}
+
 function hasOther(excluding: string): boolean {
 	return agyAccounts.list().some((a) => a.name !== excluding && !agyAccounts.verifyOf(a.name))
 }
@@ -142,7 +147,7 @@ function pick(model: string, session?: string): AgyAccount {
 			all: accounts,
 			limited: choice.limited,
 			slot: (b) => auth.slot('agy', accounts.indexOf(b)),
-			free: (b) => !limits.on(`agy/${model}`, b.name) && !agyAccounts.verifyOf(b.name),
+			free: (b) => agyAccounts.free(model, b.name),
 			session,
 		})
 		throw Object.assign(new Error(message), { failure: 'limited', retryAt: choice.wait.until })
@@ -216,6 +221,7 @@ export const agyAccounts = {
 	next,
 	selected,
 	verifyOf,
+	free,
 	needsVerification,
 	verified,
 	hasOther,

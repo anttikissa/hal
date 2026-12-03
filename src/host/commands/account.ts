@@ -14,24 +14,38 @@ function kindOf(model: string): Kind | 'agy' | undefined {
 	return kind === 'anthropic' || kind === 'openai' || kind === 'opencode-go' || kind === 'agy' ? kind : undefined
 }
 
-// Ids and names of the kind's accounts, using the slot ids /status shows.
-function accounts(kind: Kind | 'agy'): { id: string; name: string }[] {
-	if (kind === 'agy') return agyAccounts.list().map((a, i) => ({ id: auth.slot('agy', i), name: a.name }))
-	return auth.all(kind).list.map((a, i) => ({ id: auth.slot(kind, i), name: a.name }))
+// Ids and names of the kind's accounts, using the slot ids /status shows,
+// and whether each can serve `model` now.
+function accounts(kind: Kind | 'agy', model = ''): { id: string; name: string; free: boolean }[] {
+	if (kind === 'agy')
+		return agyAccounts
+			.list()
+			.map((a, i) => ({ id: auth.slot('agy', i), name: a.name, free: agyAccounts.free(model, a.name) }))
+	return auth
+		.all(kind)
+		.list.map((a, i) => ({ id: auth.slot(kind, i), name: a.name, free: !auth.checkAccount(kind, a, model) }))
 }
 
 // The session's current and /account-picked account of the kind.
-function choices(kind: Kind | 'agy', sessionId: string): { picked: Map<string, string>; key: string; now: string } {
-	let [picked, chosen, key] =
-		kind === 'agy'
-			? [agyAccounts.state.picked, agyAccounts.state.chosen, sessionId]
-			: [auth.state.picked, auth.state.chosen, `${kind} ${sessionId}`]
-	return { picked, key, now: picked.get(key) ?? chosen.get(key) ?? '' }
+function choices(
+	kind: Kind | 'agy',
+	sessionId: string,
+	model: string,
+): { picked: Map<string, string>; key: string; now: string } {
+	if (kind === 'agy')
+		return { picked: agyAccounts.state.picked, key: sessionId, now: agyAccounts.selected(sessionId) ?? '' }
+	let key = `${kind} ${sessionId}`
+	let now =
+		auth.state.picked.get(key) ??
+		auth.state.chosen.get(key) ??
+		auth.next(kind, model, { session: sessionId })?.name ??
+		''
+	return { picked: auth.state.picked, key, now }
 }
 
 export const command: SlashCommand = {
 	help: () =>
-		"/account <id> moves this session to that login of its model's provider (ids as /status shows: a2, o1, g1, y1), from the next request. Without an id it moves to the next login.",
+		"/account <id> moves this session to that login of its model's provider (ids as /status shows: a2, o1, g1, y1), from the next request. Without an id it moves to the next login with quota, else to the next login.",
 	complete: (args, ctx) => {
 		let kind = kindOf(ctx.model)
 		if (!kind) return []
@@ -42,15 +56,20 @@ export const command: SlashCommand = {
 	run(args, _answers, ctx) {
 		let kind = kindOf(ctx.model)
 		if (!kind) return { error: `${ctx.model} has no accounts to switch` }
-		let list = accounts(kind)
+		let model = ctx.model.slice(kind.length + 1)
+		let list = accounts(kind, model)
 		if (!list.length) return { error: `no ${kind} accounts configured; run /login ${kind}` }
-		let { picked, key, now } = choices(kind, ctx.sessionId)
+		let { picked, key, now } = choices(kind, ctx.sessionId, model)
 		let id = args.trim()
 		let i: number
 		if (id) {
 			i = list.findIndex((a) => a.id === id)
 			if (i < 0) return { error: `${id}: no such ${kind} account; accounts are ${list.map((a) => a.id).join(', ')}` }
-		} else i = (list.findIndex((a) => a.name === now) + 1) % list.length
+		} else {
+			let at = list.findIndex((a) => a.name === now)
+			let after = list.map((_, k) => (at + 1 + k) % list.length)
+			i = after.find((k) => list[k]!.free && k !== at) ?? after[0]!
+		}
 		picked.set(key, list[i]!.name)
 		// Wakes a turn waiting out the old account's quota or broken login.
 		auth.state.logins++

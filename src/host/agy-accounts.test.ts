@@ -326,6 +326,27 @@ for await (let chunk of Bun.stdin.stream()) {
 	expect((e5[0] as any).message).toContain('https://accounts.google.com/v3/signin/continue?plt=TOKEN123')
 })
 
+// Invariant: bare /account never re-picks the session's account (it once
+// did after a restart) and moves to the next account with quota.
+test('bare /account moves to the next account with quota', () => {
+	writeAuth({
+		agy: [
+			{ email: 'a@example.com', keychain: true },
+			{ email: 'b@example.com', geminiDir: 'b' },
+			{ email: 'c@example.com', geminiDir: 'c' },
+		],
+	})
+	limits.set(limits.key('agy/gemini-4-neon', 'a@example.com'), now + 3600_000)
+	limits.set(limits.key('agy/gemini-4-neon', 'b@example.com'), now + 3600_000)
+	expect(accountCmd.run('', undefined, ctx)).toEqual({
+		say: 'this session uses agy account y3 c@example.com from its next request',
+	})
+	limits.forget('agy', 'a@example.com')
+	limits.forget('agy', 'b@example.com')
+	expect(accountCmd.run('', undefined, ctx)).toMatchObject({ say: expect.stringContaining('y1') })
+	expect(accountCmd.run('', undefined, ctx)).toMatchObject({ say: expect.stringContaining('y2') })
+})
+
 test('with rotateAccounts agy skips limited and held accounts and waits for the first reset', () => {
 	provider.state.providers.agy = { ...agyProvider, rotateAccounts: true }
 	writeAuth({
