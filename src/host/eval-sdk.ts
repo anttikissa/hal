@@ -7,7 +7,6 @@ import { blobs } from './blobs.ts'
 import { diag } from './diag.ts'
 import { evalCard, type SubCall, type SubCallEvent } from './eval-card.ts'
 import { nativeTool } from './native-tool.ts'
-import { quirks } from './quirks.ts'
 import { tools, type Tool, type ToolContext } from './tools.ts'
 
 export type EvalRunState = {
@@ -295,7 +294,7 @@ function normalizeGeneric(tool: Tool<unknown>, args: unknown[]): Record<string, 
 	let props = schema.properties ?? {}
 	let required = schema.required ?? []
 	let positional = tool.syntax?.positional ?? required
-	let fieldAliases = quirks.fieldAliases[tool.name] ?? {}
+	let fieldAliases = tool.syntax?.aliases ?? {}
 	let out: Record<string, unknown> = {}
 
 	if (tool.name === 'inspect' && args.length === 1 && args[0] === 'tabs') return { what: 'sessions', scope: 'all' }
@@ -311,7 +310,9 @@ function normalizeGeneric(tool: Tool<unknown>, args: unknown[]): Record<string, 
 	for (let arg of args) {
 		if (isObj(arg)) {
 			for (let [k, v] of Object.entries(arg)) {
-				let key = Object.hasOwn(fieldAliases, k) && !Object.hasOwn(props, k) ? fieldAliases[k]! : k
+				let mapped = fieldAliases[k]
+				if (mapped === null) continue
+				let key = mapped !== undefined && !Object.hasOwn(props, k) ? mapped : k
 				if (Object.keys(props).length && !Object.hasOwn(props, key))
 					throw new Error(`${tool.name}() has no field '${key}'. Usage: ${signature(tool.name, tool)}`)
 				out[key] = v

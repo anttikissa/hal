@@ -67,6 +67,7 @@ const syntax = {
 		'!!END',
 	],
 	block: 'prompt',
+	aliases: { title: 'name', goal: 'prompt', task: 'prompt' },
 }
 
 function text(input: Record<string, unknown>, key: string): string | undefined {

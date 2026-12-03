@@ -105,76 +105,10 @@ function trailingOptions(text: string, tool: string): [string, string] | null {
 	return [text, '']
 }
 
-const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
-
-// Field names models were seen to send, by tool: each maps to the real
-// field. EVAL's SDK accepts them too.
-const fieldAliases: Record<string, Record<string, string>> = {
-	bash: { cmd: 'command' },
-	send: { session: 'to', message: 'text' },
-	spawn: { title: 'name', goal: 'prompt', task: 'prompt' },
-	wait: { for: 'targets', id: 'targets', ids: 'targets', session: 'targets', sessions: 'targets' },
-}
-
-// `text` with each object or array argument before any block replaced by
-// `f`'s result. Undefined when `f` changes none.
-function mapArguments(text: string, f: (value: unknown) => unknown): string | undefined {
-	let name = /^\s*[A-Za-z_]+/.exec(text)
-	if (!name) return
-	let end = /^!!(START|END|NEW|OLD)\r?$/m.exec(text)?.index ?? text.length
-	let out = '',
-		from = 0,
-		i = name[0].length
-	while (i < end) {
-		let c = text[i]!
-		if (/\s/.test(c)) i++
-		else if (text.startsWith('/*', i)) {
-			let close = text.indexOf('*/', i + 2)
-			if (close < 0) return
-			i = close + 2
-		} else if ('{["\'`'.includes(c)) {
-			let parsed: { value: unknown; end: number }
-			try {
-				parsed = ason.parseAt(text, i)
-			} catch {
-				return
-			}
-			let next = f(parsed.value)
-			if (next !== parsed.value) {
-				out += text.slice(from, i) + ason.stringify(next, 'short')
-				from = parsed.end
-			}
-			i = parsed.end
-		} else while (i < end && !/\s/.test(text[i]!)) i++
-	}
-	return from ? out + text.slice(from) : undefined
-}
-
 export const list: Quirk[] = [
 	{
 		about: "READ_BLOB, READ_ENTRY's old name, which old notices in histories still show",
 		fix: (text) => (/^\s*READ_BLOB(?=\s|\/\*|$)/i.test(text) ? text.replace(/READ_BLOB/i, 'READ_ENTRY') : undefined),
-	},
-	{
-		about: '[{ ... }], one object in a list, means { ... } (seen before 2026-11; who was not recorded)',
-		fix: (text, e) =>
-			e?.code === 'extra-argument'
-				? mapArguments(text, (v) => (Array.isArray(v) && v.length === 1 && isObject(v[0]) ? v[0] : v))
-				: undefined,
-	},
-	{
-		about:
-			'field names models were seen to send, as in fieldAliases: BASH { cmd }, SEND { message }, WAIT { ids } (seen before 2026-11; who was not recorded)',
-		fix(text, e) {
-			let aliases = fieldAliases[/^\s*([A-Za-z_]+)/.exec(text)?.[1]?.toLowerCase() ?? '']
-			if (e?.code !== 'unknown-field' || !aliases) return
-			let renamed = (k: string) => (Object.hasOwn(aliases, k) ? aliases[k]! : k)
-			return mapArguments(text, (v) =>
-				isObject(v) && Object.keys(v).some((k) => Object.hasOwn(aliases, k))
-					? Object.fromEntries(Object.entries(v).map(([k, x]) => [renamed(k), x]))
-					: v,
-			)
-		},
 	},
 	{
 		about: 'a lone !!NEW line opening a block outside EDIT means !!START (models used to EDIT)',
@@ -470,4 +404,4 @@ function joined(text: string, ctx?: CallContext): string | undefined {
 	return lines.join(N)
 }
 
-export const quirks = { list, resolve, joined, fieldAliases }
+export const quirks = { list, resolve, joined }

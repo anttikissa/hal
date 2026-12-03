@@ -1,5 +1,5 @@
 {
-	version: 75,
+	version: 76,
 	changes: [
 		{
 			version: 2,
@@ -1454,6 +1454,16 @@
 					target: 'host/tools.SyntaxSpec.aliases',
 					description: 'Removed; field aliases live in host/quirks.fieldAliases',
 					port: 'Drop the field; add entries to quirks.fieldAliases if a plugin tool needs them'
+				}
+			]
+		},
+		{
+			version: 76,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'host/tools.SyntaxSpec.aliases',
+					description: 'Restored as before version 75'
 				}
 			]
 		}
