@@ -27,5 +27,3 @@ extra itself take effect when the host restarts.
 - `serper.ts`: the GOOGLE tool, Google results through Serper, with
   `serper: { apiKey }` in the credentials file. Hal's built-in web
   search is BRAVE. Also a short example of a plugin tool.
-- `pi-compat.ts`: command-only Pi extensions, including unmodified `pi-simplify`.
-  See [setup and supported APIs](pi-compat.md).
