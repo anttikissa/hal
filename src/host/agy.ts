@@ -253,17 +253,16 @@ function receive(agent: Agent, line: string): void {
 	else pending.resolve(msg.result)
 }
 
-function cancelActive(agent: Agent, reason?: unknown): void {
+function cancel(agent: Agent, reason?: unknown): void {
 	let abort = agent.turnAbort
 	agent.turnAbort = undefined
 	abort?.abort(reason)
-	if (agent.acpSession && !agent.exited) {
-		agent.tools.clear()
-		agent.mcpResults.clear()
-		try {
-			write(agent, { method: 'session/cancel', params: { sessionId: agent.acpSession } })
-		} catch {}
-	}
+	if (!agent.acpSession || agent.exited) return
+	agent.tools.clear()
+	agent.mcpResults.clear()
+	try {
+		write(agent, { method: 'session/cancel', params: { sessionId: agent.acpSession } })
+	} catch {}
 }
 
 function awaitCancel(agent: Agent): void {
@@ -272,17 +271,6 @@ function awaitCancel(agent: Agent): void {
 		if (agent.canceling === wait) agent.canceling = undefined
 	})
 	agent.canceling = wait
-}
-
-async function waitCancel(agent: Agent, signal: AbortSignal): Promise<void> {
-	if (!agent.canceling) return
-	await Promise.race([
-		agent.canceling,
-		new Promise<void>((resolve) => {
-			if (signal.aborted) return resolve()
-			signal.addEventListener('abort', () => resolve(), { once: true })
-		}),
-	])
 }
 
 // Hal's system prompt rides on session/new and session/resume.
@@ -360,20 +348,22 @@ async function turn(
 ): Promise<void> {
 	let sessionId = agent.sessionId
 	let compacting = contextTransitions.state.compacting.has(sessionId)
-	if (compacting && agent.prompts.size && !agent.canceling) {
-		cancelActive(agent)
+	if (agent.prompts.size && !agent.canceling && (compacting || !agyPrompt.unseen(agent, req.messages, cwd))) {
+		cancel(agent)
 		awaitCancel(agent)
 	}
-	await waitCancel(agent, signal)
+	if (agent.canceling) {
+		await Promise.race([
+			agent.canceling,
+			new Promise<void>((resolve) => {
+				if (signal.aborted) return resolve()
+				signal.addEventListener('abort', () => resolve(), { once: true })
+			}),
+		])
+	}
 	if (signal.aborted) return
 	if (compacting && agent.prompts.size) agent.acpSession = undefined
 	let fresh = agyPrompt.unseen(agent, req.messages, cwd)
-	if (!fresh && agent.prompts.size) {
-		cancelActive(agent)
-		awaitCancel(agent)
-		await waitCancel(agent, signal)
-		if (signal.aborted) return
-	}
 	let content: AcpContent[]
 	if (fresh) {
 		content = agyPrompt.promptContent(fresh.messages, req, fresh.edited)
@@ -415,7 +405,7 @@ async function turn(
 	}
 	let sawUpdate = false
 	let pendingChanges = Promise.resolve()
-	let tracker = agyCards.tracker(sessionId, cwd, signal)
+	let tracker = agyCards.tracker(sessionId, cwd)
 	await tracker.ready()
 	if (signal.aborted) return
 	let onUpdate = (u: Update) => {
@@ -453,7 +443,7 @@ async function turn(
 	}
 	let cancelTurn = (reason?: unknown) => {
 		tracker.dispose()
-		cancelActive(agent, reason)
+		cancel(agent, reason)
 	}
 	agent.onUpdate = onUpdate
 	let gen = ++agent.turnGen

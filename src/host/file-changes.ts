@@ -295,34 +295,24 @@ async function storeText(
 	return hash
 }
 
-function waitForCall(id: string, callId: string, signal?: AbortSignal): Promise<number | undefined> {
+function waitForCall(id: string, callId: string): Promise<number | undefined> {
 	let running = history.state.running.get(id)
-	if (!running?.recording || signal?.aborted) return Promise.resolve(undefined)
+	if (!running?.recording) return Promise.resolve(undefined)
 	let i = running.turn.blocks.findIndex((b) => (b.type === 'tool_call' || b.type === 'hosted_tool') && b.id === callId)
 	if (i >= 0) return Promise.resolve(running.ns[i])
 	return new Promise((resolve) => {
-		let done = (n?: number) => {
-			history.state.blockListeners.delete(onBlock)
-			signal?.removeEventListener('abort', onAbort)
-			resolve(n)
-		}
 		let onBlock = (sid: string, cid: string, n?: number) => {
 			if (sid !== id || (cid && cid !== callId)) return
-			done(n)
+			history.state.blockListeners.delete(onBlock)
+			resolve(n)
 		}
-		let onAbort = () => done(undefined)
 		history.state.blockListeners.add(onBlock)
-		signal?.addEventListener('abort', onAbort, { once: true })
 	})
 }
 
 // Records file edits reported directly by an external agent (such as agy's ACP
 // diff blocks) under the same tracking, sensitivity and size rules as finish().
-async function record(
-	ctx: Pick<ToolContext, 'sessionId' | 'cwd' | 'callId'>,
-	diffs: DiffInput[],
-	signal?: AbortSignal,
-): Promise<void> {
+async function record(ctx: Pick<ToolContext, 'sessionId' | 'cwd' | 'callId'>, diffs: DiffInput[]): Promise<void> {
 	if (!diffs.length) return
 	let entries = diffs.map((d) => {
 		let rel = relative(ctx.cwd, d.path)
@@ -346,7 +336,7 @@ async function record(
 		if (JSON.stringify(a) !== JSON.stringify(b)) files.push({ path: name, before: a, after: b })
 	}
 	if (!files.length) return
-	let call = ctx.callId ? await waitForCall(ctx.sessionId, ctx.callId, signal) : undefined
+	let call = ctx.callId ? await waitForCall(ctx.sessionId, ctx.callId) : undefined
 	history.append(ctx.sessionId, {
 		type: 'file_changes',
 		toolId: ctx.callId ?? '',

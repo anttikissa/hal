@@ -280,7 +280,6 @@ function complete(
 	cwd: string,
 	tool: AcpTool,
 	mcpResults: Map<string, McpResult[]>,
-	signal?: AbortSignal,
 ): { block: HostedToolBlock; ts?: string; record?: () => Promise<void>; commits?: CommitBlock[] } {
 	let rawName = String(tool.name ?? '')
 	let mcpName = rawName.startsWith(MCP_PREFIX) ? rawName.slice(MCP_PREFIX.length) : undefined
@@ -300,7 +299,7 @@ function complete(
 		...(list.length && {
 			record: async () => {
 				try {
-					await fileChanges.record({ sessionId, cwd, callId: block.id }, list, signal)
+					await fileChanges.record({ sessionId, cwd, callId: block.id }, list)
 				} catch (e: any) {
 					diag.log(`agy file-changes ${sessionId}: ${e?.message ?? e}`)
 				}
@@ -327,7 +326,7 @@ function shellCommand(tool: AcpTool): string | undefined {
 // Tracks native agy shell commands across one turn so commits made via
 // run_command emit Commit cards, run commits.committed hooks, and notify
 // other tabs just like Hal's bash tool.
-function tracker(sessionId: string, cwd: string, signal?: AbortSignal): ToolTracker {
+function tracker(sessionId: string, cwd: string): ToolTracker {
 	let log: string | undefined
 	let fallbackSize = 0
 	let fallbackStart = Date.now()
@@ -370,7 +369,7 @@ function tracker(sessionId: string, cwd: string, signal?: AbortSignal): ToolTrac
 			if (cmd) watch.command = cmd
 		},
 		complete(tool: AcpTool, mcpResults: Map<string, McpResult[]>) {
-			let res = agyCards.complete(sessionId, cwd, tool, mcpResults, signal)
+			let res = agyCards.complete(sessionId, cwd, tool, mcpResults)
 			let id = str(tool.toolCallId) ?? res.block.id
 			let watch = watches.get(id)
 			if (watch) watches.delete(id)
@@ -395,12 +394,12 @@ function tracker(sessionId: string, cwd: string, signal?: AbortSignal): ToolTrac
 				record: async () => {
 					if (res.record) await res.record()
 					if (mcpCommits?.length) {
-						await fileChanges.waitForCall(sessionId, res.block.id, signal)
+						await fileChanges.waitForCall(sessionId, res.block.id)
 						commits.cards(sessionId, mcpCommits)
 					}
 					if (watch) {
 						try {
-							await fileChanges.waitForCall(sessionId, res.block.id, signal)
+							await fileChanges.waitForCall(sessionId, res.block.id)
 							let { lines, commits: made } = await commits.finish(watch)
 							if (made.length) commits.cards(sessionId, made)
 							let shown = new Set(made.flatMap((c) => [...(c.lines ?? []), ...(c.tags ?? [])]))
@@ -410,8 +409,6 @@ function tracker(sessionId: string, cwd: string, signal?: AbortSignal): ToolTrac
 								let { n, ts } = history.append(sessionId, { type: 'output', text, error: true })
 								host.broadcast(sessionId, { type: 'output', sessionId, text, error: true, n, ts })
 							}
-						} catch (e: any) {
-							diag.log(`agy commits ${sessionId}: ${e?.message ?? e}`)
 						} finally {
 							commits.state.active.delete(watch)
 							snapshot()
