@@ -27,7 +27,6 @@ const parameters = {
 const syntax = {
 	positional: ['targets'],
 	usage: ['WAIT { timeout? }?', "WAIT '<session id> | <tool call id>' ... { timeout? }?"],
-	aliases: { for: 'targets', id: 'targets', ids: 'targets', session: 'targets', sessions: 'targets' },
 }
 
 async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<string> {

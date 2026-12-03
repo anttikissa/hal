@@ -54,7 +54,6 @@ const syntax = {
 	usage: ["SEND '<to>' { delivery? }?", '!!START', '<message>', '!!END'],
 	positional: ['to', 'text'],
 	block: 'text',
-	aliases: { session: 'to', message: 'text' },
 }
 
 // The session a tab number or id names, if it exists.

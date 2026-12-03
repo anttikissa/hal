@@ -71,22 +71,11 @@ function generic(tool: Tool<unknown>, raw: string): Record<string, unknown> {
 		input[field] = block
 	}
 	for (let value of values) {
-		// [{ … }] stands for { … }.
-		if (
-			Array.isArray(value) &&
-			value.length === 1 &&
-			value[0] &&
-			typeof value[0] === 'object' &&
-			!Array.isArray(value[0])
-		)
-			value = value[0]
 		if (value && typeof value === 'object' && !Array.isArray(value)) {
-			for (let [field, v] of Object.entries(value)) {
-				let alias = tool.syntax?.aliases?.[field]
-				if (alias === null || (field === 'description' && !Object.hasOwn(properties, field))) continue
-				let key = alias !== undefined && !Object.hasOwn(properties, field) ? alias : field
+			for (let [key, v] of Object.entries(value)) {
+				if (key === 'description' && !Object.hasOwn(properties, key)) continue
 				if (!Object.hasOwn(properties, key))
-					throw new Error(`${tool.name.toUpperCase()} has no field '${key}'. ${usage()}`)
+					fail('unknown-field', `${tool.name.toUpperCase()} has no field '${key}'. ${usage()}`)
 				if (Object.hasOwn(input, key)) throw new Error(`${tool.name.toUpperCase()} got '${key}' twice. ${usage()}`)
 				input[key] = v
 			}
@@ -94,7 +83,8 @@ function generic(tool: Tool<unknown>, raw: string): Record<string, unknown> {
 		}
 		let key = positional[next]
 		if (key === undefined)
-			throw new Error(
+			fail(
+				'extra-argument',
 				`${tool.name.toUpperCase()} takes ${positional.length} plain argument${positional.length === 1 ? '' : 's'}, got another: ${JSON.stringify(value)}. ${usage()}`,
 			)
 		// A list field takes every plain argument: WAIT "a" "b" { timeout }.
@@ -114,6 +104,11 @@ function generic(tool: Tool<unknown>, raw: string): Record<string, unknown> {
 			`${tool.name.toUpperCase()} is missing ${missing.join(', ')}${unclosed ? ' (an unclosed /* comment ran to its line end; close it with */)' : ''}. ${usage()}`,
 		)
 	return input
+}
+
+// A failure quirks (task hq6) can recognize by its code.
+function fail(code: string, message: string): never {
+	throw Object.assign(new Error(message), { code })
 }
 
 // The internal call a call text stands for. Throws with what is wrong.

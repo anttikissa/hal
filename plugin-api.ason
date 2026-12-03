@@ -1,5 +1,5 @@
 {
-	version: 74,
+	version: 75,
 	changes: [
 		{
 			version: 2,
@@ -1443,6 +1443,17 @@
 					kind: 'compatible',
 					target: 'host/agy-cards.tracker',
 					description: 'Adds per-turn commit tracker for native agy shell tools'
+				}
+			]
+		},
+		{
+			version: 75,
+			changes: [
+				{
+					kind: 'breaking',
+					target: 'host/tools.SyntaxSpec.aliases',
+					description: 'Removed; field aliases live in host/quirks.fieldAliases',
+					port: 'Drop the field; add entries to quirks.fieldAliases if a plugin tool needs them'
 				}
 			]
 		}

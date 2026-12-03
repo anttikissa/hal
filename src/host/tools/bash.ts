@@ -52,7 +52,6 @@ const parameters = {
 const syntax = {
 	positional: ['command'],
 	block: 'command',
-	aliases: { cmd: 'command' },
 	usage: ['BASH { timeout?, background?, unsafeToStop?, modifies? }?', '!!START', '<command>', '!!END'],
 }
 
