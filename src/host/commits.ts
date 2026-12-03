@@ -153,8 +153,12 @@ function check(records: HistoryRecord[], short: string, time: number): 'yes' | '
 	for (let r of records) {
 		if (r.type === 'assistant' && r.block.type === 'tool_call' && r.block.name === 'bash')
 			calls.set(r.block.id, { command: String((r.block.input as any)?.command ?? ''), start: Date.parse(r.ts) })
-		if (r.type === 'assistant' && r.block.type === 'hosted_tool' && Date.parse(r.ts) >= from) {
-			if (r.block.output.includes(short) || hostedCommand(r.block).includes('commit')) printed = true
+		if (r.type === 'assistant' && r.block.type === 'hosted_tool') {
+			// A hosted record's ts is its call's start (agy); it ran for ms.
+			let start = Date.parse(r.ts),
+				end = start + (r.block.ms ?? 0)
+			let commit = start < to && hostedCommand(r.block).includes('commit')
+			if (end >= from && (r.block.output.includes(short) || commit)) printed = true
 		}
 		if (r.type !== 'user') continue
 		for (let b of r.blocks) {
