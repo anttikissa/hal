@@ -2614,7 +2614,35 @@
 						opacity 0s var(--snap-ms);
 				}
 			}
+			/* Hover hints (STYLE.md): Hal-styled, faster than the browser title box. */
+			.Tip {
+				position: fixed;
+				top: 0;
+				left: 0;
+				z-index: 40;
+				padding: 0.25lh 1ch;
+				background: var(--canvas);
+				color: var(--text);
+				border: 1px solid var(--border);
+				font-size: 0.85em;
+				line-height: 1.4;
+				white-space: nowrap;
+				pointer-events: none;
+				visibility: hidden;
+				opacity: 0;
+				transition:
+					opacity var(--snap-ms) var(--ease-out),
+					visibility 0s linear var(--snap-ms);
+			}
+			.Tip.open {
+				visibility: visible;
+				opacity: 1;
+				transition:
+					opacity var(--snap-ms) var(--ease-out),
+					visibility 0s;
+			}
 			@media (prefers-reduced-motion: reduce) {
+				.Tip,
 				.Card .body,
 				.entry .hint,
 				.entry > .attach,

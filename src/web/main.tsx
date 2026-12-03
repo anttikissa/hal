@@ -16,6 +16,7 @@ import { composerDebug } from './composer-debug.ts'
 import { scrollDebug } from './scroll-debug.ts'
 import { memory } from './memory.ts'
 import { day } from './day.ts'
+import { tip } from './tip.ts'
 import { App } from './components/App.tsx'
 
 // The host's settings (config.ason) are read before the first render.
@@ -66,6 +67,7 @@ if (typeof document !== 'undefined') {
 			}
 		})
 	render(() => <App />, document.body)
+	tip.install()
 	if (settings.composerDebug()) composerDebug.init()
 	if (settings.scrollDebug()) scrollDebug.init()
 	memory.init()

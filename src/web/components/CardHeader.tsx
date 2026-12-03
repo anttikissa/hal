@@ -146,12 +146,12 @@ export function CardHeader(props: {
 					<Show
 						when={props.name !== undefined}
 						fallback={
-							<span class="stamp" title={props.timeTitle}>
+							<span class="stamp" data-tip={props.timeTitle} aria-description={props.timeTitle}>
 								{props.time}
 							</span>
 						}
 					>
-						<Disclosure class="stamp mark" title={props.timeTitle} name={props.name ?? ''} open={!!props.open}>
+						<Disclosure class="stamp mark" tip={props.timeTitle} name={props.name ?? ''} open={!!props.open}>
 							{props.time}
 						</Disclosure>
 					</Show>

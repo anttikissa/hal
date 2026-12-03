@@ -17,6 +17,7 @@ function SubCallRow(props: { call: PresentationCall }) {
 	let expandable = () => !!(props.call.diff || props.call.error)
 	let meta = () => toolPresentation.callMeta(props.call)
 	let stamp = () => titles.time(props.call.ts)
+	let tip = () => titles.exactTime(props.call.ts, props.call.ms)
 	let err = () => props.call.status === 'error'
 	let toggle = (e: MouseEvent) => {
 		if (!expandable()) return
@@ -27,7 +28,7 @@ function SubCallRow(props: { call: PresentationCall }) {
 		<>
 			<Show when={stamp()}>
 				{(t) => (
-					<span class="subcall-stamp" title={titles.exactTime(props.call.ts, props.call.ms)}>
+					<span class="subcall-stamp" data-tip={tip()} aria-description={tip()}>
 						{t()}
 					</span>
 				)}
