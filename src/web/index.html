@@ -229,6 +229,7 @@
 				overscroll-behavior: contain;
 				--gut: max(1ch, env(safe-area-inset-left));
 				padding: 0.5lh max(1ch, env(safe-area-inset-right)) 0.5lh var(--gut);
+				scroll-padding-top: 0.5lh;
 			}
 			.Transcript > .rows {
 				margin-bottom: auto;
@@ -785,7 +786,7 @@
 			.CardHeader {
 				position: relative;
 				--sticky-bg: var(--card-bg, var(--canvas));
-				background: color-mix(in oklab, var(--sticky-bg) 65%, transparent);
+				background: color-mix(in oklab, var(--sticky-bg) 72%, transparent);
 			}
 			.CardHeader.inline {
 				position: static;
@@ -807,7 +808,7 @@
 			.CardHeader.inline .side > * {
 				position: static;
 				align-self: start;
-				background: color-mix(in oklab, var(--sticky-bg) 65%, transparent);
+				background: color-mix(in oklab, var(--sticky-bg) 72%, transparent);
 			}
 			.Transcript .rows > [data-tall] .CardHeader:not(.inline),
 			.Transcript .rows > [data-tall] .CardHeader.inline .stamp,
@@ -816,31 +817,37 @@
 				top: 0;
 				z-index: 1;
 			}
-			/* Scroll-driven sticky shading runs only on tall cards with a fine
-			   pointer: attaching view-timeline/z-index to every header promotes
-			   each one into its own WebKit layer, which iOS drops mid-scroll
-			   under programmatic bottom-following jumps (task gwr). */
-			@media (hover: hover) and (pointer: fine) {
-				@supports (animation-timeline: --sticky-card) {
-					.Transcript .rows > :is(.Card, .Question)[data-tall] {
-						view-timeline: --sticky-card block;
-					}
-					.Transcript .rows > [data-tall] .CardHeader:not(.inline),
-					.Transcript .rows > [data-tall] .CardHeader.inline .stamp,
-					.Transcript .rows > [data-tall] .CardHeader.inline .side > * {
-						animation: sticky-shade linear both;
-						animation-timeline: --sticky-card;
-						animation-range: exit-crossing 20px exit-crossing 40px;
-					}
+			/* Scroll-driven sticky shading runs only on tall cards: attaching
+			   view-timeline/z-index to every header promotes each one into its
+			   own layer (task gwr). */
+			@supports (animation-timeline: --sticky-card) {
+				.Transcript .rows > :is(.Card, .Question)[data-tall] {
+					view-timeline: --sticky-card block;
+				}
+				.Transcript .rows > [data-tall] .CardHeader:not(.inline),
+				.Transcript .rows > [data-tall] .CardHeader.inline .stamp,
+				.Transcript .rows > [data-tall] .CardHeader.inline .side > * {
+					animation:
+						sticky-shade linear both,
+						sticky-leave linear both;
+					animation-timeline: --sticky-card, --sticky-card;
+					animation-range:
+						exit-crossing 4px exit-crossing var(--leading),
+						cover calc(100% - 1lh - 2 * var(--card-inset)) cover 100%;
 				}
 			}
 			@keyframes sticky-shade {
 				to {
 					background-color: color-mix(
 						in oklab,
-						color-mix(in oklab, var(--sticky-bg) 80%, var(--overlay-bg)) 65%,
+						color-mix(in oklab, var(--sticky-bg) 80%, var(--overlay-bg)) 72%,
 						transparent
 					);
+				}
+			}
+			@keyframes sticky-leave {
+				to {
+					opacity: 0;
 				}
 			}
 			.CardHeader.inline .stamp {
