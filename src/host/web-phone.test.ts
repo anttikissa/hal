@@ -336,6 +336,7 @@ browserTest(
 				expect(unchanged.height).toBeGreaterThanOrEqual(44)
 				await type('second prompt fixed')
 				expect(await state()).toMatchObject({ toggle: false, label: 'Amend prompt', disabled: false, overflow: false })
+				await type('second prompt')
 				await b.evaluate(`document.querySelector('.EditBar button').click()`)
 				await b.waitFor(`!document.querySelector('.EditBar') && !!document.querySelector('.actions .toggle')`)
 				// Earlier prompt with side-effect tool after it: Send, disabled until edited; no Continue toggle.
@@ -346,6 +347,7 @@ browserTest(
 				expect(await state()).toMatchObject({ toggle: false, label: 'Send', name: 'Send', disabled: true })
 				await type('first prompt new')
 				expect(await state()).toMatchObject({ toggle: false, label: 'Send', name: 'Send', disabled: false })
+				await type('first prompt')
 				await b.evaluate(`document.querySelector('.EditBar button').click()`)
 				await b.waitFor(`!document.querySelector('.EditBar')`)
 			}
