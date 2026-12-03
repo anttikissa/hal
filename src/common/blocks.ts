@@ -107,6 +107,7 @@ export type HostedToolBlock = ToolDisplay & {
 	input: Record<string, unknown>
 	output: string
 	isError?: boolean
+	ms?: number
 }
 export type AssistantBlock = TextBlock | ThinkingBlock | ToolCallBlock | HostedToolBlock
 // Providers receive hosted tool evidence as notes, never as native calls.
@@ -147,7 +148,7 @@ export type StreamEvent =
 	// Closes the current thinking block (or makes an empty one).
 	| { type: 'signature'; value: string }
 	| ({ type: 'tool_call' } & Omit<ToolCallBlock, 'type'>)
-	| HostedToolBlock
+	| (HostedToolBlock & { ts?: string })
 	// `account`: the credentials' label that served the request;
 	// `context`: live context occupancy when reported apart from cumulative usage.
 	| { type: 'usage'; usage: Usage; context?: number; account?: string }
@@ -198,9 +199,11 @@ function apply(turn: Turn, event: StreamEvent): void {
 				...(event.presentationError !== undefined && { presentationError: event.presentationError }),
 			})
 			break
-		case 'hosted_tool':
-			turn.blocks.push({ ...event })
+		case 'hosted_tool': {
+			let { ts: _ts, ...block } = event
+			turn.blocks.push(block)
 			break
+		}
 		case 'usage':
 			for (let [k, v] of Object.entries(event.usage)) if (v !== undefined) turn.usage[k as keyof Usage] = v
 			if (event.context !== undefined) turn.context = event.context

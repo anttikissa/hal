@@ -83,6 +83,7 @@ export function Question(props: {
 		>
 			<CardHeader
 				time={titles.time(props.item.ts)}
+				timeTitle={titles.exactTime(props.item.ts)}
 				label={
 					<For each={parts()}>
 						{(part) =>

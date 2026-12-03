@@ -79,7 +79,7 @@ test('eval through agyMcp forwards sub-call presentation into agyCards', async (
 		(r) => results.set(r.name, [...(results.get(r.name) ?? []), r]),
 	)
 	expect(res.isError).toBeUndefined()
-	let { block } = agyCards.complete(
+	let { block, ts } = agyCards.complete(
 		sid,
 		cwd,
 		{ toolCallId: 'call_eval_1', name: 'mcp_ide-tools_eval', status: 'completed', rawInput: { code: '...' } },
@@ -88,6 +88,23 @@ test('eval through agyMcp forwards sub-call presentation into agyCards', async (
 	expect(block.presentation?.title).toBe('eval write and read (1 write, 1 read)')
 	expect(block.presentation?.calls?.map((c) => c.headline)).toEqual(['write agy-note.txt', 'read agy-note.txt'])
 	expect(block.presentation?.blocks.some((b) => b.kind === 'diff')).toBe(true)
+	expect(ts).toBeDefined()
+	expect(ts! <= block.presentation!.calls![0]!.ts!).toBe(true)
+	expect(typeof block.ms).toBe('number')
+
+	// history.record stores event.ts on the assistant record and strips it from the persisted/yielded block.
+	let { history } = require('./history.ts') as typeof import('./history.ts')
+	let startTs = '2026-12-02T16:27:57.000Z'
+	let yielded: unknown[] = []
+	async function* one() {
+		yield { ...block, ts: startTs }
+		yield { type: 'done' as const, reason: 'end' as const }
+	}
+	for await (let ev of history.record(sid, 'agy', one())) yielded.push(ev)
+	let rec = history.readSync(sid).find((r) => r.type === 'assistant' && r.block.type === 'hosted_tool')
+	expect(rec?.ts).toBe(startTs)
+	expect(rec?.type === 'assistant' && 'ts' in rec.block).toBe(false)
+	expect('ts' in (yielded[0] as Record<string, unknown>)).toBe(false)
 })
 
 test('call runs HELP SPAWN and strips agy toolSummary unless declared by the tool', async () => {

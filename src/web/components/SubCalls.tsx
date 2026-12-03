@@ -25,7 +25,13 @@ function SubCallRow(props: { call: PresentationCall }) {
 	}
 	let row = () => (
 		<>
-			<Show when={stamp()}>{(t) => <span class="subcall-stamp">{t()}</span>}</Show>
+			<Show when={stamp()}>
+				{(t) => (
+					<span class="subcall-stamp" title={titles.exactTime(props.call.ts, props.call.ms)}>
+						{t()}
+					</span>
+				)}
+			</Show>
 			<span class={err() ? 'subcall-mark exit' : 'subcall-mark'}>{err() ? '×' : '\u00a0'}</span>
 			<span class="subcall-head">
 				{props.call.headline}

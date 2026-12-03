@@ -23,6 +23,8 @@ export type McpResult = {
 	isError?: boolean
 	presentation?: ToolPresentation
 	commits?: CommitBlock[]
+	startedAt?: string
+	ms?: number
 }
 
 type RpcRequest = { jsonrpc?: string; id?: number | string; method?: string; params?: Record<string, any> }
@@ -102,6 +104,7 @@ async function call(
 		delete input.toolSummary
 	}
 	let meta = sessions.open(sessionId)
+	let startedAt = new Date().toISOString()
 	let result = await tools.run(
 		{ type: 'tool_call', id: crypto.randomUUID(), name, input },
 		{ cwd: meta.cwd, sessionId, model: meta.model, signal },
@@ -109,6 +112,8 @@ async function call(
 	onResult?.({
 		name,
 		output: result.output,
+		startedAt,
+		...(result.ms !== undefined && { ms: result.ms }),
 		...(result.isError && { isError: true }),
 		...(result.presentation && { presentation: result.presentation }),
 		...(result.commits?.length && { commits: result.commits }),

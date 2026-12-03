@@ -24,7 +24,7 @@ export type ToolTracker = {
 	complete(
 		tool: AcpTool,
 		mcpResults: Map<string, McpResult[]>,
-	): { block: HostedToolBlock; record?: () => Promise<void> }
+	): { block: HostedToolBlock; ts?: string; record?: () => Promise<void> }
 	dispose(): void
 }
 
@@ -280,14 +280,21 @@ function complete(
 	cwd: string,
 	tool: AcpTool,
 	mcpResults: Map<string, McpResult[]>,
-): { block: HostedToolBlock; record?: () => Promise<void>; commits?: CommitBlock[] } {
+): { block: HostedToolBlock; ts?: string; record?: () => Promise<void>; commits?: CommitBlock[] } {
 	let rawName = String(tool.name ?? '')
 	let mcpName = rawName.startsWith(MCP_PREFIX) ? rawName.slice(MCP_PREFIX.length) : undefined
 	let mcpResult = mcpName ? mcpResults.get(mcpName)?.shift() : undefined
 	let block = agyCards.hosted(tool, cwd, mcpResult)
+	let starts = [tool.startedAt, mcpResult?.startedAt, block.presentation?.calls?.[0]?.ts].filter(
+		(s): s is string => typeof s === 'string' && s.length > 0,
+	)
+	let ts = starts.length ? starts.reduce((a, b) => (a < b ? a : b)) : undefined
+	let ms = mcpResult?.ms ?? (ts ? Math.max(0, Date.now() - Date.parse(ts)) : undefined)
+	if (ms !== undefined && !Number.isNaN(ms)) block.ms = ms
 	let list = tool.status === 'completed' && !mcpName ? agyCards.diffs(tool) : []
 	return {
 		block,
+		...(ts && { ts }),
 		...(mcpResult?.commits?.length && { commits: mcpResult.commits }),
 		...(list.length && {
 			record: async () => {
@@ -380,9 +387,10 @@ function tracker(sessionId: string, cwd: string): ToolTracker {
 				snapshot()
 			}
 			let mcpCommits = res.commits
-			if (!res.record && !watch && !mcpCommits?.length) return { block: res.block }
+			if (!res.record && !watch && !mcpCommits?.length) return { block: res.block, ...(res.ts && { ts: res.ts }) }
 			return {
 				block: res.block,
+				...(res.ts && { ts: res.ts }),
 				record: async () => {
 					if (res.record) await res.record()
 					if (mcpCommits?.length) {

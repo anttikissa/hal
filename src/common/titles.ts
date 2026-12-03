@@ -77,6 +77,28 @@ function time(ts: string | undefined): string {
 	return t
 }
 
+// Exact local HH:MM:SS (plus end time and duration when known) for hover tooltips.
+function exactTime(ts: string | undefined, ms?: number): string | undefined {
+	if (!ts) return undefined
+	let d = new Date(ts)
+	if (Number.isNaN(d.getTime())) return undefined
+	let clock = (x: Date) =>
+		`${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}:${String(x.getSeconds()).padStart(2, '0')}`
+	let start = clock(d)
+	let now = new Date()
+	let prefix = ''
+	if (d.toDateString() !== now.toDateString()) {
+		let day = `${months[d.getMonth()]} ${d.getDate()}`
+		if (d.getFullYear() !== now.getFullYear()) day += `, ${d.getFullYear()}`
+		let yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).toDateString()
+		prefix = `${d.toDateString() === yesterday ? 'Yesterday, ' : ''}${day}, `
+	}
+	if (ms === undefined || ms < 0) return `${prefix}${start}`
+	let dur = ms < 1000 ? `${Math.round(ms)}ms` : bashResult.duration(ms)!
+	let end = clock(new Date(d.getTime() + ms))
+	return end !== start ? `${prefix}${start} - ${end} (${dur})` : `${prefix}${start} (${dur})`
+}
+
 function resultTime(call: string | undefined, result: string | undefined): string {
 	let time = titles.time(result)
 	return time === titles.time(call) ? '' : time
@@ -279,6 +301,7 @@ export const titles = {
 	budget,
 	learn,
 	time,
+	exactTime,
 	forgetTimes,
 	stale,
 	resultTime,

@@ -299,7 +299,7 @@ async function* record(
 				let i = running.ns.length
 				let n = history.number(id)
 				running.ns.push(n)
-				running.starts.push(new Date().toISOString())
+				running.starts.push(event.type === 'hosted_tool' && event.ts ? event.ts : new Date().toISOString())
 				let b = turn.blocks[i]
 				if (b && (b.type === 'tool_call' || b.type === 'hosted_tool')) added.push([b.id, n])
 			}
@@ -308,7 +308,7 @@ async function* record(
 			flush(turn.blocks.at(-1)?.type === 'hosted_tool' ? turn.blocks.length : turn.blocks.length - 1)
 			for (let [callId, n] of added) for (let fn of history.state.blockListeners) fn(id, callId, n)
 			if (turn.end) break
-			yield event
+			yield event.type === 'hosted_tool' && event.ts ? turn.blocks.at(-1)! : event
 		}
 	} catch (e: any) {
 		turn.end = { type: 'error', message: String(e?.message ?? e) }

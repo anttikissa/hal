@@ -198,9 +198,12 @@ test('EVAL streams live sub-calls and shows compact sub-call list in short mode'
 	expect(settledLines).toContain('(background; 45s)')
 	expect(settledLines).not.toContain('Code')
 
+	let { titles } = require('../common/titles.ts') as typeof import('../common/titles.ts')
 	let { transcript } = require('../common/transcript.ts') as typeof import('../common/transcript.ts')
-	let start = '2026-12-02T16:27:57.000Z'
-	let end = '2026-12-02T16:28:04.000Z'
+	let t0 = new Date(2026, 11, 2, 18, 27, 57, 100).toISOString()
+	expect(titles.exactTime(t0)).toContain('18:27:57')
+	expect(titles.exactTime(t0, 20)).toContain('18:27:57 (20ms)')
+	expect(titles.exactTime(t0, 6251)).toContain('18:27:57 - 18:28:03 (6.2s)')
 	let hosted = transcript.blockItems(
 		[
 			{
@@ -209,16 +212,13 @@ test('EVAL streams live sub-calls and shows compact sub-call list in short mode'
 				name: 'eval',
 				input: { code: '...' },
 				output: 'ok',
-				presentation: {
-					title: 'eval check',
-					calls: [{ id: 'c1', ts: start, name: 'bash', headline: 'bash test', status: 'done' }],
-					blocks: [],
-				},
+				ms: 6251,
 			},
 		],
 		[1],
 		0,
-		{ ts: [end] },
+		{ ts: [t0] },
 	)
-	expect(hosted[0]?.ts).toBe(start)
+	expect(hosted[0]?.ts).toBe(t0)
+	expect(hosted[1]?.type === 'tool-result' && hosted[1].ms).toBe(6251)
 })

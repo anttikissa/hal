@@ -409,13 +409,13 @@ async function turn(
 			flushWarning()
 			emit({ type: 'thinking', text: u.content.text })
 		} else if (kind === 'tool_call' || kind === 'tool_call_update') {
-			let tool = { ...agent.tools.get(u.toolCallId), ...u }
+			let tool: Update = { startedAt: new Date().toISOString(), ...agent.tools.get(u.toolCallId), ...u }
 			agent.tools.set(u.toolCallId, tool)
 			if (tool.status === 'completed' || tool.status === 'failed') {
 				agent.tools.delete(u.toolCallId)
 				flushWarning()
-				let { block, record } = tracker.complete(tool, agent.mcpResults)
-				emit(block)
+				let { block, ts, record } = tracker.complete(tool, agent.mcpResults)
+				emit(ts ? { ...block, ts } : block)
 				if (record) pendingChanges = pendingChanges.then(record)
 			} else {
 				tracker.update(tool)
