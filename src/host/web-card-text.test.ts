@@ -7,6 +7,7 @@ import { history } from './history.ts'
 import { tabs } from './tabs.ts'
 import { server } from './server.ts'
 import { sessions } from './sessions.ts'
+import { rebases } from './rebases.ts'
 import { web } from './web.ts'
 import { webAuth } from './web-auth.ts'
 import { useWeb, base, cookieParts, providerHome } from './web-fixture.test.ts'
@@ -160,6 +161,52 @@ browserTest('interrupted answers keep accessible decoration outside prose at pho
 			)
 		}
 	} finally {
+		await b.close()
+	}
+})
+
+browserTest('a rewrite notice wraps clear of its Undo button', async () => {
+	let id = sessions.create({ cwd: '/tmp', model: 'example/model' }).id
+	history.append(id, { type: 'user', blocks: [{ type: 'text', text: 'Original prompt' }] })
+	let answer = history.append(id, { type: 'assistant', block: { type: 'text', text: 'Hidden answer' } })
+	let end = history.append(id, { type: 'turn_end', status: 'completed', usage: {} })
+	rebases.apply(id, { base: end.n!, drop: [answer.n!], edit: [] })
+	let b = await browser()
+	try {
+		await server.serve()
+		web.start()
+		for (let width of [390, 1280]) {
+			await b.call('Emulation.setTouchEmulationEnabled', { enabled: width === 390 })
+			await b.call('Emulation.setDeviceMetricsOverride', {
+				width,
+				height: 800,
+				deviceScaleFactor: 1,
+				mobile: width === 390,
+			})
+			if (width === 390) await b.call('Page.navigate', { url: `${base()}/${id}?auth=${webAuth.issue()}` })
+			await b.waitFor(
+				`document.querySelector('.Card.divider .undo')?.closest('header').style.getPropertyValue('--side-height')`,
+			)
+			let layout = await b.evaluate(`(() => {
+				let undo = document.querySelector('.Card.divider .undo'), button = undo.getBoundingClientRect()
+				let range = document.createRange()
+				range.selectNodeContents(undo.closest('header').querySelector('.label'))
+				let lines = [...range.getClientRects()]
+				let paint = document.createElement('canvas').getContext('2d')
+				paint.fillStyle = getComputedStyle(undo).backgroundColor
+				paint.fillRect(0, 0, 1, 1)
+				return {
+					lines: lines.length,
+					clear: lines.every(r => r.right <= button.left || r.top >= button.bottom),
+					alpha: paint.getImageData(0, 0, 1, 1).data[3],
+				}
+			})()`)
+			if (width === 390) expect(layout.lines).toBeGreaterThan(1)
+			expect(layout.clear).toBe(true)
+			expect(layout.alpha).toBe(255)
+		}
+	} finally {
+		await b.call('Emulation.setTouchEmulationEnabled', { enabled: false })
 		await b.close()
 	}
 })
