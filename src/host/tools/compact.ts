@@ -25,7 +25,7 @@ async function run(_input: Record<string, unknown>, ctx: ToolContext): Promise<s
 	if (ctx.signal.aborted) throw new Error('turn stopped')
 	let reply = contextTransitions.request(ctx.sessionId, 'compact', '', { origin: 'model' })
 	if (reply.error) throw new Error(reply.error)
-	return reply.result ?? reply.say ?? 'Context will compact after this round.'
+	return reply.result ?? reply.say ?? ''
 }
 
 export const tool: Tool = { name: 'compact', inPrompt, summary, help, parameters, syntax, run }

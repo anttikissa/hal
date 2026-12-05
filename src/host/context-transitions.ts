@@ -55,6 +55,7 @@ function request(id: string, kind: 'clear' | 'compact', prompt: string, sender: 
 		// An open question holds a tool call; compaction waits for its answer.
 		if (kind === 'clear' || state.type !== 'blocked') contextTransitions.apply(id)
 	} else if (kind === 'clear' && (state.type !== 'running' || state.phase !== 'tools')) running.controller.abort()
+	if (kind === 'compact' && sender.origin === 'model') return { result: 'Resume the unfinished task now.' }
 	if (kind === 'compact') return { result: running ? 'Context will compact after this round.' : 'Compacting context.' }
 	return { result: running ? 'Context will clear after this round.' : 'Context cleared.' }
 }

@@ -52,23 +52,29 @@ test('COMPACT takes no summary: Hal asks the model at the boundary, then continu
 	await until(() => calls.length === 1)
 	calls[0]!.push(
 		{ type: 'text', text: big('Old evidence') },
+		{ type: 'tool_call', id: 'help', name: 'tool', input: { cmd: 'HELP COMPACT' } },
+		{ type: 'done', reason: 'tool_use' },
+	)
+	await until(() => calls.length === 2)
+	calls[1]!.push(
 		{ type: 'tool_call', id: 'checkpoint', name: 'tool', input: { cmd: 'COMPACT prepare checkpoint' } },
 		{ type: 'done', reason: 'tool_use' },
 	)
-	let call = await summarize(1, 'Model-written state')
+	let call = await summarize(2, 'Model-written state')
 	// The summary request is the normal request: it holds the finished round.
 	expect(text(call.input.messages)).toContain('Old evidence')
 	expect(text(call.input.messages)).toContain('checkpoint')
 	expect(call.input.tools.length).toBe(1)
-	await until(() => calls.length === 3)
-	let input = calls[2]!.input.messages
+	await until(() => calls.length === 4)
+	let input = calls[3]!.input.messages
+	expect(text(input)).toContain('Resume the unfinished task now.')
 	expect(input[0].blocks[0].text).toStartWith('Context checkpoint')
 	expect(input[0].blocks[0].text).toContain('Model-written state')
 	expect(input[0].blocks[0].text).not.toContain('prepare checkpoint')
 	expect(text(input)).toContain('Keep this exact requirement')
 	expect(text(input)).not.toContain('Old evidence')
 	expect(c.of('turn-end').length).toBe(0)
-	calls[2]!.push({ type: 'done', reason: 'end' })
+	calls[3]!.push({ type: 'done', reason: 'end' })
 	await until(() => c.of('turn-end').length === 1)
 	c.conn.send({ type: 'submit', sessionId: id, text: '/compact undo' })
 	await until(() => history.readSync(id).some((r) => r.type === 'rebase'))
@@ -136,6 +142,7 @@ test('a failed summary writes nothing, shows the error and the turn goes on', as
 	expect(history.readSync(id).some((r) => r.type === 'compact')).toBe(false)
 	expect(c.of('output').some((o: any) => o.error && o.text.includes('model overloaded\nfull body'))).toBe(true)
 	expect(text(calls[2]!.input.messages)).toContain('work')
+	expect(text(calls[2]!.input.messages)).toContain('Resume the unfinished task now.')
 	calls[2]!.push({ type: 'done', reason: 'end' })
 	await until(() => c.of('turn-end').length === 1)
 })
