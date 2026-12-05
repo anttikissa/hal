@@ -18,7 +18,8 @@ The filter toggles are user, Hal, reasoning, tools, commits, other (user request
 		'Bug fix: searching rename buried the actual /rename command under 50 requests, replies and tool cards, since everything else ranked last. Invariant: a slash command record outranks requests and tool calls that mention it.',
 		'The web dialog shows the examples as the field placeholder and no question lines (task sy3); the terminal keeps both lines.',
 		'Bug fix: a title or cwd match showed the tab creation age (10h) on a tab active a minute ago. Invariant: title and cwd evidence is dated by the tab last activity (history mtime), like the no-query list.',
-		'Recency multiplies match score by 1 + 2 / (1 + age / 1d), up to 3x when new. Invariant: a recently active tab matching by directory (or prompt) outranks weeks-old tabs with title matches, while recent replies, reasoning and tool output stay below old requests, commits and titles.'
+		'Recency multiplies match score by 1 + 2 / (1 + age / 1d), up to 3x when new. Invariant: a recently active tab matching by directory (or prompt) outranks weeks-old tabs with title matches, while recent replies, reasoning and tool output stay below old requests, commits and titles.',
+		"Bug fix: Find tabs mode reported the matched card's age (e.g. 21d for an old commit) instead of the tab's last activity, and findDialog.age floored durations (1h 49m -> 1h). Invariant: tab rows rank and break ties by evidence age, then display tab activity age (findIndex.active), while drill-down and since: use evidence age; findDialog.age rounds to the nearest unit, promoting at 59m30s and 23h30m."
 	],
 	needs: ['6m'],
 	foldInto: ['6m']

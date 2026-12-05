@@ -17,6 +17,28 @@ function reset(at: string, now = Date.now(), timeZone?: string): string {
 	return day(date) === day(new Date(now)) ? time : `${time} on ${day(date)}`
 }
 
+// ISO-8601 timestamp with milliseconds in `timeZone`'s offset, or UTC when none.
+function iso(at: string | number, timeZone?: string): string {
+	let d = new Date(at)
+	if (Number.isNaN(d.getTime())) return String(at)
+	if (!timeZone) return d.toISOString()
+	let parts = new Intl.DateTimeFormat('en-US', {
+		timeZone,
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit',
+		hour: '2-digit',
+		minute: '2-digit',
+		second: '2-digit',
+		fractionalSecondDigits: 3,
+		hourCycle: 'h23',
+		timeZoneName: 'longOffset',
+	}).formatToParts(d)
+	let part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? ''
+	let offset = part('timeZoneName').replace(/^GMT/, '') || 'Z'
+	return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}:${part('second')}.${part('fractionalSecond')}${offset}`
+}
+
 // Windows that cannot bind: another window is full until at least as
 // late (a full 7d makes the 5h moot). Status lines leave them out.
 function moot(windows: { name: string; used: number; resets?: string }[]): Set<string> {
@@ -26,4 +48,4 @@ function moot(windows: { name: string; used: number; resets?: string }[]): Set<s
 	)
 }
 
-export const usageWindows = { minutes, reset, moot }
+export const usageWindows = { minutes, reset, iso, moot }

@@ -169,7 +169,7 @@ function Preview(props: {
 		>
 			<Show when={props.result}>
 				{(r) => (
-					<div class="head">
+					<div class="preview-head">
 						{r().sessionId}
 						<Show when={tabNumber(r(), props.tabs)}>{(n) => <span>tab {n()}</span>}</Show>
 						<span>{findDialog.age(r().age)}</span>

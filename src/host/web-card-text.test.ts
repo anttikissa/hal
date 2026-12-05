@@ -4,6 +4,7 @@
 import { expect } from 'bun:test'
 import { writeFileSync } from 'fs'
 import { history } from './history.ts'
+import { find } from './find.ts'
 import { tabs } from './tabs.ts'
 import { server } from './server.ts'
 import { sessions } from './sessions.ts'
@@ -338,6 +339,66 @@ browserTest('foreground and background Bash share header status without losing o
 		let screenshot = await b.call('Page.captureScreenshot', { format: 'png' })
 		writeFileSync('/tmp/hal-shared-bash-header.png', Buffer.from(screenshot.result.data, 'base64'))
 	} finally {
+		await b.close()
+	}
+})
+
+browserTest('Find preview closed card headers align to left padding and clear duration and card id', async () => {
+	let id = sessions.create({ cwd: '/tmp', model: 'example/model' }).id
+	history.append(id, { type: 'user', blocks: [{ type: 'text', text: 'Check overlap' }] })
+	history.append(id, {
+		type: 'assistant',
+		block: {
+			type: 'thinking',
+			text: 'Inspecting whether the long closed thinking header collides with its card reference on the right edge.',
+		},
+	})
+	history.append(id, {
+		type: 'assistant',
+		block: {
+			type: 'tool_call',
+			id: 'c1',
+			name: 'bash',
+			input: { description: 'Commit and push long Jodel changes across the server repository', command: 'git commit' },
+		},
+	})
+	history.append(id, { type: 'user', blocks: [{ type: 'tool_result', id: 'c1', output: 'ok', ms: 4700 }] })
+	history.append(id, { type: 'assistant', block: { type: 'text', text: 'Done.' } })
+	find.init()
+	let b = await browser()
+	try {
+		await server.serve()
+		web.start()
+		await b.call('Emulation.setDeviceMetricsOverride', {
+			width: 1400,
+			height: 900,
+			deviceScaleFactor: 1,
+			mobile: false,
+		})
+		await b.call('Page.navigate', { url: `${base()}/${id}?auth=${webAuth.issue()}` })
+		await b.waitFor(`document.querySelectorAll('.Card').length >= 4`)
+		await b.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'f', code: 'KeyF', modifiers: 2 })
+		await b.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'f', code: 'KeyF', modifiers: 2 })
+		await b.waitFor(`document.querySelectorAll('.Picker.find .preview .Card.folds:not(.open)').length >= 2`)
+		await b.waitFor(
+			`Array.from(document.querySelectorAll('.Picker.find .preview .Card.folds:not(.open) > .CardHeader')).every(h => parseFloat(h.style.getPropertyValue('--side-width')) > 0)`,
+		)
+		let rows =
+			await b.evaluate(`Array.from(document.querySelectorAll('.Picker.find .preview .Card.folds:not(.open)'), c => {
+			let h = c.querySelector(':scope > .CardHeader'), hr = h.getBoundingClientRect()
+			let flow = h.querySelector('.flow').getBoundingClientRect()
+			let side = h.querySelector('.side').getBoundingClientRect()
+			let pad = parseFloat(getComputedStyle(h).paddingLeft)
+			return { leftDelta: Math.abs(flow.left - (hr.left + pad)), clear: flow.right <= side.left + 0.5, sideWidth: side.width }
+		})`)
+		expect(rows.length).toBeGreaterThanOrEqual(2)
+		for (let row of rows) {
+			expect(row.sideWidth).toBeGreaterThan(0)
+			expect(row.leftDelta).toBeLessThanOrEqual(1)
+			expect(row.clear).toBe(true)
+		}
+	} finally {
+		find.reset()
 		await b.close()
 	}
 })

@@ -188,13 +188,13 @@ function step(m: ModalState, k: Key): ReturnType<typeof modals.step> {
 	}
 }
 function age(ms: number): string {
-	return ms < 60000
+	return ms < 60_000
 		? 'now'
-		: ms < 3600000
-			? `${Math.floor(ms / 60000)}m`
-			: ms < 86400000
-				? `${Math.floor(ms / 3600000)}h`
-				: `${Math.floor(ms / 86400000)}d`
+		: ms < 3_570_000
+			? `${Math.round(ms / 60_000)}m`
+			: ms < 84_600_000
+				? `${Math.round(ms / 3_600_000)}h`
+				: `${Math.round(ms / 86_400_000)}d`
 }
 // `r`'s snippet with at most `leadWidth` characters before its first
 // match, padded so matches line up across rows.

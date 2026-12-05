@@ -2,7 +2,9 @@
 // ordinary fork, independent of spawn ownership: it does not stop the
 // parent's turn or spend a spawn slot.
 import { settings } from '../common/settings.ts'
+import { clients } from './clients.ts'
 import { host } from './host.ts'
+import { scheduler } from './scheduler.ts'
 import { sessions } from './sessions.ts'
 import { slash } from './slash.ts'
 import { subagents } from './subagents.ts'
@@ -17,6 +19,8 @@ function create(parent: string): string {
 	let child = sessions.create({ cwd: meta.cwd, model: models.qualified(meta.model, meta.effort) })
 	// Automatic, so the fork can name itself; fits the 60-character limit.
 	child.slots = meta.slots ?? settings.subagentSlots()
+	let zone = scheduler.owned(parent)?.timezone ?? clients.timezone(parent)
+	if (zone) child.timezone = zone
 	if (meta.blocks) child.blocks = { ...meta.blocks }
 	child.name = `${Array.from(meta.name ?? parent)
 		.slice(0, 53)

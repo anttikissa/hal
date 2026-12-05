@@ -367,3 +367,40 @@ test('recency boosts recent tabs over stale titles without letting chatter beat 
 		[freshReply.id, 'reply'],
 	])
 }, 10000)
+
+test('tab rows always report tab activity age while drill-down and since: use evidence age', async () => {
+	let ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+	let day = 86_400_000
+	let a = sessions.create({ cwd: '/example/jodel', model: 'example/model', name: 'Jodel scraper review' })
+	appendFileSync(
+		history.file(a.id),
+		lines.encode({
+			type: 'output',
+			text: '77023e9 Document Jodel collector token path\n+1 -0 a.ts',
+			commit: { hash: '77023e9000', short: '77023e9', subject: 'Document Jodel collector token path', files: [] },
+			n: 1,
+			ts: ago(21 * day),
+		}) +
+			lines.encode({
+				type: 'assistant',
+				block: { type: 'text', text: 'Need replenish soon' },
+				n: 2,
+				ts: ago(5 * 60_000),
+			}),
+	)
+	let ready = caughtUp()
+	find.init()
+	await ready
+	let empty = (await find.top(''))[0]!
+	let title = (await find.top('scraper'))[0]!
+	let oldKeyword = (await find.top('jodel token'))[0]!
+	let newKeyword = (await find.top('replenish'))[0]!
+	for (let r of [empty, title, oldKeyword, newKeyword]) {
+		expect(r.sessionId).toBe(a.id)
+		expect(r.age).toBeLessThan(10 * 60_000)
+	}
+	expect(oldKeyword.why).toBe('commit')
+	let cards = await find.top(`in:${a.id} jodel token`)
+	expect(cards[0]!.age).toBeGreaterThan(20 * day)
+	expect(await find.top('jodel token since:1d')).toEqual([])
+}, 10000)

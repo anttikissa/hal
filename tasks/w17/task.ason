@@ -4,7 +4,8 @@
 	status: 'done',
 	notes: [
 		'Previews read neighbors by docs rowid within the session (history insertion order); about 3-5 ms on the real index, so no extra SQLite index or version bump. The web dialog wraps the list and pane in .body, display: contents for other modals.',
-		'Preview pane wrapper is .split: Card has its own .body class, so a .Picker .body rule leaks into preview cards.'
+		'Preview pane wrapper is .split: Card has its own .body class, so a .Picker .body rule leaks into preview cards.',
+		'Bug fix: .Picker .preview .head matched .CardHeader.head inside preview cards, turning CardHeader into display: flex and shifting .flow under .side on the right. Invariant: preview chrome uses .preview-head scoped with direct child combinators (>) and leaves CardHeader positioning intact.'
 	],
 	needs: ['yhm'],
 	foldInto: ['6m']

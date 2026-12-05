@@ -6,15 +6,18 @@ import { existsSync } from 'fs'
 import { callText } from '../../common/call-text.ts'
 import { projectColorNames } from '../../common/colors.ts'
 import type { Tab } from '../../common/protocol.ts'
+import { usageWindows } from '../../common/usage-windows.ts'
 import { nativeTool } from '../native-tool.ts'
 import { auth } from '../auth.ts'
 import { clients, type ClientRecord } from '../clients.ts'
+import { clock } from '../clock.ts'
 import { fileEditors } from '../file-editors.ts'
 import { host } from '../host.ts'
 import { limits } from '../limits.ts'
 import { models } from '../models.ts'
 import { paths } from '../paths.ts'
 import { provider } from '../provider.ts'
+import { scheduler } from '../scheduler.ts'
 import { stats } from '../stats.ts'
 import { statusUsage, type UsageRow } from '../status-usage.ts'
 import { tabs } from '../tabs.ts'
@@ -78,9 +81,11 @@ const syntax: SyntaxSpec = {
 }
 
 // A model id, with until when it is rate limited on every account.
-function withLimit(id: string): string {
+function withLimit(id: string, timeZone?: string): string {
 	let until = auth.limitedUntil(id)
-	return until ? `${id} (rate limited until ${new Date(until).toISOString().slice(0, 16).replace('T', ' ')} UTC)` : id
+	return until
+		? `${id} (rate limited until ${usageWindows.reset(new Date(until).toISOString(), clock.now(), timeZone)})`
+		: id
 }
 
 // Compact token counts as on the status row: 950, 87k, 1000k.
@@ -110,10 +115,10 @@ const SESSION: Record<string, (t: Tab, i: number) => string> = {
 	context: (t) => context(t.id),
 }
 
-const HOST: Record<string, () => string> = {
+const HOST: Record<string, (timeZone?: string) => string> = {
 	pid: () => String(process.pid),
 	version: () => version.state.loaded ?? 'unknown',
-	started: () => new Date(performance.timeOrigin).toISOString(),
+	started: (timeZone) => usageWindows.iso(performance.timeOrigin, timeZone),
 	uptime: () => `${Math.floor(process.uptime())}s`,
 	clients: () => String(host.state.clients.size),
 }
@@ -136,7 +141,7 @@ const CLIENT: Record<string, (c: ClientRecord, self: string) => string> = {
 	follows: (c, self) => (c.open.has(self) ? 'yes' : 'no'),
 }
 
-const SUBSCRIPTION: Record<string, (row: UsageRow) => string> = {
+const SUBSCRIPTION: Record<string, (row: UsageRow, timeZone?: string) => string> = {
 	provider: (r) => r.provider,
 	slot: (r) => r.slot,
 	account: (r) => r.account,
@@ -159,29 +164,29 @@ const SUBSCRIPTION: Record<string, (row: UsageRow) => string> = {
 				: 'ok'
 		return `${status}${r.error ? `; ${r.error}` : ''}`
 	},
-	windows: (r) =>
+	windows: (r, timeZone) =>
 		r.apiKey
 			? 'not applicable'
 			: [...new Set(['5h', '7d', ...Object.keys(r.windows)])]
 					.map((name) => {
 						let w = r.windows[name]
-						return `${name}: ${w ? `${w.used}% used; resets ${w.resets ?? 'unknown'}; observed ${w.observed ?? 'unknown'}` : 'unknown'}${r.refreshError ? ' (cached)' : ''}`
+						return `${name}: ${w ? `${w.used}% used; resets ${w.resets ? usageWindows.iso(w.resets, timeZone) : 'unknown'}; observed ${w.observed ? usageWindows.iso(w.observed, timeZone) : 'unknown'}` : 'unknown'}${r.refreshError ? ' (cached)' : ''}`
 					})
 					.join('\n'),
-	limits: (r) =>
+	limits: (r, timeZone) =>
 		Object.entries(limits.store())
 			.filter(
 				([key]) =>
 					limits.ofKind(key, r.provider) && key.slice(key.indexOf(' ') + 1) === r.account && limits.until(key) > 0,
 			)
-			.map(([key, at]) => `${key.slice(0, key.indexOf(' '))}: until ${at}`)
+			.map(([key]) => `${key.slice(0, key.indexOf(' '))}: until ${usageWindows.iso(limits.until(key), timeZone)}`)
 			.join('\n') || 'none recorded',
 	error: (r) =>
 		r.verify ? `${r.verify.message}${r.verify.url ? ` ${r.verify.url}` : ''}` : (r.refreshError ?? 'none'),
 }
 
 // Stored logins straight from the credentials file: no refresh, no network.
-function logins(): string {
+function logins(timeZone?: string): string {
 	if (!existsSync(paths.authFile())) return 'No stored logins.'
 	let rows = Object.entries(auth.store()).flatMap(([provider, value]) =>
 		[value].flat().map((e: any, i: number) => {
@@ -191,7 +196,7 @@ function logins(): string {
 				provider,
 				e?.apiKey && !e?.accessToken ? 'API key' : 'subscription',
 				account,
-				until ? `until ${new Date(until).toISOString()}` : 'none',
+				until ? `until ${usageWindows.iso(until, timeZone)}` : 'none',
 			]
 		}),
 	)
@@ -242,14 +247,15 @@ async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<To
 	}
 	let what = oneOf('what', input.what, WHATS) ?? 'sessions'
 	let scope = oneOf('scope', input.scope, SCOPES) ?? (what === 'files' ? 'project' : 'self')
+	let zone = scheduler.owned(ctx.sessionId)?.timezone ?? clients.timezone(ctx.sessionId)
 	if (what === 'files') {
 		if (scope === 'self' || input.fields !== undefined)
 			throw new Error(
 				`INSPECT files takes scope "project" (default, uncommitted files of the Git root) or "all" (also files Hal changed outside it), and no fields.${usage()}`,
 			)
-		return fileEditors.report(ctx.cwd, scope as 'project' | 'all', clients.timezone(ctx.sessionId))
+		return fileEditors.report(ctx.cwd, scope as 'project' | 'all', zone)
 	}
-	if (what === 'logins') return logins()
+	if (what === 'logins') return logins(zone)
 	if (what === 'subscriptions') {
 		let fields = pick(input.fields, Object.keys(SUBSCRIPTION))
 		let rows = await statusUsage.rows(
@@ -261,7 +267,7 @@ async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<To
 				? rows
 						.map((r) => {
 							let shown = r.refreshError && !fields.includes('error') ? [...fields, 'error'] : fields
-							return table(shown, [shown.map((f) => SUBSCRIPTION[f]!(r))])
+							return table(shown, [shown.map((f) => SUBSCRIPTION[f]!(r, zone))])
 						})
 						.join('\n\n')
 				: 'No accounts configured.',
@@ -276,7 +282,7 @@ async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<To
 				`${name}: ${
 					ids
 						.filter((id) => id.startsWith(`${name}/`))
-						.map(withLimit)
+						.map((id) => withLimit(id, zone))
 						.join(', ') || '(none listed)'
 				}`,
 			)
@@ -295,7 +301,7 @@ async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<To
 	}
 	if (what === 'host') {
 		let fields = pick(input.fields, Object.keys(HOST))
-		return table(fields, [fields.map((f) => HOST[f]!())])
+		return table(fields, [fields.map((f) => HOST[f]!(zone))])
 	}
 	let fields = pick(input.fields, Object.keys(SESSION))
 	let list = tabs.list()

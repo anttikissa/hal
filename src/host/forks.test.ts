@@ -3,6 +3,7 @@ import { titles } from '../common/titles.ts'
 import { transcript } from '../common/transcript.ts'
 import { replay } from '../common/replay.ts'
 import { subagents } from './subagents.ts'
+import { forks } from './forks.ts'
 import { history } from './history.ts'
 import { useHost } from './host-fixture.test.ts'
 import { sessions } from './sessions.ts'
@@ -47,4 +48,13 @@ test('nested forks retain message origins without changing provider replay or ma
 	let fresh = transcript.recordItems(history.readSync(grandchild).at(-1)!, 0)[0]!
 	expect(titles.who(fresh)).toBe('You')
 	expect(fresh.originSession).toBeUndefined()
+})
+
+test('forked and spawned children inherit the parent session timezone before their first turn', () => {
+	let parent = sessions.create({ cwd: '/tmp', model: 'fake/m1' })
+	parent.timezone = 'Europe/Helsinki'
+	let forked = forks.create(parent.id)
+	expect(sessions.open(forked).timezone).toBe('Europe/Helsinki')
+	let spawned = subagents.spawn(parent.id, { kind: 'interactive', fork: false, budget: 0, cwd: '/tmp', prompt: '' })
+	expect(sessions.open(spawned).timezone).toBe('Europe/Helsinki')
 })

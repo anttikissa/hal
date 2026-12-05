@@ -3,6 +3,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { history } from '../history.ts'
+import { sessions } from '../sessions.ts'
 import { client, created, useHost } from '../host-fixture.test.ts'
 import { tools } from '../tools.ts'
 import { tabs } from '../tabs.ts'
@@ -266,5 +267,48 @@ test('subscription fields validate before reading accounts and absent accounts a
 		expect((await inspect('s', { what: 'subscriptions' })).output).toBe('No accounts configured.')
 	} finally {
 		auth.all = all
+	}
+})
+
+test('host, models, logins and subscriptions format timestamps in the caller timezone', async () => {
+	let id = created(client(), '/tmp/tz')
+	sessions.open(id).timezone = 'Europe/Helsinki'
+	let all = auth.all,
+		store = auth.store,
+		credential = auth.credential,
+		save = liveFiles.save,
+		fetchOld = globalThis.fetch
+	let a = { name: 'a@example.test', entry: { accessToken: 'tok', subscriptionPlan: 'max' }, replace: () => {} }
+	auth.all = ((kind: string) => ({ data: {}, list: kind === 'anthropic' ? [a] : [] })) as typeof all
+	auth.store = (() => ({ anthropic: [a.entry] })) as typeof store
+	auth.credential = (async (_data, account) => ({
+		type: 'token',
+		value: account.entry.accessToken,
+		account: account.name,
+	})) as typeof credential
+	liveFiles.save = () => {}
+	globalThis.fetch = (async () =>
+		Response.json({
+			five_hour: { utilization: 100, resets_at: '2099-01-01T00:00:00Z' },
+		})) as unknown as typeof fetch
+	limits.set('anthropic/claude-opus-5-5 a@example.test', Date.parse('2099-01-01T00:00:00Z'))
+	limits.set(limits.key('hal/tool'), Date.parse('2099-01-01T00:00:00Z'))
+	try {
+		let hostInfo = await inspect(id, { what: 'host', fields: 'started' })
+		expect(hostInfo.output).toMatch(/started: \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}\+0[23]:00/)
+		let subs = await inspect(id, { what: 'subscriptions', fields: 'windows,limits' })
+		expect(subs.output).toContain('5h: 100% used; resets 2099-01-01T02:00:00.000+02:00; observed ')
+		expect(subs.output).toContain('anthropic/claude-opus-5-5: until 2099-01-01T02:00:00.000+02:00')
+		let modelsOut = await inspect(id, { what: 'models' })
+		expect(modelsOut.output).toContain('hal/tool (rate limited until 02:00 on 1 Jan)')
+		expect(modelsOut.output).not.toContain(' UTC)')
+	} finally {
+		usage.close()
+		limits.close()
+		auth.all = all
+		auth.store = store
+		auth.credential = credential
+		liveFiles.save = save
+		globalThis.fetch = fetchOld
 	}
 })

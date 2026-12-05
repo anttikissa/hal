@@ -79,3 +79,20 @@ test('Right lists a tab row as cards, keeping kind values; Left restores the que
 	expect(m.form!.values[0]).toBe('blink in:tools,10-19')
 	expect(m.find!.back).toBeUndefined()
 })
+test('age rounds to the nearest unit and promotes at half-unit thresholds', () => {
+	let m = 60_000,
+		h = 3_600_000,
+		d = 86_400_000
+	expect(findDialog.age(0)).toBe('now')
+	expect(findDialog.age(59_999)).toBe('now')
+	expect(findDialog.age(60_000)).toBe('1m')
+	expect(findDialog.age(89_999)).toBe('1m')
+	expect(findDialog.age(90_000)).toBe('2m')
+	expect(findDialog.age(59 * m + 29_999)).toBe('59m')
+	expect(findDialog.age(59 * m + 30_000)).toBe('1h')
+	expect(findDialog.age(h + 29 * m)).toBe('1h')
+	expect(findDialog.age(h + 49 * m)).toBe('2h')
+	expect(findDialog.age(23 * h + 29 * m + 59_000)).toBe('23h')
+	expect(findDialog.age(23 * h + 30 * m)).toBe('1d')
+	expect(findDialog.age(d + 12 * h)).toBe('2d')
+})

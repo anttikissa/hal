@@ -15,14 +15,17 @@ import type { SessionMeta, SpawnKind } from '../common/session.ts'
 import { replay } from '../common/replay.ts'
 import { states } from '../common/states.ts'
 import { summary } from '../common/summary.ts'
+import { usageWindows } from '../common/usage-windows.ts'
 import { work } from './work.ts'
 import { blobs } from './blobs.ts'
 import { clients } from './clients.ts'
+import { clock } from './clock.ts'
 import { diag } from './diag.ts'
 import { host } from './host.ts'
 import { history } from './history.ts'
 import { greetings } from './greetings.ts'
 import { prompts } from './prompts.ts'
+import { scheduler } from './scheduler.ts'
 import { sessions } from './sessions.ts'
 import { status } from './status.ts'
 import { tabs } from './tabs.ts'
@@ -69,11 +72,12 @@ function allowedTools(parent: SessionMeta, asked: string[] | undefined): string[
 // Every kind costs a slot; spawn_budget counts spawns, not subagents.
 function spawn(parent: string, s: Spawn): string {
 	let meta = sessions.open(parent)
+	let zone = scheduler.owned(parent)?.timezone ?? clients.timezone(parent)
 	let selected = models.selection(s.model ?? models.qualified(meta.model, meta.effort))
 	let limited = auth.limitedUntil(selected.id)
 	if (limited)
 		throw new Error(
-			`${selected.id} is rate limited until ${new Date(limited).toISOString().slice(0, 16).replace('T', ' ')} UTC on every ${selected.id.split('/')[0]} account`,
+			`${selected.id} is rate limited until ${usageWindows.reset(new Date(limited).toISOString(), clock.now(), zone)} on every ${selected.id.split('/')[0]} account`,
 		)
 	if (!Number.isSafeInteger(s.budget) || s.budget < 0) throw new Error('budget must be a non-negative integer')
 	if (s.fork && s.systemPrompt !== undefined)
@@ -99,6 +103,7 @@ function spawn(parent: string, s: Spawn): string {
 	Object.assign(child, {
 		...(s.kind !== 'interactive' && { parent, slots: s.budget }),
 		spawn: s.kind,
+		...(zone && { timezone: zone }),
 		...(allowed && { tools: allowed }),
 		...(s.systemPrompt !== undefined && { systemPrompt: s.systemPrompt }),
 	} satisfies Partial<SessionMeta>)
@@ -111,7 +116,7 @@ function spawn(parent: string, s: Spawn): string {
 		liveFiles.save(ancestor)
 		host.broadcast(ancestor.id, { type: 'meta', sessionId: ancestor.id, meta: { ...ancestor } })
 	}
-	if (s.kind === 'interactive' && !s.prompt.trim() && !s.fork) greetings.open(child.id, clients.timezone(parent))
+	if (s.kind === 'interactive' && !s.prompt.trim() && !s.fork) greetings.open(child.id, zone)
 	let at = tabs.file().open.indexOf(parent)
 	tabs.insert(child.id, at < 0 ? tabs.file().open.length : at + 1)
 	tabs.place(child.id)

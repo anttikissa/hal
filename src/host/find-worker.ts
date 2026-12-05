@@ -133,8 +133,9 @@ function order(a: FindResult, b: FindResult): number {
 }
 
 // One row per tab: its best evidence (the newest among equals) and the
-// number of matching cards.
-function group(): { add(h: FindResult): void; top(n: number): FindResult[] } {
+// number of matching cards. Ranks and breaks ties by evidence age, then
+// dates returned tab rows by tab activity when `ageOf` is supplied.
+function group(ageOf?: (sessionId: string) => number): { add(h: FindResult): void; top(n: number): FindResult[] } {
 	let tabs = new Map<string, Tab>()
 	return {
 		add(h) {
@@ -148,6 +149,7 @@ function group(): { add(h: FindResult): void; top(n: number): FindResult[] } {
 				.map((t) => ({ ...t.best, count: t.count }))
 				.sort(findWorker.order)
 				.slice(0, n)
+				.map((r) => (ageOf ? { ...r, age: ageOf(r.sessionId) } : r))
 		},
 	}
 }
@@ -214,9 +216,22 @@ async function search(c: Search): Promise<void> {
 		let q = findQuery.parse(c.query, c.kinds),
 			now = Date.now()
 		let ids = findWorker.scope(q, c.here, c.tabs ?? [])
+		let activity = new Map<string, number>()
+		let active = (m: SessionMeta) => {
+			let at = activity.get(m.id)
+			if (at === undefined) {
+				at = findIndex.active(m)
+				activity.set(m.id, at)
+			}
+			return at
+		}
+		let tabAge = (id: string) => {
+			let m = findIndex.state.meta.get(id)
+			return m ? Math.max(0, now - active(m)) : 0
+		}
 		// No query: the tabs active last (task 6m).
 		if (!c.query.trim()) {
-			let recent = [...findIndex.state.meta.values()].map((m) => ({ m, at: findIndex.active(m) }))
+			let recent = [...findIndex.state.meta.values()].map((m) => ({ m, at: active(m) }))
 			recent.sort((a, b) => b.at - a.at)
 			send(
 				recent.slice(0, limit).map(({ m, at }) => ({
@@ -239,7 +254,7 @@ async function search(c: Search): Promise<void> {
 		}
 		// One scoped tab lists its cards; otherwise one row per tab.
 		let ctx: Context = { q, now, ids, tabs: ids?.size !== 1 }
-		let tabs = findWorker.group(),
+		let tabs = findWorker.group(tabAge),
 			cards = new Map<string, FindResult>()
 		let take = (row: FindRow) => {
 			let h = findWorker.hit(row, ctx)
@@ -264,7 +279,7 @@ async function search(c: Search): Promise<void> {
 			if (tier === 'metadata') {
 				for (let m of findIndex.state.meta.values()) {
 					// A title or cwd describes the tab now: date it by the tab's last activity.
-					let row = { sessionId: m.id, card: '', kind: tier, ts: findIndex.active(m), at: 0 }
+					let row = { sessionId: m.id, card: '', kind: tier, ts: active(m), at: 0 }
 					take({ ...row, blockId: '', text: `${m.id} ${m.name ?? ''}` })
 					take({ ...row, blockId: 'cwd', text: m.cwd })
 				}
