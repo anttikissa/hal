@@ -76,3 +76,31 @@ test('writing back an unchanged text leaves the box alone', () => {
 		doc.document = had
 	}
 })
+
+test('forget attaches and detaches a hidden iframe to clear the page undo stack', () => {
+	let events: string[] = []
+	let doc = globalThis as any
+	let had = doc.document
+	doc.document = {
+		createElement(tag: string) {
+			return {
+				tag,
+				hidden: false,
+				remove() {
+					events.push(`remove:${tag}:${this.hidden}`)
+				},
+			}
+		},
+		body: {
+			append(el: any) {
+				events.push(`append:${el.tag}:${el.hidden}`)
+			},
+		},
+	}
+	try {
+		editor.forget()
+		expect(events).toEqual(['append:iframe:true', 'remove:iframe:true'])
+	} finally {
+		doc.document = had
+	}
+})

@@ -82,6 +82,9 @@ export function Composer(props: {
 	let box = (e: HTMLTextAreaElement) => {
 		input = e
 		for (let name of ['input', 'compositionend', 'keyup', 'blur']) e.addEventListener(name, sync)
+		e.addEventListener('blur', () => {
+			if (matchMedia('(pointer: coarse)').matches) editor.forget()
+		})
 		keys.insert = insert
 		app.rewrite = (change, focus = false) => {
 			if (!focus && document.activeElement !== e)
@@ -234,7 +237,9 @@ export function Composer(props: {
 			return
 		}
 		app.send(queue ? 'queue' : 'steer')
-		if (steer || !matchMedia('(pointer: coarse)').matches) input.focus()
+		let coarse = matchMedia('(pointer: coarse)').matches
+		if (coarse && !app.state.text) editor.forget()
+		if (steer || !coarse) input.focus()
 		else input.blur()
 	}
 	return (

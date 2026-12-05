@@ -67,9 +67,22 @@ function write(box: HTMLTextAreaElement, edit: Splice, cursor: number, anchor = 
 	box.setSelectionRange(Math.min(anchor, cursor), Math.max(anchor, cursor), anchor > cursor ? 'backward' : 'forward')
 }
 
+// WebKit keeps one page-wide NSUndoManager across sends and tab switches,
+// so any bump on iOS triggers Shake to Undo even with an empty, blurred
+// box. Detaching an empty iframe runs FrameLoader::closeURL(), which
+// clears WebKit's undo stack.
+function forget(): void {
+	if (typeof document === 'undefined' || !document.body) return
+	let frame = document.createElement('iframe')
+	frame.hidden = true
+	document.body.append(frame)
+	frame.remove()
+}
+
 export const editor = {
 	table,
 	routed,
 	splice,
 	write,
+	forget,
 }
