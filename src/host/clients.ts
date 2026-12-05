@@ -5,7 +5,9 @@
 // /clients draws them (src/host/commands/clients.ts).
 
 import { hostname } from 'os'
+import type { HistoryRecord } from '../common/replay.ts'
 import { liveFiles } from './live-file.ts'
+import { scheduler } from './scheduler.ts'
 import { serverLog } from './server-log.ts'
 import { sessions } from './sessions.ts'
 
@@ -114,6 +116,25 @@ function timezone(id: string): string | undefined {
 	for (let rec of clients.state.records)
 		if (rec.goneAt === undefined && rec.open.has(id) && rec.timezone) return rec.timezone
 	return clients.zone(sessions.state.open.get(id)?.timezone)
+}
+
+function sessionTimezone(id: string): string | undefined {
+	return scheduler.owned(id)?.timezone ?? clients.timezone(id)
+}
+
+// Persists the active session timezone on records whose replay output
+// formats timestamps, so later client switches never rewrite old headers.
+function stamp(id: string, record: HistoryRecord): void {
+	if (record.timezone !== undefined) return
+	if (
+		(record.type === 'user' && record.blocks.length > 0) ||
+		(record.type === 'assistant' && record.block.type === 'tool_call') ||
+		(record.type === 'notice' && !record.rendered) ||
+		record.type === 'continue'
+	) {
+		let tz = clients.sessionTimezone(id)
+		if (tz) record.timezone = tz
+	}
 }
 
 function touch(rec: ClientRecord): void {
@@ -241,6 +262,8 @@ export const clients = {
 	zone,
 	input,
 	timezone,
+	sessionTimezone,
+	stamp,
 	touch,
 	leave,
 	fromRequest,

@@ -37,6 +37,11 @@ function check(value: unknown): HistoryRecord {
 		(typeof r.originSession !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(r.originSession))
 	)
 		throw new Error('invalid origin session')
+	if (
+		r.timezone !== undefined &&
+		(typeof r.timezone !== 'string' || !r.timezone || r.timezone.length > 64 || /^[+-]|\d:?\d\d$/.test(r.timezone))
+	)
+		throw new Error('invalid record timezone')
 	if ((r.type === 'command' || r.type === 'output') && r.origin !== undefined && r.origin !== 'model')
 		throw new Error(`invalid ${r.type} origin`)
 	if (r.type === 'assistant' && r.interrupted !== undefined && (r.interrupted !== true || r.block?.type !== 'text'))

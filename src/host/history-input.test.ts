@@ -6,6 +6,10 @@ import type { Message } from '../common/blocks.ts'
 import { history } from './history.ts'
 import { historyInput } from './history-input.ts'
 import { anthropic } from './anthropic.ts'
+import { clients } from './clients.ts'
+import { compact } from './compact.ts'
+import { liveFiles } from './live-file.ts'
+import { replay } from '../common/replay.ts'
 import { sessions } from './sessions.ts'
 import { busy } from './busy.ts'
 import { drain, fakeStream, newSession, useHistory } from './history-fixture.test.ts'
@@ -119,4 +123,62 @@ test('returning to a model marks its last input end beyond the lookback', async 
 	// Once this model has the latest round, the newest marker reaches it.
 	history.append(id, { type: 'round', usage: { input: 1 }, model: opus })
 	expect(marked(await historyInput.messages(id, { model: opus }))).toEqual([expect.stringContaining('back')])
+})
+
+test('session timezone localizes new headers and materialized notices and stays frozen across zone switches and restarts', async () => {
+	let id = newSession()
+	let meta = sessions.open(id)
+	meta.timezone = 'Europe/Helsinki'
+	liveFiles.save(meta)
+	history.append(id, { type: 'user', blocks: [{ type: 'text', text: 'first' }], ts: '2026-12-05T21:55:00.000Z' })
+	history.append(id, {
+		type: 'turn_end',
+		status: 'error',
+		error: 'boom',
+		usage: {},
+		ts: '2026-12-05T22:05:00.123Z',
+	})
+	history.append(id, { type: 'notice', text: 'Heads up', ts: '2026-12-05T22:06:00.456Z' })
+	let before = await historyInput.messages(id)
+	expect(before[0]!.blocks).toEqual([{ type: 'text', text: '[2026-12-05 23:55 u1]\nfirst' }])
+	let noticeText = (before[1]!.blocks[0] as { text: string }).text
+	expect(noticeText).toContain(
+		'<hal-note>2026-12-06T00:05:00.123+02:00\nThe turn failed with an error: boom</hal-note>',
+	)
+	expect(noticeText).toContain('<hal-note>2026-12-06T00:06:00.456+02:00\nHeads up</hal-note>')
+
+	// Switching client timezone leaves earlier headers and materialized notices byte-identical.
+	meta.timezone = 'America/New_York'
+	liveFiles.save(meta)
+	history.append(id, { type: 'user', blocks: [{ type: 'text', text: 'second' }], ts: '2026-12-05T22:30:00.000Z' })
+	let after = await historyInput.messages(id)
+	expect(after.slice(0, before.length)).toEqual(before)
+	expect(after.at(-1)!.blocks).toEqual([{ type: 'text', text: '[17:30 u6]\nsecond' }])
+
+	// Reopening from disk after a host restart replays identically without live clients.
+	clients.reset()
+	history.state.cache.delete(id)
+	expect(replay.toMessages(history.readSync(id))).toEqual(after)
+})
+
+test('compact freezes pending notices in the session timezone', async () => {
+	let id = newSession()
+	let meta = sessions.open(id)
+	meta.timezone = 'Europe/Helsinki'
+	liveFiles.save(meta)
+	history.append(id, { type: 'user', blocks: [{ type: 'text', text: 'work' }], ts: '2026-12-05T07:00:00.000Z' })
+	history.append(id, { type: 'assistant', block: { type: 'text', text: 'done' }, ts: '2026-12-05T07:01:00.000Z' })
+	history.append(id, { type: 'turn_end', status: 'completed', usage: {}, ts: '2026-12-05T07:01:01.000Z' })
+	history.append(id, { type: 'notice', text: 'Pending fact', ts: '2026-12-05T07:05:00.250Z' })
+	let orig = compact.summarize
+	compact.summarize = async () => 'Summary body'
+	try {
+		await compact.run(id)
+	} finally {
+		compact.summarize = orig
+	}
+	let frozen = history.readSync(id).findLast((r) => r.type === 'user' && r.notices?.length)
+	expect(frozen?.type === 'user' ? frozen.notices?.[0]?.text : '').toBe(
+		'<hal-note>2026-12-05T09:05:00.250+02:00\nPending fact</hal-note>',
+	)
 })

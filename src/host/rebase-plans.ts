@@ -10,6 +10,7 @@ import { states } from '../common/states.ts'
 import { transcript } from '../common/transcript.ts'
 import { readdirSync, statSync, existsSync } from 'fs'
 import { blobs } from './blobs.ts'
+import { clients } from './clients.ts'
 import { history } from './history.ts'
 import { historyTail } from './history-tail.ts'
 import { amendHistory } from './amend-history.ts'
@@ -38,6 +39,7 @@ function build(id: string): RebaseRows {
 		ratios: tokenCalibration.ratios(),
 		blobSizes,
 		pruned: pruning.saved(id).omitted,
+		timezone: clients.sessionTimezone(id),
 	})
 }
 

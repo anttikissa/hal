@@ -5,6 +5,7 @@
 import type { HostedToolBlock, ToolCallBlock, UserText } from './blocks.ts'
 import { ason } from './ason.ts'
 import { titles } from './titles.ts'
+import { usageWindows } from './usage-windows.ts'
 import type { TurnStatus } from './replay.ts'
 
 // Providers see one tool, `tool` (task 3fv): a call goes back as the
@@ -28,11 +29,11 @@ function hosted(b: HostedToolBlock): string {
 
 // A prompt text as the model reads it, below its header: a next-round
 // message also says it needn't drop its work for it.
-function framed(b: UserText): string {
+function framed(b: UserText, timeZone?: string): string {
 	let text =
 		b.queuedAt === undefined
 			? b.text
-			: `<hal-note>Message was queued at ${b.queuedAt}, take that into account when reading it.</hal-note>\n${b.text}`
+			: `<hal-note>Message was queued at ${timeZone ? usageWindows.iso(b.queuedAt, timeZone) : b.queuedAt}, take that into account when reading it.</hal-note>\n${b.text}`
 	return b.advisory ? `${replayText.nextRoundNotice}\n${text}` : text
 }
 
@@ -42,7 +43,7 @@ function letter(b: UserText): string {
 }
 
 // The transcript header's tags for a prompt text (task c2t); none for a plain prompt.
-function tags(b: UserText): string[] {
+function tags(b: UserText, timeZone?: string): string[] {
 	return [
 		b.from !== undefined
 			? `message from ${titles.address(b.label ?? b.from)}`
@@ -52,20 +53,72 @@ function tags(b: UserText): string[] {
 		b.generatingCommand && `/${b.generatingCommand} continuation`,
 		b.delivery === 'now' && 'steering',
 		b.delivery === 'next-round' && !b.advisory && 'soft-steering',
-		b.queuedAt !== undefined && `queued at ${replayText.clock(b.queuedAt).slice(-5)}`,
+		b.queuedAt !== undefined && `queued at ${replayText.parts(b.queuedAt, timeZone).time}`,
 		b.advisory && 'next round',
 	].filter((t): t is string => !!t)
+}
+
+const clockFormatters = new Map<string, Intl.DateTimeFormat>()
+function clockFormatter(timeZone: string): Intl.DateTimeFormat | undefined {
+	let cached = clockFormatters.get(timeZone)
+	if (cached) return cached
+	try {
+		let fmt = new Intl.DateTimeFormat('en-US', {
+			timeZone,
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit',
+			hour: '2-digit',
+			minute: '2-digit',
+			hourCycle: 'h23',
+		})
+		if (clockFormatters.size > 64) clockFormatters.clear()
+		clockFormatters.set(timeZone, fmt)
+		return fmt
+	} catch {
+		return undefined
+	}
+}
+
+function parts(ts: string, timeZone?: string): { day: string; time: string } {
+	let d = new Date(ts)
+	let fmt = timeZone ? clockFormatter(timeZone) : undefined
+	if (!fmt) {
+		let two = (n: number) => String(n).padStart(2, '0')
+		return {
+			day: `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`,
+			time: `${two(d.getHours())}:${two(d.getMinutes())}`,
+		}
+	}
+	let list = fmt.formatToParts(d)
+	let get = (type: Intl.DateTimeFormatPartTypes) => list.find((p) => p.type === type)?.value ?? ''
+	return {
+		day: `${get('year')}-${get('month')}-${get('day')}`,
+		time: `${get('hour')}:${get('minute')}`,
+	}
 }
 
 // Local wall-clock HH:MM of an ISO timestamp, as YYYY-MM-DD HH:MM if
 // its date differs from that of `prev`, the last stamped prompt's (or
 // there is none), so a stamp past midnight isn't read as a stale date.
-function clock(ts: string, prev?: string): string {
-	let two = (n: number) => String(n).padStart(2, '0')
-	let day = (d: Date) => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
-	let d = new Date(ts)
-	let time = `${two(d.getHours())}:${two(d.getMinutes())}`
-	return prev !== undefined && day(new Date(prev)) === day(d) ? time : `${day(d)} ${time}`
+function clock(ts: string, prev?: string, timeZone?: string): string {
+	let now = replayText.parts(ts, timeZone)
+	let prevDay = prev === undefined ? undefined : replayText.parts(prev, timeZone).day
+	return prevDay === now.day ? now.time : `${now.day} ${now.time}`
+}
+
+// Stateful header builder for replay (task c2t): tracks the last stamped
+// calendar day across timezone changes so a stamp whose rendered date
+// differs always includes YYYY-MM-DD.
+function stamper() {
+	let stampedDay: string | undefined
+	return (ts: string, id: string, tags: (string | undefined)[] = [], wrote: string[] = [], timeZone?: string) => {
+		let list = [...tags.filter((t): t is string => !!t), ...(wrote.length ? [`you wrote ${wrote.join(' ')}`] : [])]
+		let { day, time } = replayText.parts(ts, timeZone)
+		let stamp = stampedDay === day ? time : `${day} ${time}`
+		stampedDay = day
+		return `[${stamp}${id ? ` ${id}` : ''}${list.map((t) => `; ${t}`).join('')}]`
+	}
 }
 
 // What the model is told about a call with no recorded result. A host
@@ -85,6 +138,8 @@ export const replayText = {
 	framed,
 	letter,
 	tags,
+	parts,
 	clock,
+	stamper,
 	missingResult,
 }

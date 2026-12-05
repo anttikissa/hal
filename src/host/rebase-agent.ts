@@ -10,6 +10,7 @@ import { forms } from '../common/forms.ts'
 import { rebaseRows, type RebaseRows } from '../common/rebase-rows.ts'
 import { rebaseSparse, type SparseRebase } from '../common/rebase-sparse.ts'
 import { replay, type HistoryRecord } from '../common/replay.ts'
+import { clients } from './clients.ts'
 import { contextTransitions } from './context-transitions.ts'
 import { history } from './history.ts'
 import { host } from './host.ts'
@@ -25,7 +26,7 @@ import { turns } from './turns.ts'
 export type RebaseIntent = { sparse: SparseRebase; paused?: true; resume?: true; call?: string }
 
 function snapshot(id: string): RebaseRows {
-	return rebaseRows.build(history.readSync(id))
+	return rebaseRows.build(history.readSync(id), { timezone: clients.sessionTimezone(id) })
 }
 
 // Append-only activity does not invalidate shown IDs. A context boundary,
@@ -64,7 +65,7 @@ function shown(id: string): RebaseRows {
 function prepare(id: string, intent: RebaseIntent, raw = history.readSync(id)) {
 	rebaseAgent.fresh(raw, intent.sparse.plan.base)
 	if (forms.open(raw)) throw new Error('Answer or dismiss the open question before rebasing.')
-	let snapshot = rebaseRows.build(raw),
+	let snapshot = rebaseRows.build(raw, { timezone: clients.sessionTimezone(id) }),
 		plan = rebaseSparse.resolve(intent.sparse, snapshot)
 	plan.edit = plan.edit.filter((e) => snapshot.rows.find((row) => row.editN === e.n)?.text !== e.text)
 	// Each application has its own base; repeated sparse plans compose, rather

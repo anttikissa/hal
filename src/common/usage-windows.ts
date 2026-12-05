@@ -17,23 +17,38 @@ function reset(at: string, now = Date.now(), timeZone?: string): string {
 	return day(date) === day(new Date(now)) ? time : `${time} on ${day(date)}`
 }
 
+const isoFormatters = new Map<string, Intl.DateTimeFormat>()
+function isoFormatter(timeZone: string): Intl.DateTimeFormat | undefined {
+	let cached = isoFormatters.get(timeZone)
+	if (cached) return cached
+	try {
+		let fmt = new Intl.DateTimeFormat('en-US', {
+			timeZone,
+			year: 'numeric',
+			month: '2-digit',
+			day: '2-digit',
+			hour: '2-digit',
+			minute: '2-digit',
+			second: '2-digit',
+			fractionalSecondDigits: 3,
+			hourCycle: 'h23',
+			timeZoneName: 'longOffset',
+		})
+		if (isoFormatters.size > 64) isoFormatters.clear()
+		isoFormatters.set(timeZone, fmt)
+		return fmt
+	} catch {
+		return undefined
+	}
+}
+
 // ISO-8601 timestamp with milliseconds in `timeZone`'s offset, or UTC when none.
 function iso(at: string | number, timeZone?: string): string {
 	let d = new Date(at)
 	if (Number.isNaN(d.getTime())) return String(at)
-	if (!timeZone) return d.toISOString()
-	let parts = new Intl.DateTimeFormat('en-US', {
-		timeZone,
-		year: 'numeric',
-		month: '2-digit',
-		day: '2-digit',
-		hour: '2-digit',
-		minute: '2-digit',
-		second: '2-digit',
-		fractionalSecondDigits: 3,
-		hourCycle: 'h23',
-		timeZoneName: 'longOffset',
-	}).formatToParts(d)
+	let fmt = timeZone ? isoFormatter(timeZone) : undefined
+	if (!fmt) return d.toISOString()
+	let parts = fmt.formatToParts(d)
 	let part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? ''
 	let offset = part('timeZoneName').replace(/^GMT/, '') || 'Z'
 	return `${part('year')}-${part('month')}-${part('day')}T${part('hour')}:${part('minute')}:${part('second')}.${part('fractionalSecond')}${offset}`

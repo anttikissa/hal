@@ -201,7 +201,7 @@ export type HistoryRecord = Numbered &
 	)
 
 // Copied records retain their original session through repeated forks (v6).
-type Numbered = { n?: number; originSession?: string; noticeSuppressed?: true; inactive?: number }
+type Numbered = { n?: number; originSession?: string; noticeSuppressed?: true; inactive?: number; timezone?: string }
 
 // Provider messages from history. Unsigned thinking (a cut-off stream) is
 // not replayable and is left out. Each tool call gets a result before the
@@ -253,23 +253,21 @@ function toMessages(records: HistoryRecord[]): Message[] {
 		facts = []
 	}
 	let prev: HistoryRecord | undefined
-	let stamped: string | undefined
 	// Headers (task c2t): '[12:34 t125; 8.1s]'. Each depends only on
 	// records at or before it, so earlier provider input never changes.
 	let calls = new Map<string, HistoryRecord>()
 	let wrote: string[] = []
-	let header = (ts: string, id: string, tags: (string | undefined)[] = []) => {
-		let list = [...tags.filter((t): t is string => !!t), ...(wrote.length ? [`you wrote ${wrote.join(' ')}`] : [])]
+	let stamp = replayText.stamper()
+	let header = (ts: string, id: string, tags: (string | undefined)[] = [], tz?: string) => {
+		let head = stamp(ts, id, tags, wrote, tz)
 		wrote = []
-		let head = `[${replayText.clock(ts, stamped)}${id ? ` ${id}` : ''}${list.map((t) => `; ${t}`).join('')}]`
-		stamped = ts
 		return head
 	}
 	// Records built by hand (tests) have no number, so no id. No " in
 	// <origin>" suffix: a fork replays byte-identical to its parent, so
 	// the prompt cache still hits.
 	let ref = (r: HistoryRecord, letter: string, i = 0) => (r.n === undefined ? '' : `${letter}${r.n}${i ? `.${i}` : ''}`)
-	let result = (block: ToolResultBlock): ToolResultBlock => {
+	let result = (block: ToolResultBlock, tz?: string): ToolResultBlock => {
 		let { presentation: _presentation, presentationError, ...b } = block
 		let call = calls.get(b.id)
 		let error =
@@ -278,7 +276,7 @@ function toMessages(records: HistoryRecord[]): Message[] {
 		if (error) b.output += `\nDisplay error (execution outcome unchanged): ${error}`
 		if (call?.n === undefined) return b
 		let time = b.ms !== undefined && b.ms >= 5000 ? bashResult.duration(b.ms) : undefined
-		return { ...b, output: `${header(call.ts, ref(call, 't'), [time])}\n${b.output}` }
+		return { ...b, output: `${header(call.ts, ref(call, 't'), [time], call.timezone ?? tz)}\n${b.output}` }
 	}
 	// The approval question the pending calls wait on, while unanswered:
 	// none of them has run, and a continue runs them (host/approval.ts).
@@ -286,7 +284,7 @@ function toMessages(records: HistoryRecord[]): Message[] {
 	for (let [i, r] of records.entries()) {
 		if (r.type === 'question' && r.call !== undefined && pending.includes(r.call)) waiting = r.id
 		if (r.type === 'answer' && r.question === waiting) waiting = undefined
-		let text = modelNotices.text(r, known)
+		let text = modelNotices.text(r, known, r.timezone)
 		if (text && !materialized.has(r.n ?? i + 1) && !delivered.has(r.n ?? i + 1))
 			facts.push({ source: r.n ?? i + 1, text })
 		if (
@@ -314,7 +312,7 @@ function toMessages(records: HistoryRecord[]): Message[] {
 		} else if (r.type === 'continue') {
 			let why = before?.type === 'turn_end' ? before.status : 'interrupted'
 			let missing = pending.map((id): ToolResultBlock =>
-				result({ type: 'tool_result', id, output: replayText.missingResult(why), isError: true }),
+				result({ type: 'tool_result', id, output: replayText.missingResult(why), isError: true }, r.timezone),
 			)
 			pending = []
 			waiting = undefined
@@ -365,7 +363,7 @@ function toMessages(records: HistoryRecord[]): Message[] {
 				}))
 			pending = []
 			waiting = undefined
-			push({ role: 'user', blocks: [...results, ...missing].map(result) })
+			push({ role: 'user', blocks: [...results, ...missing].map((b) => result(b, r.timezone)) })
 			facts.push(...(r.notices ?? []))
 			flush()
 			let texts = r.blocks.filter((b): b is UserText => b.type === 'text')
@@ -377,8 +375,15 @@ function toMessages(records: HistoryRecord[]): Message[] {
 			let images = r.blocks.filter((b) => b.type === 'image')
 			let text = texts
 				.map((b) => {
-					let head = header(r.ts, ref(r, replayText.letter(b), r.blocks.indexOf(b)), replayText.tags(b))
-					return settings.promptTime() ? `${head}\n${replayText.framed(b)}` : replayText.framed(b)
+					let head = header(
+						r.ts,
+						ref(r, replayText.letter(b), r.blocks.indexOf(b)),
+						replayText.tags(b, r.timezone),
+						r.timezone,
+					)
+					return settings.promptTime()
+						? `${head}\n${replayText.framed(b, r.timezone)}`
+						: replayText.framed(b, r.timezone)
 				})
 				.join('\n\n')
 			out.push({ role: 'user', blocks: [{ type: 'text', text }, ...images.map((b) => ({ ...b }))] })

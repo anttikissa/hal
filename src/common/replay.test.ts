@@ -387,3 +387,68 @@ test('promptTime false sends the prompt text alone, as typed', () => {
 		settings.state.raw = {}
 	}
 })
+
+test('persisted record timezones govern local midnight, zone switches, tool calls and queuedAt without changing legacy records', () => {
+	let queuedAt = '2026-12-05T07:25:22.716Z'
+	let legacy: HistoryRecord = {
+		type: 'user',
+		blocks: [{ type: 'text', text: 'legacy' }],
+		ts: '2026-12-05T07:00:00.000Z',
+		n: 1,
+	}
+	let legacyBefore = replay.toMessages([legacy])
+	let records: HistoryRecord[] = [
+		legacy,
+		{ type: 'turn_end', status: 'completed', usage: {}, ts: '2026-12-05T07:01:00.000Z', n: 2 },
+		{
+			type: 'user',
+			blocks: [{ type: 'text', text: 'queued work', queuedAt }],
+			ts: '2026-12-05T21:55:00.000Z',
+			n: 3,
+			timezone: 'Europe/Helsinki',
+		},
+		{
+			type: 'assistant',
+			block: { type: 'tool_call', id: 'tc1', name: 'bash', input: { command: 'date' } },
+			ts: '2026-12-05T22:05:00.000Z',
+			n: 4,
+			timezone: 'Europe/Helsinki',
+		},
+		{
+			type: 'user',
+			blocks: [{ type: 'tool_result', id: 'tc1', output: 'ok' }],
+			ts: '2026-12-05T22:05:01.000Z',
+			n: 5,
+			timezone: 'Europe/Helsinki',
+		},
+		{ type: 'turn_end', status: 'completed', usage: {}, ts: '2026-12-05T22:06:00.000Z', n: 6 },
+		{
+			type: 'user',
+			blocks: [{ type: 'text', text: 'same helsinki day' }],
+			ts: '2026-12-05T22:15:00.000Z',
+			n: 7,
+			timezone: 'Europe/Helsinki',
+		},
+		{ type: 'turn_end', status: 'completed', usage: {}, ts: '2026-12-05T22:16:00.000Z', n: 8 },
+		{
+			type: 'user',
+			blocks: [{ type: 'text', text: 'switched to ny' }],
+			ts: '2026-12-05T22:30:00.000Z',
+			n: 9,
+			timezone: 'America/New_York',
+		},
+	]
+	let msgs = replay.toMessages(records)
+	expect(msgs[0]).toEqual(legacyBefore[0])
+	expect(msgs[1]!.blocks).toEqual([
+		{
+			type: 'text',
+			text: '[23:55 u3; queued at 09:25]\n<hal-note>Message was queued at 2026-12-05T09:25:22.716+02:00, take that into account when reading it.</hal-note>\nqueued work',
+		},
+	])
+	expect(msgs[3]!.blocks).toEqual([{ type: 'tool_result', id: 'tc1', output: '[2026-12-06 00:05 t4]\nok' }])
+	expect(msgs[4]!.blocks).toEqual([{ type: 'text', text: '[00:15 u7]\nsame helsinki day' }])
+	expect(msgs[5]!.blocks).toEqual([{ type: 'text', text: '[2026-12-05 17:30 u9]\nswitched to ny' }])
+	// Stored queuedAt instant is untouched.
+	expect((records[2] as Extract<HistoryRecord, { type: 'user' }>).blocks[0]).toMatchObject({ queuedAt })
+})

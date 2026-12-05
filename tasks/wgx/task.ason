@@ -4,7 +4,8 @@
 	status: 'done',
 	notes: [
 		'Greetings run before the creating client follows the new session. Pass its validated connection timezone through host and tabs creation paths; a blank interactive child uses the owner session client zone. Existing handwritten Timezone lines remain untouched as freeform notes but are never consulted by greetings or prompt assembly.',
-		"Bug fix: INSPECT host/models/logins/subscriptions and spawn rate-limit errors printed UTC instead of the caller's resolved timezone, and spawned/forked children lacked the parent's timezone before their first turn. Invariant: runtime displays format in the caller's resolved timezone (ISO with local offset for structured views, usageWindows.reset for rate-limit prose), spawned and forked children inherit the parent's resolved timezone, and SYSTEM.md instructs models to use the session's local timezone."
+		"Bug fix: INSPECT host/models/logins/subscriptions and spawn rate-limit errors printed UTC instead of the caller's resolved timezone, and spawned/forked children lacked the parent's timezone before their first turn. Invariant: runtime displays format in the caller's resolved timezone (ISO with local offset for structured views, usageWindows.reset for rate-limit prose), spawned and forked children inherit the parent's resolved timezone, and SYSTEM.md instructs models to use the session's local timezone.",
+		'SYSTEM.md timezone rule covers dates and times only; Bash commands run in server time without overriding child TZ.'
 	],
 	needs: ['ky', 'vc', 'wq', '8y'],
 	foldInto: ['ky', 'vc', 'wq', '8y']

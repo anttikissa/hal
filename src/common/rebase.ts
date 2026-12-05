@@ -183,7 +183,7 @@ function apply(records: HistoryRecord[], plan: RebasePlan): HistoryRecord[] {
 			if (dropped.has(notice.source)) return []
 			let source = sources.get(notice.source)
 			if (source?.type !== 'notice' || !edits.has(notice.source)) return [notice]
-			return [{ ...notice, text: modelNotices.text(source, {}) ?? '' }]
+			return [{ ...notice, text: modelNotices.text(source, {}, source.timezone) ?? '' }]
 		})
 		return notices.length === r.notices.length && notices.every((n, i) => n === r.notices![i]) ? r : { ...r, notices }
 	})

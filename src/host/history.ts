@@ -24,6 +24,7 @@ import {
 import { replay, type HistoryRecord } from '../common/replay.ts'
 import { blobs } from './blobs.ts'
 import { busy } from './busy.ts'
+import { clients } from './clients.ts'
 import { diag } from './diag.ts'
 import { generations } from './generations.ts'
 import { pages } from './pages.ts'
@@ -112,6 +113,7 @@ function number(id: string): number {
 function append(id: string, record: NewRecord & { ts?: string }): HistoryRecord {
 	let { n, ts, ...rest } = record
 	let full = { ...rest, n: n ?? history.number(id), ts: ts ?? new Date().toISOString() } as HistoryRecord
+	clients.stamp(id, full)
 	if (full.type === 'user') {
 		let slot = 0
 		// A bare entry ID reads every part, so name the part when there are several.

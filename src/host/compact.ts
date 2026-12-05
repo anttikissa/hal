@@ -9,6 +9,7 @@ import { modelNotices } from '../common/model-notices.ts'
 import { replay, type HistoryRecord } from '../common/replay.ts'
 import { transcript } from '../common/transcript.ts'
 import { blobs } from './blobs.ts'
+import { clients } from './clients.ts'
 import { history } from './history.ts'
 import { host } from './host.ts'
 import { models } from './models.ts'
@@ -162,7 +163,7 @@ async function run(id: string, transition?: string, focus?: string, signal?: Abo
 	let text = await compact.summarize(id, focus, signal ?? new AbortController().signal)
 	if (signal?.aborted) return undefined
 	let records = replay.current(history.readSync(id))
-	let due = modelNotices.pending(records).filter((n) => !n.sectionUpdate)
+	let due = modelNotices.pending(records, records, clients.sessionTimezone(id)).filter((n) => !n.sectionUpdate)
 	let keep = compact.kept(id, records, seen)
 	let prompts = records.slice(records.findLastIndex((r) => r.type === 'reset') + 1).filter(replay.isPrompt).length
 	let summary = `Context checkpoint: a model summarized the earlier conversation below. Earlier user messages and the latest work follow verbatim as context; the latest request may still be open. Continue from this state; do not repeat completed work.\n\n${text}\n\nFull history is unchanged. Use READ_ENTRY "${id}/<entry number>" to recover original evidence.`

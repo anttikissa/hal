@@ -31,6 +31,7 @@ export type RowOptions = {
 	ratios?: Record<string, number>
 	blobSizes?: Record<string, number>
 	pruned?: number[]
+	timezone?: string
 }
 export type RebaseRows = {
 	paused?: true
@@ -241,12 +242,13 @@ function build(raw: HistoryRecord[], options: RowOptions = {}): RebaseRows {
 			command = undefined
 		}
 	}
-	let previous: string | undefined
+	let previousDay: string | undefined
 	let rowOf = new Map<number, RebaseRow>()
 	for (let row of rows) for (let n of row.ns) if (!rowOf.has(n)) rowOf.set(n, row)
 	for (let row of rows) {
-		row.time = replayText.clock(row.ts, previous)
-		previous = row.ts
+		let { day, time } = replayText.parts(row.ts, options.timezone)
+		row.time = previousDay === day ? time : `${day} ${time}`
+		previousDay = day
 		row.group = [...new Set(row.ns.flatMap((n) => [...(groups.get(n) ?? [n])]))]
 		if (row.group.some((n) => !row.ns.includes(n) && byNumber.has(n)))
 			row.carries.push(

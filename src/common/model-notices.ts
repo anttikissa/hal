@@ -4,11 +4,12 @@
 // existing user record; the sources stay in history for the UI.
 // Tasks: nzv, nvm.
 import type { HistoryRecord, TurnStatus } from './replay.ts'
+import { usageWindows } from './usage-windows.ts'
 
 export type Notice = { source: number; text: string; sectionUpdate?: true; hosted?: true }
 type Known = { cwd?: string; model?: string; end?: TurnStatus; waiting?: string }
 
-function text(r: HistoryRecord, known: Known): string | undefined {
+function text(r: HistoryRecord, known: Known, timeZone?: string): string | undefined {
 	let lines: string[] = []
 	if (r.type === 'notice' && r.rendered) return r.text
 	if (r.type === 'notice') lines.push(r.text)
@@ -54,13 +55,16 @@ function text(r: HistoryRecord, known: Known): string | undefined {
 						: 'The user resumed the paused turn. Do not repeat completed work.'),
 		)
 	if (r.type === 'assistant' || r.type === 'continue') known.end = undefined
-	return lines.length && !r.noticeSuppressed ? `<hal-note>${r.ts}\n${lines.join('\n')}</hal-note>` : undefined
+	let tz = r.timezone ?? timeZone
+	return lines.length && !r.noticeSuppressed
+		? `<hal-note>${tz ? usageWindows.iso(r.ts, tz) : r.ts}\n${lines.join('\n')}</hal-note>`
+		: undefined
 }
 
 // Legacy prompts implicitly delivered earlier facts. New boundary records
 // freeze both their source numbers and text, so later facts never move into
 // an earlier request. Clear/compact decide what context remains.
-function pending(records: HistoryRecord[], raw = records): Notice[] {
+function pending(records: HistoryRecord[], raw = records, timeZone?: string): Notice[] {
 	let materialized = new Set(raw.flatMap((r) => (r.type === 'notice' && r.source !== undefined ? [r.source] : [])))
 	let waiting: Notice[] = []
 	let known: Known = {}
@@ -73,7 +77,7 @@ function pending(records: HistoryRecord[], raw = records): Notice[] {
 					? []
 					: waiting.filter((n) => !sent.has(n.source))
 		}
-		let message = modelNotices.text(r, known)
+		let message = modelNotices.text(r, known, timeZone)
 		if (message && !materialized.has(r.n ?? i + 1))
 			waiting.push({
 				source: r.n ?? i + 1,

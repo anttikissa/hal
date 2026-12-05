@@ -276,3 +276,15 @@ test('dropping a delivered prompt never resurrects its inbox messages', () => {
 	expect(inbox.pending(current)).toEqual([])
 	expect(current.map((r) => r.n)).toEqual([1])
 })
+
+test('rebase rows format timestamps in the requested timezone across local midnight', () => {
+	let raw: HistoryRecord[] = [
+		{ type: 'user', n: 1, ts: '2026-12-05T21:55:00.000Z', blocks: [{ type: 'text', text: 'before' }] },
+		{ type: 'user', n: 2, ts: '2026-12-05T22:05:00.000Z', blocks: [{ type: 'text', text: 'after' }] },
+		{ type: 'user', n: 3, ts: '2026-12-05T22:15:00.000Z', blocks: [{ type: 'text', text: 'same day' }] },
+	]
+	let helsinki = rebaseRows.build(raw, { timezone: 'Europe/Helsinki' })
+	expect(helsinki.rows.map((r) => r.time)).toEqual(['2026-12-05 23:55', '2026-12-06 00:05', '00:15'])
+	let ny = rebaseRows.build(raw, { timezone: 'America/New_York' })
+	expect(ny.rows.map((r) => r.time)).toEqual(['2026-12-05 16:55', '17:05', '17:15'])
+})

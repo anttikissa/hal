@@ -6,6 +6,7 @@ import { replay } from '../common/replay.ts'
 import { cacheMarker } from '../common/cache-marker.ts'
 import { tokenEstimates } from '../common/token-estimates.ts'
 import { blobs } from './blobs.ts'
+import { clients } from './clients.ts'
 import { config } from './config.ts'
 import { history } from './history.ts'
 import { imageFit } from './image-fit.ts'
@@ -57,12 +58,13 @@ async function messages(id: string, budget: { overhead?: number; window?: number
 					: r,
 		(current) => promptCache.project(id, current),
 	)
-	let due = modelNotices.pending(replay.current(records))
+	let zone = clients.sessionTimezone(id)
+	let due = modelNotices.pending(replay.current(records), undefined, zone)
 	let byNumber = new Map(records.map((r) => [r.n, r]))
 	for (let notice of due)
 		if (byNumber.get(notice.source)?.type !== 'notice')
 			records.push(history.append(id, { type: 'notice', text: notice.text, rendered: true, source: notice.source }))
-	due = modelNotices.pending(replay.current(records))
+	due = modelNotices.pending(replay.current(records), undefined, zone)
 	if (due.length) records.push(history.append(id, { type: 'user', blocks: [], notices: due }))
 	return cacheMarker.markCache(records, replay.toMessages(records), budget.model)
 }
