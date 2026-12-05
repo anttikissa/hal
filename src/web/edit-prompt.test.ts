@@ -26,7 +26,11 @@ beforeEach(() => {
 	drafts.reset()
 	connection.send = (c: any) => void sent.push(c)
 	connection.connected = () => true
-	drafts.store = { load: (id) => stored.get(id), save: (id, l) => void stored.set(id, structuredClone(l)) }
+	drafts.store = {
+		window: () => 'w1',
+		load: (id) => stored.get(id),
+		save: (id, l) => void stored.set(id, structuredClone(l)),
+	}
 	app.changed = () => {}
 })
 
