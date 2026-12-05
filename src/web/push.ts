@@ -5,6 +5,8 @@ import { createSignal } from 'solid-js'
 import { connection } from '../common/connection.ts'
 import type { Event, Tab } from '../common/protocol.ts'
 import type { NoticeEntry } from '../common/notices.ts'
+import { session } from '../common/session.ts'
+import { tabs } from './tabs.ts'
 
 function supported(): boolean {
 	return (
@@ -148,8 +150,56 @@ async function enable(): Promise<void> {
 	push.send(subscription)
 }
 
+const pendingCache = 'hal-notify'
+const pendingKey = '/__hal_pending_tab'
+const pendingMaxMs = 30_000
+
+let listening = false
+
+// Reads and clears a session id stashed by sw.js on notification tap,
+// so iOS cold starts (start_url /) and woken PWAs still open the right tab.
+async function takePending(): Promise<string | undefined> {
+	if (typeof caches === 'undefined') return undefined
+	try {
+		let cache = await caches.open(pendingCache)
+		let res = await cache.match(pendingKey)
+		if (!res) return undefined
+		await cache.delete(pendingKey)
+		let data = (await res.json()) as { id?: unknown; at?: unknown }
+		if (typeof data.id !== 'string' || !session.isId(data.id)) return undefined
+		if (typeof data.at !== 'number' || Date.now() - data.at > pendingMaxMs) return undefined
+		return data.id
+	} catch {
+		return undefined
+	}
+}
+
+async function checkPending(): Promise<void> {
+	let id = await push.takePending()
+	if (id) tabs.open(id)
+}
+
+function listen(): void {
+	if (listening || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
+	listening = true
+	navigator.serviceWorker.addEventListener('message', (event) => {
+		let id = event.data?.type === 'open-tab' && typeof event.data.id === 'string' ? event.data.id : undefined
+		if (!id || !session.isId(id)) return
+		void push.takePending()
+		tabs.open(id)
+		event.ports?.[0]?.postMessage('ok')
+	})
+	let wake = () => {
+		if (document.visibilityState === 'visible') void push.checkPending()
+	}
+	addEventListener('focus', wake)
+	document.addEventListener('visibilitychange', wake)
+}
+
 async function start(): Promise<void> {
 	if (!push.supported()) return
+	push.listen()
+	void push.checkPending()
 	let registration: ServiceWorkerRegistration
 	try {
 		registration = await navigator.serviceWorker.register('/sw.js')
@@ -200,6 +250,9 @@ export const push = {
 	disable,
 	remove,
 	test,
+	takePending,
+	checkPending,
+	listen,
 	start,
 	visibility,
 	badge,

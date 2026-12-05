@@ -4,6 +4,7 @@
 import { expect, test } from 'bun:test'
 import type { Event } from '../common/protocol.ts'
 import { app } from './app.ts'
+import { push } from './push.ts'
 import { router } from './router.ts'
 import { tabs } from './tabs.ts'
 import { editPrompt } from './edit-prompt.ts'
@@ -188,4 +189,47 @@ test('/go shows a cached destination draft updated by another client without wri
 	expect(fx.sent.filter((c) => c.type === 'draft')).toEqual([])
 	app.input('from terminal!')
 	expect(fx.sent.find((c) => c.type === 'draft')).toMatchObject({ sessionId: '2-bbb', text: 'from terminal!', base: 5 })
+})
+
+test('notification open switches to an open tab, resumes a closed one, and consumes cached cold-start targets once', async () => {
+	app.onEvent(tabsEvent(tab('1-aaa'), tab('2-bbb')))
+	expect(app.state.shown).toBe('1-aaa')
+	tabs.open('2-bbb')
+	expect(app.state.shown).toBe('2-bbb')
+	expect(fx.history.at(-1)).toBe('http://h/2-bbb')
+
+	// Closed tab: requests tab-resume and lands on it when the host broadcasts it.
+	fx.sent = []
+	tabs.open('3-ccc')
+	expect(fx.sent).toContainEqual({
+		type: 'tab-resume',
+		id: expect.any(String),
+		sessionId: '3-ccc',
+		timezone: expect.any(String),
+	})
+	app.onEvent(tabsEvent(tab('1-aaa'), tab('2-bbb'), tab('3-ccc')))
+	expect(app.state.shown).toBe('3-ccc')
+
+	// Cold start on / with a fresh cached target switches once; stale targets are ignored.
+	let stored = new Map<string, Response>()
+	let g = globalThis as any
+	let prevCaches = g.caches
+	g.caches = {
+		open: async () => ({
+			match: async (k: string) => stored.get(k),
+			delete: async (k: string) => stored.delete(k),
+		}),
+	}
+	try {
+		stored.set('/__hal_pending_tab', new Response(JSON.stringify({ id: '1-aaa', at: Date.now() })))
+		await push.checkPending()
+		expect(app.state.shown).toBe('1-aaa')
+		expect(stored.has('/__hal_pending_tab')).toBe(false)
+
+		stored.set('/__hal_pending_tab', new Response(JSON.stringify({ id: '2-bbb', at: Date.now() - 60_000 })))
+		await push.checkPending()
+		expect(app.state.shown).toBe('1-aaa')
+	} finally {
+		g.caches = prevCaches
+	}
 })

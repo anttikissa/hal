@@ -177,12 +177,13 @@ function onTabs(list: Tab[]): void {
 	st.tabs = list
 	for (let t of list) markdown.state.sessions.add(t.id)
 	if (st.landing && !list.some((t) => t.id === st.landing)) return
+	let landing = st.landing
 	delete st.landing
 	for (let id of st.cached.keys())
 		if (!list.some((tab) => tab.id === id)) {
 			tabs.unfollow(id)
 		}
-	let target = router.pick(list, st.shown ?? router.parse(router.href()), before)
+	let target = router.pick(list, landing ?? st.shown ?? router.parse(router.href()), before)
 	if (target && target !== st.shown) return tabs.show(target, true)
 	tabs.seen()
 	app.changed()
@@ -266,6 +267,21 @@ function move(id: string, index: number): void {
 	connection.send({ type: 'tab-move', sessionId: id, index })
 }
 
+// Shows session `id` requested by a push notification: switches directly
+// when open, or reopens it if closed (or not yet loaded).
+function open(id: string): void {
+	let st = app.state
+	if (st.shown === id || st.landing === id) return
+	if (st.tabs.some((tab) => tab.id === id)) return tabs.show(id, false)
+	if (!st.shown) router.go(id, true)
+	if (!connection.connected() && !st.shown) return
+	st.landing = id
+	let cmd = connection.nextId()
+	st.asked.add(cmd)
+	let timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+	connection.send({ type: 'tab-resume', id: cmd, sessionId: id, timezone })
+}
+
 // Reopens the last closed tab; it shows once reopened.
 function resume(): void {
 	let id = connection.nextId()
@@ -290,6 +306,7 @@ export const tabs = {
 	newTab,
 	closeTab,
 	move,
+	open,
 	resume,
 	// Whether the browser gives Ctrl-T and the like to the page.
 	mac: (): boolean => /Mac|iPhone|iPad/.test(navigator.platform),
