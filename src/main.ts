@@ -36,7 +36,6 @@ import { liveFiles } from './host/live-file.ts'
 import { models } from './host/models.ts'
 import { modelsDev } from './host/models-dev.ts'
 import { modelWatch } from './host/model-watch.ts'
-import { sessions } from './host/sessions.ts'
 import { turns } from './host/turns.ts'
 import { promptCache } from './host/prompt-cache.ts'
 import { version } from './host/version.ts'
@@ -248,16 +247,18 @@ async function refreshModels(): Promise<void> {
 			if (names) for (let client of host.state.clients) client.deliver(names)
 		})
 		.catch((e) => diag.log(`models of agy: ${e}`))
-	let picked = [settings.model(), ...sessions.openIds().map((id) => sessions.open(id).model)]
-	let gone = await modelsDev.refresh([...new Set(picked)])
+	let picked = [...modelWatch.active()]
+	let gone = await modelsDev.refresh(picked)
+	let reported = new Set<string>()
 	if (settings.modelWatch())
 		try {
-			modelWatch.check()
+			for (let id of modelWatch.check()) reported.add(id)
 		} catch (e: any) {
 			diag.log(`model watch: ${e?.message ?? e}`)
 		}
-	let names = models.nameEvent([...new Set(picked)])
+	let names = models.nameEvent(picked)
 	if (names) for (let client of host.state.clients) client.deliver(names)
+	gone = gone.filter((id) => !reported.has(id))
 	if (!gone.length) return
 	let text = `models.dev no longer lists ${gone.join(', ')}`
 	for (let client of host.state.clients) client.deliver({ type: 'warning', text })
