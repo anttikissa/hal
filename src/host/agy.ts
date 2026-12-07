@@ -60,13 +60,25 @@ type Agent = {
 	thoughtLevels?: string[]
 }
 
+function recordSessionModels(agent: Agent, res: any): void {
+	agent.model = res?.models?.currentModelId
+	let offered = res?.models?.availableModels
+	if (Array.isArray(offered) && offered.length >= agyModels.state.offered.length) agyModels.record(offered)
+	agyModels.recordConfigOptions(agent, res?.configOptions)
+}
+
 // Picks up the agy session saved in agy.ason before a restart; on failure
 // the next prompt seeds a new one with a transcript.
 async function resume(sessionId: string, agent: Agent, cwd: string, system: string): Promise<void> {
 	let data = agyPrompt.loadSaved(sessionId)
 	if (!data.acpSession || data.cwd !== cwd || data.account !== agent.account) return
 	try {
-		await call(agent, 'session/resume', { sessionId: data.acpSession, cwd, mcpServers: [], ...meta(system) })
+		let resumed = await call(agent, 'session/resume', {
+			sessionId: data.acpSession,
+			cwd,
+			mcpServers: [],
+			...meta(system),
+		})
 		Object.assign(agent, {
 			acpSession: data.acpSession,
 			cwd,
@@ -75,6 +87,7 @@ async function resume(sessionId: string, agent: Agent, cwd: string, system: stri
 			basePrefix: data.basePrefix,
 			baseHash: data.baseHash,
 		})
+		recordSessionModels(agent, resumed)
 	} catch (e) {
 		diag.log(`agy: resuming ${data.acpSession} failed, seeding a new session: ${e instanceof Error ? e.message : e}`)
 	}
@@ -371,17 +384,20 @@ async function turn(
 		let created = await call(agent, 'session/new', { cwd, mcpServers: [], ...meta(system) })
 		agent.acpSession = created.sessionId
 		agent.cwd = cwd
-		agent.model = created.models?.currentModelId
 		agent.tools.clear()
 		agent.mcpResults.clear()
 		agyPrompt.resetPrefix(agent)
-		agyModels.record(created.models?.availableModels ?? [])
-		agyModels.recordConfigOptions(agent, created.configOptions)
+		recordSessionModels(agent, created)
 		content = agyPrompt.seed(req)
 	}
 	let { modelId: wanted, level } = agyModels.resolve(req.model, req.effort)
 	if (agent.model !== wanted) {
-		await call(agent, 'session/set_model', { sessionId: agent.acpSession, modelId: wanted })
+		try {
+			await call(agent, 'session/set_model', { sessionId: agent.acpSession, modelId: wanted })
+		} catch (e) {
+			if (state.agents.get(sessionId) === agent) agy.stop(sessionId)
+			throw e
+		}
 		agent.model = wanted
 		if (level && wanted.endsWith(`-${level}`)) agent.effort = level
 	}
