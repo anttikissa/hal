@@ -262,7 +262,7 @@ export function Transcript(props: {
 		for (let r of all()) {
 			if (busy.has(r.item.key)) add(r.key, JOB)
 			if (!r.pending && (r.waiting ? editableWaiting(r, held) : edits.has(r.item.key))) add(r.key, EDIT)
-			if (r.note !== undefined && r.key !== held) add(r.key, DISCARD)
+			if (r.waiting && r.key !== held) add(r.key, DISCARD)
 			if (call && !r.job && r.item.type === 'tool' && r.item.id === call) add(r.key, RUNNING)
 		}
 		for (let key of Object.keys(draft)) if (!next.has(key)) delete draft[key]

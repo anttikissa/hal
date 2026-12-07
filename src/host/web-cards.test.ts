@@ -6,6 +6,7 @@ import { writeFileSync } from 'fs'
 import { history } from './history.ts'
 import { server } from './server.ts'
 import { sessions } from './sessions.ts'
+import { status } from './status.ts'
 import { web } from './web.ts'
 import { webAuth } from './web-auth.ts'
 import { useWeb, base } from './web-fixture.test.ts'
@@ -341,6 +342,36 @@ browserTest(
 				await command(`/toggle #m${queued.n}`)
 				await b.waitFor(`!document.querySelector('.Card.queued.message').textContent.includes('Last line')`)
 			}
+		} finally {
+			await b.close()
+		}
+	},
+	10000,
+)
+
+browserTest(
+	'pending next-round messages show a discard button without send-now and drop when clicked',
+	async () => {
+		let id = sessions.create({ cwd: '/tmp', model: 'example/model' }).id
+		history.append(id, {
+			type: 'inbox',
+			id: 'nr-peer',
+			from: 'reviewer',
+			label: 'reviewer (tab 2)',
+			advisory: true,
+			text: 'Do not read this',
+			delivery: 'next-round',
+		})
+		let b = await browser()
+		try {
+			await server.serve()
+			web.start()
+			await b.call('Page.navigate', { url: `${base()}/${id}?auth=${webAuth.issue()}` })
+			await b.waitFor(`!!document.querySelector('.Card.message .discard')`)
+			expect(await b.evaluate(`!!document.querySelector('.Card.message .send')`)).toBe(false)
+			await b.evaluate(`document.querySelector('.Card.message .discard').click()`)
+			await b.waitFor(`!document.querySelector('.Card.message')`)
+			expect(status.inboxOf(id)).toEqual([])
 		} finally {
 			await b.close()
 		}

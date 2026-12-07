@@ -50,9 +50,9 @@ export function CardActions(props: { row: Row; session: string; edit?: boolean; 
 			</button>
 		</Show>
 	)
-	// Drops this queued message by its inbox id (task gr4); the host refuses with a visible reason.
+	// Drops this waiting message by its inbox id (task gr4); the host refuses with a visible reason.
 	let sendButton = () => (
-		<Show when={props.discard}>
+		<Show when={props.discard && props.row.note !== undefined}>
 			<button
 				type="button"
 				class="send"
@@ -69,8 +69,8 @@ export function CardActions(props: { row: Row; session: string; edit?: boolean; 
 			<button
 				type="button"
 				class="discard"
-				aria-label="Discard queued message"
-				title="Remove from the queue"
+				aria-label={props.row.note !== undefined ? 'Discard queued message' : 'Cancel pending message'}
+				title={props.row.note !== undefined ? 'Remove from the queue' : 'Cancel before Hal reads it'}
 				onClick={() =>
 					app.sendNow({ type: 'submit', sessionId: props.session, text: `/queue drop --id ${props.row.key}` })
 				}

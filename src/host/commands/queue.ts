@@ -1,5 +1,6 @@
-// /queue manages durable queued messages.
+// /queue manages durable waiting messages (queued and pending steering).
 // Tasks: jq, gr4, rqq.
+import type { InboxItem } from '../../common/inbox.ts'
 import { sendKeys } from '../../common/send-keys.ts'
 import type { SlashCommand } from '../commands.ts'
 import { host } from '../host.ts'
@@ -9,26 +10,27 @@ import { queueNext } from '../queue-next.ts'
 import { slash } from '../slash.ts'
 import { status } from '../status.ts'
 
-const queuedOf = (id: string) => status.inboxOf(id).filter((m) => m.delivery === 'after-turn')
+const tagOf = (m: InboxItem) =>
+	m.delivery === 'after-turn' ? '' : m.delivery === 'next-round' ? '(next round) ' : '(steering) '
 
 // The web's × names an inbox id explicitly, so a queue that changed in
 // between cannot shift the target. Bare drop takes the newest message:
 // usually the one just queued by mistake. Other text after /queue is a prompt.
 const dropPattern = /^drop(?:\s+(?:(\d+)|--id\s+(\S+)))?$/
-function target(id: string, key: string, byId = false): { n: number; item?: { id: string; text: string } } {
-	let queued = queuedOf(id)
-	let n = !byId && /^\d+$/.test(key) ? Number(key) : queued.findIndex((m) => m.id === key) + 1
-	return { n, item: n > 0 ? queued[n - 1] : undefined }
+function target(id: string, key: string, byId = false): { n: number; item?: InboxItem } {
+	let waiting = status.inboxOf(id)
+	let n = !byId && /^\d+$/.test(key) ? Number(key) : waiting.findIndex((m) => m.id === key) + 1
+	return { n, item: n > 0 ? waiting[n - 1] : undefined }
 }
 const operations = ['next', 'now', 'drop', 'undo', 'clear', 'help']
 function dropKey(id: string, drop: RegExpMatchArray): string {
-	return drop[1] ?? drop[2] ?? String(queuedOf(id).length)
+	return drop[1] ?? drop[2] ?? String(status.inboxOf(id).length)
 }
 
 export const command: SlashCommand = {
 	help: () =>
 		[
-			'/queue lists queued messages.',
+			'/queue lists waiting messages.',
 			`/queue <message> queues a message, like ${sendKeys.name('queue')}.`,
 			`/queue next [n] soft-steers a running turn with the oldest or nth message, or runs it when idle (${sendKeys.name('soft-steer')} on an empty prompt).`,
 			`/queue now [n] steers with the oldest or nth message (${sendKeys.name('steer')}).`,
@@ -39,8 +41,9 @@ export const command: SlashCommand = {
 	complete(args, ctx) {
 		let numbered = args.match(/^(next|now|drop)\s+\d*$/)
 		if (numbered)
-			return queuedOf(ctx.sessionId)
-				.map((_, i) => `${numbered[1]} ${i + 1}`)
+			return status
+				.inboxOf(ctx.sessionId)
+				.flatMap((m, i) => (numbered[1] === 'drop' || m.delivery === 'after-turn' ? [`${numbered[1]} ${i + 1}`] : []))
 				.filter((c) => c.startsWith(args))
 		return operations.filter((o) => o.startsWith(args))
 	},
@@ -56,11 +59,16 @@ export const command: SlashCommand = {
 	},
 	run(args, _answers, ctx) {
 		let id = ctx.sessionId
-		let queued = queuedOf(id)
+		let waiting = status.inboxOf(id)
 		if (!args)
-			return { say: queued.length ? queued.map((m, i) => `${i + 1}. ${m.text}`).join('\n') : 'The queue is empty.' }
+			return {
+				say: waiting.length
+					? waiting.map((m, i) => `${i + 1}. ${tagOf(m)}${m.text}`).join('\n')
+					: 'The queue is empty.',
+			}
 		if (args === 'help') return { say: command.help!('') }
 		if (args === 'clear') {
+			let queued = waiting.filter((m) => m.delivery === 'after-turn')
 			if (!queued.length) return { say: 'The queue is empty.' }
 			queued.forEach((item, i) => slash.drop(id, item, i + 1))
 			host.broadcast(id, { type: 'inbox', sessionId: id, inbox: status.inboxOf(id) })
@@ -68,14 +76,14 @@ export const command: SlashCommand = {
 		}
 		let drop = args.match(dropPattern)
 		if (drop) {
-			if (!queued.length) return { error: 'The queue is empty.' }
+			if (!waiting.length) return { error: 'The queue is empty.' }
 			let key = dropKey(id, drop)
 			let { n, item } = target(id, key, drop[2] !== undefined)
 			if (!item)
 				return {
 					error:
 						drop[2] === undefined
-							? `There is no queued message ${key}. The queue has ${queued.length}.`
+							? `There is no waiting message ${key}. There ${waiting.length === 1 ? 'is 1' : `are ${waiting.length}`}.`
 							: 'That message is no longer queued: it was already delivered or dropped.',
 				}
 			if (item.id === queueEdits.held(id))
@@ -90,6 +98,7 @@ export const command: SlashCommand = {
 			let item = early[2] === undefined ? undefined : target(id, early[2]).item
 			if (early[2] !== undefined && !item)
 				return { error: 'That message is no longer queued: it was already delivered or dropped.' }
+			if (item && item.delivery !== 'after-turn') return { error: 'That message is already scheduled for this turn.' }
 			return queueNext.send(id, early[1] === 'now', item?.id)
 		}
 		if (args === 'undo') return queueNext.undo(id)

@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test'
 import { calls, client, created, fresh, records, until, useHost } from '../host-fixture.test.ts'
+import { history } from '../history.ts'
+import { prompts } from '../prompts.ts'
 
 useHost()
 
@@ -77,4 +79,28 @@ test('/queue drop takes a number or drops the newest; web drops target IDs and r
 	send('/queue drop --id 2')
 	await until(() => a.of('output').some((e) => e.text.includes('already delivered or dropped')))
 	expect((await fresh(id)).inbox.map((m) => m.text)).toEqual(['oops'])
+})
+
+test('/queue lists and drops pending next-round messages so the turn never reads them', async () => {
+	let a = client()
+	let id = created(a)
+	let send = (text: string) => a.conn.send({ type: 'submit', sessionId: id, text })
+	send('working')
+	await until(() => calls.length === 1)
+	prompts.submit(id, 'bad first', 'nr1', 'soft-steer', { from: '2-peer', label: '2-peer (tab 2)', advisory: true })
+	prompts.submit(id, 'bad second', 'nr2', 'soft-steer', { from: '2-peer', label: '2-peer (tab 2)', advisory: true })
+	await until(() => a.views.get(id)?.inbox.length === 2)
+	send('/queue')
+	await until(() =>
+		a.of('output').some((e) => e.text.includes('1. (next round) bad first\n2. (next round) bad second')),
+	)
+	send('/queue drop --id nr1')
+	await until(() => a.views.get(id)?.inbox.length === 1)
+	send('/queue drop 1')
+	await until(() => a.views.get(id)?.inbox.length === 0)
+	expect((await fresh(id)).inbox).toEqual([])
+	calls[0]!.push({ type: 'done', reason: 'end' })
+	await until(() => a.views.get(id)?.state.type === 'idle')
+	expect(calls.length).toBe(1)
+	expect(history.readSync(id).some((r) => r.type === 'user' && JSON.stringify(r).includes('bad'))).toBe(false)
 })
