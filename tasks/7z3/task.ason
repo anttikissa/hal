@@ -1,0 +1,7 @@
+{
+	title: 'Remote print mode: hal -r [host] -p <prompt>',
+	spec: "Allow combining -r [host] with -p <prompt> (and all print flags except local-only --no-user and --anthropic-url) to run one prompt against a remote Hal host over its saved WebSocket login without starting a local host or requiring a terminal. Without a host, -r reuses the last saved host; when not logged in and stdin is not a terminal, fail immediately instead of prompting for a code. For new remote tabs, resolve omitted or relative/-d ~ paths against the remote host's home event (falling back to the first tab's cwd) and pass absolute -d verbatim without local statSync. Print mode also recovers completed or in-progress turns from reconnect snapshots (matching the user record carrying promptId in command or inbox) so network drops or remote restarts mid-turn do not hang or truncate the answer. Split remote CLI wiring from src/main.ts into src/main-remote.ts to stay under the module size limit.",
+	status: 'done',
+	needs: ['tr', 'gw'],
+	foldInto: ['tr', 'gw']
+}

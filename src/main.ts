@@ -12,7 +12,7 @@ import { appView } from './client/app-view.ts'
 import { draftFile } from './client/draft-file.ts'
 import { link } from './client/link.ts'
 import { print } from './client/print.ts'
-import { remote as remoteClient, type Saved } from './client/remote.ts'
+import { mainRemote } from './main-remote.ts'
 import { render } from './client/render.ts'
 import { terminal } from './client/terminal.ts'
 import { versions } from './client/versions.ts'
@@ -32,7 +32,6 @@ import { warnings } from './host/warnings.ts'
 import { restartGuard, restartProcess } from './host/commands/restart.ts'
 import { restartNote } from './host/restart-note.ts'
 import { jobs } from './host/jobs.ts'
-import { liveFiles } from './host/live-file.ts'
 import { models } from './host/models.ts'
 import { modelsDev } from './host/models-dev.ts'
 import { modelWatch } from './host/model-watch.ts'
@@ -42,12 +41,9 @@ import { version } from './host/version.ts'
 import { marksWorker } from './host/marks-worker.ts'
 import { paths } from './host/paths.ts'
 import { toolView } from './client/tool-view.ts'
-import { secrets } from './host/secrets.ts'
 import { plugins } from './host/plugins.ts'
 import { theme } from './host/commands/theme.ts'
 import { pluginReports } from './host/plugin-reports.ts'
-import { pluginSyncClient } from './host/plugin-sync-client.ts'
-import { pluginSyncReview } from './host/plugin-sync-review.ts'
 import { server } from './host/server.ts'
 import { serverLog } from './host/server-log.ts'
 import { tabs } from './host/tabs.ts'
@@ -331,61 +327,20 @@ async function auth(count = 1): Promise<number> {
 	return 0
 }
 
-// `./run -r [host]` (task tr): the terminal follows a remote host over
-// its web endpoint, logging in with a one-time code the first time; the
-// host and its token are kept in secrets/remote.ason (0600).
-async function remote(typed: string | undefined): Promise<void> {
-	paths.init()
-	secrets.migrate(['state/remote.ason'])
-	let saved = secrets.file<Saved>(join(paths.secretsDir(), 'remote.ason'), { last: '', tokens: {} }, { watch: false })
-	let origin: string
-	let token: string
-	try {
-		;({ origin, token } = await remoteClient.signIn(
-			typed,
-			saved,
-			(q) => prompt(q),
-			(text) => process.stderr.write(text),
-		))
-	} catch (e: any) {
-		process.stderr.write(`hal: ${e?.message ?? e}\n`)
-		process.exit(1)
-	}
-	liveFiles.save(saved)
-	process.stderr.write(`Connecting to ${origin}…\n`)
-	main.initTerminal(origin)
-	// This process runs this home's plugins: their notices show here, and
-	// portable ones are compared with the host's (tasks zh7, b81).
-	pluginReports.deliver = (event) => main.onEvent(event)
-	pluginSyncReview.start(new URL(origin).host, (text) => ((appView.state.plugins = text), app.show()))
-	main.trackVersion()
-	remoteClient.start({
-		origin,
-		token,
-		onEvent: (event) => pluginSyncClient.event(event) || main.onEvent(event),
-		onState: (state) => (linkState.onState(state), pluginSyncClient.link(state)),
-		// Revoked: forget the token and say how to log in again.
-		loggedOut: () => {
-			let { [origin]: _, ...rest } = saved.tokens
-			saved.tokens = rest
-			liveFiles.save(saved)
-			terminal.leave()
-			process.stderr.write(`hal: ${origin} logged this terminal out; run ./run -r again to log in\n`)
-			terminal.state.io!.exit(1)
-		},
-	})
-}
-
-// `hal -p` (task gw): joins the host, or hosts without the web or
-// recovery while it runs, and exits with the turn's outcome.
+// `hal -p` (task gw): joins the local or remote (`-r`) host, or hosts
+// without the web or recovery locally, and exits with the turn's outcome.
 async function printMode(job: Extract<Args, { kind: 'print' }>): Promise<void> {
+	if (job.remote !== undefined) process.exit(await mainRemote.runPrint(job))
 	let cwd = resolve(job.dir ?? process.cwd())
 	if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) {
 		process.stderr.write(`hal: ${cwd} is not a directory\n`)
 		process.exit(2)
 	}
 	lifecycle.initHost()
-	let run = print.run({ ...job, cwd }, { out: (t) => process.stdout.write(t), err: (t) => process.stderr.write(t) })
+	let run = print.run(
+		{ ...job, cwd },
+		{ out: (t: string) => process.stdout.write(t), err: (t: string) => process.stderr.write(t) },
+	)
 	// No host: it hosts its own run in this process, and exits with it.
 	await link.start({
 		socketPath: server.socketPath(),
@@ -438,7 +393,7 @@ async function start(): Promise<void> {
 		process.stderr.write('hal needs a terminal\n')
 		process.exit(1)
 	}
-	if (parsed.kind === 'remote') return main.remote(parsed.host)
+	if (parsed.kind === 'remote') return mainRemote.runTerminal(parsed.host)
 	main.init()
 	perf.mark('init')
 	await main.joinHost(
@@ -511,7 +466,6 @@ export const main = {
 	shown,
 	joinHost,
 	auth,
-	remote,
 	printMode,
 	start,
 }

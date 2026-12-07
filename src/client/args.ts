@@ -14,6 +14,7 @@ export type Args = (
 	| {
 			kind: 'print'
 			prompt: string
+			remote?: string
 			dir?: string
 			model?: string
 			systemPrompt?: string
@@ -38,7 +39,8 @@ const help = `Usage:
     --steer | --soft-steer | --queue
                               delivery to a busy session (default: soft-steer)
     --keep                    keep the new tab open; not with --session
-  hal -r [host]               connect to a remote Hal (default: the last one)
+  hal -r [host]               connect to a remote Hal (default: the last one);
+                              also works with -p to run one prompt remotely
   hal serve [--port <n>]      run the foreground headless host;
                               --port: web only on port n, else exit
   hal auth [count]            print one-time login codes (default: 1, max: 100)
@@ -63,6 +65,7 @@ type Out = {
 	count?: number
 	prompt?: string
 	host?: string
+	remote?: string
 	dir?: string
 	model?: string
 	systemPrompt?: string
@@ -126,7 +129,9 @@ command('-p, --print <prompt>', 'print', () => {
 		out.noTrust = true
 	})
 })
-command('-r [host]', 'remote')
+arg('-r [host]', (out, host) => {
+	out.remote = host
+})
 command('serve', 'serve', () => {
 	arg('--port <1-65535>', (out, port) => {
 		out.port = /^\d+$/.test(port) && +port >= 1 && +port <= 65535 ? +port : fail(`--port needs 1-65535, got ${port}`)
@@ -167,8 +172,12 @@ function parse(argv: string[]): Args {
 				selected = selected ? fail(`${token} conflicts with ${selected.names[0]}`) : found
 				continue
 			}
-			let value = found.value ? argv[++i] : ''
-			if (found.value && (!value || value.startsWith('-'))) fail(`${token} needs ${found.value}`)
+			let optional = found.value?.startsWith('[')
+			let next = argv[i + 1]
+			let take = found.value && (!optional || (next !== undefined && !next.startsWith('-')))
+			let value = take ? argv[++i] : ''
+			if (found.value && !optional && (!value || value.startsWith('-'))) fail(`${token} needs ${found.value}`)
+			if (optional && take && !value) fail(`${token} needs ${found.value}`)
 			found.set!(out, value!)
 		}
 		// Bare command words count only without a flag command: in "hal -p help", help is the prompt.
@@ -182,12 +191,19 @@ function parse(argv: string[]): Args {
 			out.count =
 				/^\d+$/.test(operand) && +operand >= 1 && +operand <= 100 ? +operand : fail('auth count must be 1-100')
 		else if (operand) out[selected!.value!.slice(1, -1) as 'prompt' | 'host'] = operand
+		if (out.remote !== undefined) {
+			if (out.kind === 'terminal') {
+				out.kind = 'remote'
+				if (out.remote) out.host = out.remote
+				delete out.remote
+			} else if (out.kind !== 'print') fail('-r applies only to hal and hal -p')
+		}
 		for (let e of used)
 			if (e.within && e.within !== selected) fail(`${e.names[0]} applies only to hal ${e.within.names[0]}`)
-		if (out.noUser && !['terminal', 'serve', 'print'].includes(out.kind))
-			fail('--no-user applies only to hal, hal serve and hal -p')
-		if (out.anthropicUrl && !['terminal', 'serve', 'print'].includes(out.kind))
-			fail('--anthropic-url applies only to hal, hal serve and hal -p')
+		if (out.noUser && (!['terminal', 'serve', 'print'].includes(out.kind) || out.remote !== undefined))
+			fail('--no-user applies only to local hal, hal serve and hal -p')
+		if (out.anthropicUrl && (!['terminal', 'serve', 'print'].includes(out.kind) || out.remote !== undefined))
+			fail('--anthropic-url applies only to local hal, hal serve and hal -p')
 		if (out.session && out.keep) fail('--keep cannot be used with --session')
 		if (out.session && out.systemPrompt !== undefined) fail('--system-prompt cannot be used with --session')
 		if (out.session && out.noTrust) fail('--no-trust cannot be used with --session')

@@ -183,7 +183,7 @@ function handle(client: Client, command: unknown): void {
 	} catch (e: any) {
 		outcome = { refused: String(e?.message ?? e) }
 	}
-	// Undefined: act() answers when it is done.
+	// Undefined: act() already answered or will answer when it is done.
 	if (!outcome) return
 	let done = (outcome: Outcome) => {
 		if (c.id !== undefined && once.has(c.type)) host.remember(c.id, outcome)
@@ -305,7 +305,12 @@ function act(client: Client, c: Command): Outcome | Promise<Outcome> | undefined
 		return {}
 	}
 	if (c.type === 'get-auth-code') return { reply: webLinks.event(webAuth.issue()) }
-	if (!client.open.has(c.sessionId)) return { refused: 'session is not open on this connection' }
+	// Connection-local precondition: reject without remembering in
+	// host.state.done, so opening the session and retrying succeeds.
+	if (!client.open.has(c.sessionId)) {
+		host.reject(client, c, 'session is not open on this connection', c.sessionId)
+		return undefined
+	}
 	return sessionCommands.act(client, c)
 }
 

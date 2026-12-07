@@ -121,6 +121,10 @@ test('a wrong code is asked again, a right one is remembered, and a revoked toke
 	)
 	expect(again.token).not.toBe(first.token)
 	expect(saved.tokens[at]).toBe(again.token)
+
+	// Non-interactive signIn (no ask callback) uses a saved token and fails fast without one.
+	expect(await remote.signIn(undefined, saved, undefined, () => {})).toEqual(again)
+	await expect(remote.signIn(at, { last: '', tokens: {} }, undefined, () => {})).rejects.toThrow('not logged in')
 })
 
 test('over the WebSocket the terminal gets the remote tabs, its commands are carried out, and revoking logs it out', async () => {

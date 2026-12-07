@@ -1,5 +1,5 @@
 {
-	version: 76,
+	version: 77,
 	changes: [
 		{
 			version: 2,
@@ -1464,6 +1464,26 @@
 					kind: 'compatible',
 					target: 'host/tools.SyntaxSpec.aliases',
 					description: 'Restored as before version 75'
+				}
+			]
+		},
+		{
+			version: 77,
+			changes: [
+				{
+					kind: 'rename',
+					from: 'main.main.remote',
+					to: 'main-remote.mainRemote.runTerminal'
+				},
+				{
+					kind: 'compatible',
+					target: 'client/args.Args',
+					description: 'Print variant adds optional remote host field'
+				},
+				{
+					kind: 'compatible',
+					target: 'client/print.print.runRemote',
+					description: 'Runs one prompt over a remote WebSocket connection'
 				}
 			]
 		}

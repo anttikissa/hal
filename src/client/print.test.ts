@@ -145,3 +145,75 @@ test('print waits for asynchronous tabs, defaults to soft-steer, and rejects unk
 		expect(err).toEqual(['hal: no session 99\n'])
 	})
 })
+
+test('remote print resolves cwd from remote home, expands ~, and keeps absolute -d', async () => {
+	await harness({ prompt: 'hi' }, async ({ run, sent, event }) => {
+		run.begin()
+		expect(sent).toEqual([])
+		event({ type: 'home', path: '/Users/alice' })
+		expect(sent[0]).toMatchObject({ type: 'tab-new', cwd: '/Users/alice' })
+	})
+	await harness({ prompt: 'hi', dir: '~/work/app' }, async ({ run, sent, event }) => {
+		event({ type: 'home', path: '/Users/alice' })
+		run.begin()
+		expect(sent[0]).toMatchObject({ type: 'tab-new', cwd: '/Users/alice/work/app', trust: true })
+	})
+	await harness({ prompt: 'hi', dir: '/opt/proj' }, async ({ run, sent }) => {
+		run.begin()
+		expect(sent[0]).toMatchObject({ type: 'tab-new', cwd: '/opt/proj', trust: true })
+	})
+	await harness({ prompt: 'hi' }, async ({ run, sent, event }) => {
+		run.begin()
+		event(tabs)
+		expect(sent[0]).toMatchObject({ type: 'tab-new', cwd: '/tmp' })
+	})
+})
+
+test('print recovers a completed or in-progress turn from a reconnect snapshot', async () => {
+	// Completed while disconnected: snapshot carries the prompt, reply and turn_end.
+	await harness({ prompt: 'build', cwd: '/tmp' }, async ({ run, sent, event, out }) => {
+		run.begin()
+		event({ type: 'ack', id: sent[0].id, tab: '07-bah' })
+		event({ type: 'snapshot', sessionId: '07-bah', snapshot: { meta: { model: 'fake/m1' } } as any })
+		let prompt = sent.find((s) => s.type === 'submit')
+		event({
+			type: 'snapshot',
+			sessionId: '07-bah',
+			snapshot: {
+				meta: { model: 'fake/m1' },
+				state: { type: 'idle' },
+				history: [
+					{ type: 'user', blocks: [{ type: 'text', text: 'build' }], command: prompt.id, ts: '' },
+					{ type: 'assistant', block: { type: 'text', text: 'planning' }, ts: '' },
+					{ type: 'assistant', block: { type: 'tool_call', id: 'c1', name: 'bash', input: {} }, ts: '' },
+					{ type: 'assistant', block: { type: 'text', text: 'Built ok.' }, ts: '' },
+					{ type: 'turn_end', status: 'completed', usage: { input: 0, output: 0 }, ts: '' },
+				],
+			} as any,
+		})
+		expect(await run.done).toBe(0)
+		expect(out).toEqual(['Built ok.\n'])
+	})
+
+	// Still streaming on reconnect: snapshot restores live text and later deltas append cleanly.
+	await harness({ prompt: 'build', cwd: '/tmp' }, async ({ run, sent, event, out }) => {
+		run.begin()
+		event({ type: 'ack', id: sent[0].id, tab: '07-bah' })
+		event({ type: 'snapshot', sessionId: '07-bah', snapshot: { meta: { model: 'fake/m1' } } as any })
+		let prompt = sent.find((s) => s.type === 'submit')
+		event({
+			type: 'snapshot',
+			sessionId: '07-bah',
+			snapshot: {
+				meta: { model: 'fake/m1' },
+				state: { type: 'running', phase: 'streaming' },
+				history: [{ type: 'user', blocks: [{ type: 'text', text: 'build' }], command: prompt.id, ts: '' }],
+				turn: { provider: 'test', blocks: [{ type: 'text', text: 'Hello ' }], usage: { input: 0, output: 0 } },
+			} as any,
+		})
+		event({ type: 'stream', sessionId: '07-bah', event: { type: 'text', text: 'world' } })
+		event({ type: 'turn-end', sessionId: '07-bah', status: 'completed' })
+		expect(await run.done).toBe(0)
+		expect(out).toEqual(['Hello world\n'])
+	})
+})

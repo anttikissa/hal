@@ -3,7 +3,12 @@ import { expect, test } from 'bun:test'
 import { connection } from '../common/connection.ts'
 import { calls, client, created, until, useHost } from '../host/host-fixture.test.ts'
 import { host } from '../host/host.ts'
+import { paths } from '../host/paths.ts'
+import { server } from '../host/server.ts'
+import { web } from '../host/web.ts'
+import { webAuth } from '../host/web-auth.ts'
 import { print } from './print.ts'
+import { remote } from './remote.ts'
 
 useHost()
 
@@ -89,5 +94,52 @@ test('print new tab autocloses after its first prompt, while --keep stays open',
 			connection.send = send
 			conn.close()
 		}
+	}
+})
+
+test('print.runRemote runs one prompt over WebSocket and logs out if revoked', async () => {
+	let origPort = web.port
+	web.port = () => 0
+	paths.init()
+	await server.serve()
+	web.start()
+	let at = `http://127.0.0.1:${web.state.server!.port}`
+	try {
+		let { token } = await remote.signIn(
+			at,
+			{ last: '', tokens: {} },
+			() => webAuth.issue(),
+			() => {},
+		)
+		let out: string[] = []
+		let err: string[] = []
+		let done = print.runRemote(
+			{ prompt: 'remote hello', dir: '/tmp' },
+			{ origin: at, token, onLogout: () => {} },
+			{ out: (s) => out.push(s), err: (s) => err.push(s) },
+		)
+		await until(() => calls.length === 1)
+		calls[0]!.push({ type: 'text', text: 'remote reply' }, { type: 'done', reason: 'end' })
+		expect(await done).toBe(0)
+		expect(out).toEqual(['remote reply\n'])
+		expect(err).toEqual([])
+
+		// Revoking mid-turn exits 1 and runs onLogout.
+		let loggedOut = 0
+		let err2: string[] = []
+		let done2 = print.runRemote(
+			{ prompt: 'second', dir: '/tmp' },
+			{ origin: at, token, onLogout: () => loggedOut++ },
+			{ out: () => {}, err: (s) => err2.push(s) },
+		)
+		await until(() => calls.length === 2)
+		web.revoke()
+		expect(await done2).toBe(1)
+		expect(loggedOut).toBe(1)
+		expect(err2.join('')).toContain('logged this client out')
+	} finally {
+		connection.stop()
+		await server.stop()
+		web.port = origPort
 	}
 })

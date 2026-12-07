@@ -87,8 +87,8 @@ function transport(
 }
 
 // Connects, and reconnects with backoff whenever the socket drops.
-function start(opts: LinkOptions): void {
-	void connection.start({
+function start(opts: LinkOptions): Promise<void> {
+	return connection.start({
 		transport: wsLink.transport(opts.dial, opts.reload, opts.authorized, opts.onMessage),
 		onEvent: opts.onEvent,
 		onState: opts.onState,

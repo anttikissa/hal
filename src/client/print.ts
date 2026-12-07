@@ -1,16 +1,20 @@
 // `hal -p`: runs one user prompt in a new or existing session, then
 // prints its turn's final answer on stdout. The inbox receipt names the
 // turn that owns the prompt, so a queued prompt never returns the reply
-// of another running turn.
-// Tasks: gw, 81y.
+// of another running turn. Works locally or against a remote host (`-r`),
+// recovering from reconnect snapshots if the link drops mid-turn.
+// Tasks: gw, 81y, tr.
 
 import { connection } from '../common/connection.ts'
 import type { Delivery, Event } from '../common/protocol.ts'
+import type { Snapshot } from '../common/snapshot.ts'
 import { summary } from '../common/summary.ts'
+import { remote } from './remote.ts'
 
 type Job = {
 	prompt: string
-	cwd: string
+	// Resolved local cwd; omitted on remote runs so the host's home resolves `-d`.
+	cwd?: string
 	dir?: string
 	model?: string
 	systemPrompt?: string
@@ -22,7 +26,14 @@ type Job = {
 }
 type Out = { out(text: string): void; err(text: string): void }
 
-// begin() once connected; tabs may arrive asynchronously afterward.
+function remoteCwd(dir: string | undefined, base: string): string {
+	let root = base.replace(/\/+$/, '')
+	if (!dir || dir === '~') return base
+	if (dir.startsWith('~/')) return `${root}${dir.slice(1)}`
+	return dir.startsWith('/') ? dir : `${root}/${dir}`
+}
+
+// begin() once connected; tabs and home may arrive asynchronously afterward.
 // All requests use connection ids, preserving ordinary user provenance.
 function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; done: Promise<number> } {
 	let finish!: (code: number) => void
@@ -37,6 +48,7 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 		settled = false,
 		noUser = false
 	let targets: { tabs: string[]; sessions: string[] } | undefined
+	let remoteHome: string | undefined
 	let text = '',
 		error = ''
 	let end = (code: number) => {
@@ -48,6 +60,12 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 	let fail = (why: string, code = 1) => {
 		io.err(`hal: ${why}\n`)
 		end(code)
+	}
+	let finishTurn = (status: string, reason?: string) => {
+		if (status === 'completed') {
+			io.out(`${summary.answer(text).trim()}\n`)
+			end(summary.asks(text) ? 3 : 0)
+		} else fail(`turn ${status}${reason ? `: ${reason}` : ''}`)
 	}
 	let submit = () => {
 		promptId = connection.nextId()
@@ -78,17 +96,42 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 		id = connection.nextId()
 		connection.send({ type: 'open', sessionId: session, id })
 	}
-	// --no-user waits to hear the host leaves USER.md out (host-mode).
-	let begin = () => {
-		begun = true
+	// Reconnect mid-turn: recover our prompt's output or completion from the snapshot.
+	let recover = (snap: Snapshot) => {
+		let records = [...(snap.earlier ?? []), ...(snap.history ?? [])]
+		let at = records.findLastIndex((r) => r.type === 'user' && (r.command === promptId || r.inbox?.includes(promptId)))
+		if (at < 0) return
+		started = true
+		text = ''
+		error = ''
+		for (let r of records.slice(at + 1)) {
+			if (r.type === 'assistant' && r.block.type === 'tool_call') text = ''
+			else if (r.type === 'assistant' && r.block.type === 'text' && !r.block.naming) text += r.block.text
+			else if (r.type === 'output' && r.error) error = r.text
+			else if (r.type === 'turn_end') return finishTurn(r.status, r.error)
+		}
+		for (let b of snap.turn?.blocks ?? []) {
+			if (b.type === 'tool_call') text = ''
+			else if (b.type === 'text' && !b.naming) text += b.text
+		}
+		if (snap.state?.type === 'blocked' && snap.state.reason !== 'question') {
+			if (!job.session && !job.keep) connection.send({ type: 'tab-close', sessionId: session })
+			fail(error || snap.state.reason)
+		}
+	}
+	// --no-user waits for host-mode; remote new tabs wait for remote home if cwd is not absolute.
+	let launch = () => {
+		if (!begun || id || settled) return
 		if (job.noUser && !noUser) return
 		if (job.session) return target()
+		let cwd = job.cwd ?? (job.dir?.startsWith('/') ? job.dir : remoteHome ? remoteCwd(job.dir, remoteHome) : undefined)
+		if (cwd === undefined) return
 		id = connection.nextId()
 		// -d trusts its project for this run; --no-trust overrides (task tzr).
 		let trust = job.noTrust ? false : job.dir !== undefined || undefined
 		connection.send({
 			type: 'tab-new',
-			cwd: job.cwd,
+			cwd,
 			interactive: false,
 			autoclose: !job.keep,
 			trust,
@@ -96,17 +139,29 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 			id,
 		})
 	}
+	let begin = () => {
+		if (begun) return
+		begun = true
+		launch()
+	}
 	let onEvent = (e: Event) => {
 		if (settled) return
+		if (e.type === 'home') {
+			remoteHome = e.path
+			launch()
+			return
+		}
 		if (e.type === 'host-mode' && job.noUser) {
 			if (!e.noUser)
 				return fail('--no-user: another Hal process hosts this home with USER.md; quit it or drop --no-user', 2)
 			noUser = true
-			return begun && !id ? begin() : undefined
+			launch()
+			return
 		}
 		if (e.type === 'tabs') {
 			targets = { tabs: e.tabs.map((t) => t.id), sessions: e.sessions ?? targets?.sessions ?? e.tabs.map((t) => t.id) }
-			if (job.session) target()
+			if (remoteHome === undefined) remoteHome = e.tabs[0]?.cwd ?? '/'
+			launch()
 			return
 		}
 		if (e.type === 'warning') return io.err(`hal: ${e.text}\n`)
@@ -126,6 +181,7 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 		}
 		if (e.type === 'ack' && e.id === probeId && !promptId) return submit()
 		if (!('sessionId' in e) || e.sessionId !== session) return
+		if (e.type === 'snapshot' && promptId) return recover(e.snapshot)
 		if (e.type === 'snapshot' && !promptId && !modelId && (job.session || !job.model)) {
 			// Without a default model a new tab is the intro, which only asks.
 			if (job.session || e.snapshot.meta.model !== 'hal/intro') return opened()
@@ -153,12 +209,33 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 		else if (e.type === 'state' && e.state.type === 'blocked' && e.state.reason !== 'question') {
 			if (!job.session && !job.keep) connection.send({ type: 'tab-close', sessionId: session })
 			fail(error || e.state.reason)
-		} else if (e.type === 'turn-end' && e.status === 'completed') {
-			io.out(`${summary.answer(text).trim()}\n`)
-			end(summary.asks(text) ? 3 : 0)
-		} else if (e.type === 'turn-end') fail(`turn ${e.status}${e.error ? `: ${e.error}` : ''}`)
+		} else if (e.type === 'turn-end') finishTurn(e.status, e.error)
 	}
 	return { onEvent, begin, done }
 }
 
-export const print = { run }
+// Runs one prompt over a remote WebSocket connection, stopping the
+// link on completion or if the remote host revokes the login token.
+async function runRemote(
+	job: Job,
+	opts: { origin: string; token: string; onLogout: () => void },
+	io: Out,
+): Promise<number> {
+	let r = print.run(job, io)
+	let { promise: revoked, resolve: logout } = Promise.withResolvers<number>()
+	let connected = remote.start({
+		origin: opts.origin,
+		token: opts.token,
+		onEvent: r.onEvent,
+		loggedOut: () => {
+			opts.onLogout()
+			io.err(`hal: ${opts.origin} logged this client out; run hal -r again to log in\n`)
+			logout(1)
+		},
+	})
+	let code = await Promise.race([revoked, connected.then(() => (r.begin(), r.done))])
+	connection.stop()
+	return code
+}
+
+export const print = { run, runRemote }

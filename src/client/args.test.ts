@@ -33,6 +33,26 @@ test('known forms parse, print options in any order', () => {
 	expect(args.parse(['serve', '--port', '9001'])).toEqual({ kind: 'serve', port: 9001 })
 	expect(args.parse(['-r'])).toEqual({ kind: 'remote' })
 	expect(args.parse(['-r', 'example.com'])).toEqual({ kind: 'remote', host: 'example.com' })
+	expect(args.parse(['-r', 'example.com', '-p', 'do stuff'])).toEqual({
+		kind: 'print',
+		remote: 'example.com',
+		prompt: 'do stuff',
+	})
+	expect(args.parse(['-p', 'do stuff', '-r', 'example.com', '-s', '28-roy', '--queue'])).toEqual({
+		kind: 'print',
+		remote: 'example.com',
+		prompt: 'do stuff',
+		session: '28-roy',
+		delivery: 'queue',
+	})
+	expect(args.parse(['-r', '-p', 'do stuff', '-d', '~/x', '--keep'])).toEqual({
+		kind: 'print',
+		remote: '',
+		prompt: 'do stuff',
+		dir: '~/x',
+		keep: true,
+	})
+	expect(args.parse(['-p', 'do stuff', '-r'])).toEqual({ kind: 'print', remote: '', prompt: 'do stuff' })
 	expect(args.parse(['-p', 'Tee raportti', '-d', '~/x', '-m', 'opus-5.5'])).toEqual({
 		kind: 'print',
 		prompt: 'Tee raportti',
@@ -101,6 +121,12 @@ test('declarations reject duplicate aliases, missing values and wrong modes', ()
 		['auth', '--model', 'opus'],
 		['--dir', 'a'],
 		['-r', '-'],
+		['-r', ''],
+		['-r', 'example.com', '-p', 'hi', '--no-user'],
+		['-r', 'example.com', '-p', 'hi', '--anthropic-url', 'http://localhost:1'],
+		['-r', 'example.com', 'serve'],
+		['serve', '-r', 'example.com'],
+		['-p', '-r', 'example.com'],
 		['serve', '--port', '1.5'],
 		['serve', '--port', '65536'],
 		['serve', '--port', 'no'],

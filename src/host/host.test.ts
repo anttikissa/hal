@@ -166,6 +166,25 @@ test('a refused command is rejected with its id, again when repeated', async () 
 	expect(a.of('ack')).toEqual([])
 })
 
+// Invariant: connection-local preconditions ("session is not open on this
+// connection") are rejected without entering host.state.done, so opening
+// the session and retrying with the same id succeeds.
+test('a command refused because the session was not open succeeds once opened', async () => {
+	let owner = client()
+	let id = created(owner)
+	let other = client()
+	other.conn.send({ type: 'submit', sessionId: id, text: 'hello', id: 'c2' })
+	expect(other.of('rejected')).toEqual([
+		{ type: 'rejected', sessionId: id, id: 'c2', command: 'submit', reason: 'session is not open on this connection' },
+	])
+	other.conn.send({ type: 'open', sessionId: id })
+	await until(() => other.of('snapshot').length === 1)
+	other.conn.send({ type: 'submit', sessionId: id, text: 'hello', id: 'c2' })
+	expect(other.of('ack').map((e) => e.id)).toEqual(['c2'])
+	await until(() => calls.length === 1)
+	expect((await records(id)).filter((r) => r.type === 'user').length).toBe(1)
+})
+
 test('a submit resent to the next host after a restart is not submitted again', async () => {
 	let a = client()
 	let id = created(a)

@@ -85,7 +85,7 @@ async function valid(at: string, token: string): Promise<boolean> {
 async function signIn(
 	typed: string | undefined,
 	saved: Saved,
-	ask: (question: string) => string | null,
+	ask: ((question: string) => string | null) | undefined,
 	say: (text: string) => void,
 ): Promise<{ origin: string; token: string }> {
 	if (!typed && !saved.last) throw new Error('no remembered host; use ./run -r <host>')
@@ -105,8 +105,9 @@ async function signIn(
 		}
 	}
 	if (!token) await remote.probe(at)
+	if (!token && !ask) throw new Error(`not logged in to ${at}; run hal -r ${typed || at} interactively`)
 	while (!token) {
-		let code = ask(`One-time code for ${at} (/auth or hal auth there):`)?.trim()
+		let code = ask!(`One-time code for ${at} (/auth or hal auth there):`)?.trim()
 		if (!code) throw new Error('login canceled')
 		token = await remote.login(at, code)
 		if (!token) say('Wrong or expired code.\n')
@@ -131,10 +132,10 @@ function start(opts: {
 	origin: string
 	token: string
 	onEvent: (event: Event) => void
-	onState: (state: LinkState) => void
+	onState?: (state: LinkState) => void
 	loggedOut: () => void
-}): void {
-	wsLink.start({
+}): Promise<void> {
+	return wsLink.start({
 		dial: () => remote.dial(opts.origin, opts.token),
 		reload: opts.loggedOut,
 		authorized: () => remote.valid(opts.origin, opts.token),
