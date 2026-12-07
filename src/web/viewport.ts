@@ -32,6 +32,7 @@ function css(box: Box): Record<string, string> {
 function sync(source: Source | undefined, style: Pick<CSSStyleDeclaration, 'setProperty'>): () => void {
 	if (!source) return () => {}
 	let write = () => {
+		if (!(source.width > 0 && source.height > 0)) return
 		for (let [k, v] of Object.entries(css(source))) style.setProperty(k, v)
 	}
 	write()

@@ -40,6 +40,23 @@ browserTest(
 			await b.call('Network.setCookie', { ...(await cookieParts()), url: base() })
 			await b.call('Page.navigate', { url: `${base()}/${id}` })
 			await b.waitFor(`document.querySelector('main')?.innerText.includes('reply 149')`)
+			let before = await b.evaluate(`(async () => {
+				let main = document.querySelector('.Transcript'); main.scrollTop -= 300;
+				await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+				window.readingPlace = () => {
+					let rect = main.getBoundingClientRect();
+					let row = document.elementFromPoint(rect.left + 20, rect.top + 10)?.closest('[data-scroll-key]');
+					return [row?.dataset.scrollKey, row?.getBoundingClientRect().top, rect.height, document.querySelector('textarea').getBoundingClientRect().top];
+				}; return readingPlace();
+			})()`)
+			expect(before[0]).toBeTruthy()
+			let after = await b.evaluate(`(async () => {
+				Object.defineProperty(visualViewport, 'height', { configurable: true, value: -59 });
+				visualViewport.dispatchEvent(new Event('resize'));
+				await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+				let at = readingPlace(); delete visualViewport.height; visualViewport.dispatchEvent(new Event('resize')); return at;
+			})()`)
+			expect(after).toEqual(before)
 			let walk = (dir: number) =>
 				b.evaluate(`(async () => {
 				let main = document.querySelector('.Transcript'), frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
