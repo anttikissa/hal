@@ -7,7 +7,7 @@ const newest = new Intl.Collator('en', { numeric: true })
 function select(input: string, ids: string[]): string | undefined {
 	let family = modelAliases.families[input] ?? input
 	if (!/^[a-z]+$/.test(family)) return undefined
-	let pattern = ['sol', 'astra', 'luna', 'terra', 'neon'].includes(family)
+	let pattern = ['sol', 'astra', 'luna', 'terra', 'neon', 'hydrogen'].includes(family)
 		? new RegExp(`^(?:gpt-|gemini-)?(\\d+(?:[.-]\\d+)*)-${family}$|^${family}-(\\d+(?:[.-]\\d+)*)$`, 'i')
 		: new RegExp(
 				`^(?:claude-)?${family}[-_]?[kmv]?(\\d+(?:[.-]\\d+)*)${['glm', 'qwen', 'kimi', 'deepseek', 'minimax'].includes(family) ? '(?:-(?<tier>(?:max|pro|plus|flash|mini|air)(?:-prime|-\\d{4})?|prime))?' : ''}$`,

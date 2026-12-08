@@ -182,6 +182,7 @@ function resolve(input: string): { id?: string; login?: string } {
 		![
 			'sol',
 			'neon',
+			'hydrogen',
 			'opus',
 			'astra',
 			'luna',
@@ -204,7 +205,7 @@ function resolve(input: string): { id?: string; login?: string } {
 			? 'openai'
 			: ['opus', 'sonnet', 'fable', 'haiku'].includes(family)
 				? 'anthropic'
-				: family === 'neon'
+				: family === 'neon' || family === 'hydrogen'
 					? 'agy'
 					: family === 'jev'
 						? 'openrouter'

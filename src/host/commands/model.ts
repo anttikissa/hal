@@ -43,6 +43,7 @@ export const command: SlashCommand & { levels(id: string): string[] } = {
 				'terra',
 				'gemini',
 				'neon',
+				'hydrogen',
 				'kimi',
 				'qwen',
 				'deepseek',
