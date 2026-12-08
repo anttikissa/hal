@@ -43,7 +43,7 @@ time do not invent one. Colors remain the existing theme's responsibility.
 | Detached tool result | No invented call timestamp | Result marker and short output; headless reference. |
 | Answered/canceled question | No invented timestamp | Question/answer text, not live form controls. |
 | Turn end | No header | Completed ends absent; pause/error text remains visible. |
-| Context boundary | No header | Label between rules, deliberately not a message header. |
+| Context boundary | Shared one-row header | Plain single-row card on the web with no top rule (terminal keeps its centered horizontal rule). |
 
 ## Surrounding surfaces
 
