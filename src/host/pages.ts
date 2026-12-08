@@ -307,8 +307,7 @@ function kept<T>(id: string, key: string, compute: () => T): T {
 	if (m.kept?.size !== m.size) m.kept = { size: m.size, values: {} }
 	if (!(key in m.kept.values)) m.kept.values[key] = compute()
 	// A copy: the marks are a live file, saved when changed.
-	let value = m.kept.values[key]
-	return value === undefined ? value : JSON.parse(JSON.stringify(value))
+	return ason.parse(ason.stringify(m.kept.values[key])) as T
 }
 
 // The few records the session's state needs, oldest first: from them

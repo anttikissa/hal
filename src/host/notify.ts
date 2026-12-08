@@ -54,7 +54,8 @@ function asked(id: string): boolean {
 				: (m.answeredBy ?? [])
 			: pages.kept(id, 'asked', () => {
 					let v = { size: 0, inbox: {} } as Marks
-					pages.page(id).records.forEach((r, i) => turnMarks.asking(v, r, i))
+					let i = 0
+					for (let r of pages.rebased(id).current.values()) turnMarks.asking(v, r, i++)
 					return v.asking === undefined ? undefined : (v.answeredBy ?? [])
 				})
 	if (!open) return false

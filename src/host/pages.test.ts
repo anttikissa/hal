@@ -11,6 +11,7 @@ import { history } from './history.ts'
 import { host } from './host.ts'
 import { liveFiles } from './live-file.ts'
 import { marksWorker } from './marks-worker.ts'
+import { notify } from './notify.ts'
 import { paths } from './paths.ts'
 import { pages } from './pages.ts'
 import { sessions } from './sessions.ts'
@@ -62,6 +63,23 @@ test('older amendments drop the replaced turn from pages and keep state active',
 	let older = pages.page(id, tail.older, 10000)
 	expect(older.records.some((r) => r.n === target)).toBe(false)
 	expect(pages.essentials(id).filter((r) => r.type === 'user')).toHaveLength(1)
+})
+
+test('rebased tabs cache empty asked state and keep open questions past the page budget', () => {
+	let id = newSession()
+	turn(id, 0, 100)
+	let target = history.readSync(id)[0]!.n!
+	history.append(id, { type: 'user', blocks: [{ type: 'text', text: 'changed' }], replaces: true, amends: target })
+	expect(notify.asked(id)).toBe(false)
+	expect(notify.asked(id)).toBe(false)
+	pages.reset()
+	expect(notify.asked(id)).toBe(false)
+	history.append(id, { type: 'assistant', block: { type: 'text', text: 'Ready?\n<question>Ready?</question>' } })
+	history.append(id, { type: 'turn_end', status: 'completed', usage: { input: 1 } })
+	history.append(id, { type: 'output', text: text(pages.budget + 1024) })
+	expect(notify.asked(id)).toBe(true)
+	pages.reset()
+	expect(notify.asked(id)).toBe(true)
 })
 
 test('an amendment stays in the file: readers never read what it left out, and its undo brings it back', () => {
