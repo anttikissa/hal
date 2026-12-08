@@ -46,7 +46,7 @@ function apply(
 	let meta = sessions.open(id)
 	let changes = (records: HistoryRecord[]) => replay.current(records).filter((r) => r.type === 'change')
 	let settingEdits = JSON.stringify(changes(raw)) !== JSON.stringify(changes(current))
-	let settings = settingEdits ? sessionSettings.project(meta, current) : undefined
+	let settings = settingEdits ? sessionSettings.project(meta, current, raw) : undefined
 	let contextChanged =
 		settings !== undefined &&
 		(meta.cwd !== settings.cwd ||

@@ -221,15 +221,58 @@ test('committed settings recover after metadata synchronization fails without re
 	expect(history.readSync(id).filter((r) => r.type === 'change')).toHaveLength(0)
 })
 
-test('missing starting state refuses setting surgery without migration but permits notice edits', () => {
+test('sessions without startingState rebase setting changes from history and recover after sync failure', () => {
 	seed()
-	delete sessions.open(id).startingState
-	let transition = history.append(id, { type: 'change', cwd: '/new', previous: { cwd: '/' } })
-	let note = history.append(id, { type: 'notice', text: 'Original note' })
-	expect(() => rebases.apply(id, { base: note.n!, drop: [transition.n!], edit: [] })).toThrow('no starting state')
-	expect(history.readSync(id).at(-1)?.n).toBe(note.n)
-	rebases.apply(id, { base: note.n!, drop: [], edit: [{ n: note.n!, text: 'Edited note' }] })
+	let meta = sessions.open(id)
+	delete meta.startingState
+	// Ancient changes (no previous) plus newer changes (with previous): dropping the latest restores the prior change.
+	history.append(id, { type: 'change', model: 'fake/a' })
+	let prevModel = history.append(id, { type: 'change', model: 'fake/b', previous: { model: 'fake/a' } })
+	let lastModel = history.append(id, { type: 'change', model: 'fake/c', previous: { model: 'fake/b' } })
+	let cwdChange = history.append(id, { type: 'change', cwd: '/new', previous: { cwd: '/' } })
+	Object.assign(meta, { cwd: '/new', previousCwd: '/', model: 'fake/c' })
+	liveFiles.save(meta)
+
+	// Dropping lastModel restores prevModel; dropping cwdChange restores its recorded previous.cwd.
+	let base = cwdChange.n!
+	rebases.apply(id, { base, drop: [lastModel.n!, cwdChange.n!], edit: [] })
+	expect(sessions.open(id)).toMatchObject({ cwd: '/', model: 'fake/b', autoclose: false })
+	expect(sessions.open(id).previousCwd).toBeUndefined()
 	expect(sessions.open(id).startingState).toBeUndefined()
+
+	// Undo restores the dropped settings cleanly.
+	rebases.apply(id, { base, drop: [], edit: [] }, history.readSync(id).at(-1)!.n)
+	expect(sessions.open(id)).toMatchObject({ cwd: '/new', previousCwd: '/', model: 'fake/c', autoclose: false })
+
+	// Dropping all model changes including an ancient record without previous still succeeds, keeping current model.
+	let allModels = history
+		.readSync(id)
+		.filter((r) => r.type === 'change' && r.model !== undefined)
+		.map((r) => r.n!)
+	expect(allModels).toContain(prevModel.n!)
+	let base2 = history.readSync(id).at(-1)!.n!
+	rebases.apply(id, { base: base2, drop: allModels, edit: [] })
+	expect(sessions.open(id)).toMatchObject({ cwd: '/new', previousCwd: '/', model: 'fake/c', autoclose: false })
+
+	// Crash recovery after sync failure uses replacesFile when startingState is absent.
+	let save = liveFiles.save
+	liveFiles.save = (data, options) => {
+		if (options?.durable) return save(data, options)
+		throw new Error('metadata disk full at session.ason')
+	}
+	try {
+		let base3 = history.readSync(id).at(-1)!.n!
+		expect(() => rebases.apply(id, { base: base3, drop: [cwdChange.n!], edit: [] })).toThrow(
+			/settings synchronization failed/,
+		)
+	} finally {
+		liveFiles.save = save
+	}
+	Object.assign(sessions.open(id), { cwd: '/new', previousCwd: '/' })
+	liveFiles.save(sessions.open(id))
+	sessions.close(id)
+	expect(sessions.open(id).cwd).toBe('/')
+	expect(sessions.open(id).previousCwd).toBeUndefined()
 })
 
 test('dropped signed blocks are never expanded', async () => {
