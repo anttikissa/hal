@@ -21,9 +21,13 @@ function follow(m: Marks, r: HistoryRecord, offset: number): void {
 		// A turn end is the turn's last record; it closes only a turn's
 		// question (forms.open), so the last answer is kept apart.
 		if (r.type === 'answer') m.answer = offset
-		if (r.type === 'turn_end') m.ended = offset
+		if (r.type === 'turn_end') {
+			m.ended = offset
+			if (r.context) m.context = offset
+		}
 		if (r.type === 'turn_end' || r.question === m.turnQuestion) m.turn = offset
-	} else if (r.type === 'inbox' && r.withdrawn) delete m.inbox[r.id]
+	} else if (r.type === 'compact' || r.type === 'reset') delete m.context
+	else if (r.type === 'inbox' && r.withdrawn) delete m.inbox[r.id]
 	// Every record of a message: an edit keeps the place of the first.
 	else if (r.type === 'inbox') m.inbox[r.id] = [...[m.inbox[r.id] ?? []].flat(), offset]
 	else if (
@@ -61,6 +65,7 @@ function picked(m: Marks): number[] {
 				m.question,
 				m.answer,
 				m.ended,
+				m.context,
 				m.turn,
 				m.prompt,
 				...Object.values(m.inbox).flat(),

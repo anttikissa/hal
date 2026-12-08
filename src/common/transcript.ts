@@ -370,7 +370,7 @@ function fromSnapshot(snapshot: Snapshot): Transcript {
 	for (let r of [...early, ...history]) {
 		if (replay.isPrompt(r)) prompt = items.length
 		if (r.type === 'answer') items = transcript.answered(items, r)
-		else if (r.type === 'rebase' && !r.quiet)
+		else if (r.type === 'rebase' && !r.quiet && !r.hidden)
 			items.push(
 				...transcript.keyed(
 					[{ type: 'divider', text: rebaseDisplay.text(r, snapshot.history), ts: r.ts }],

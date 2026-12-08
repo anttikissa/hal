@@ -189,6 +189,7 @@ export type HistoryRecord = Numbered &
 				transition?: string
 				contextChanged?: true
 				quiet?: true
+				hidden?: true
 				applied?: true
 				text?: string
 				replacesFile?: string
@@ -421,45 +422,7 @@ function lastPrompt(records: HistoryRecord[]): number {
 // Inbox messages a dropped prompt delivered leave with it: the edit
 // replaced them, so they never wait again.
 function current(records: HistoryRecord[]): HistoryRecord[] {
-	records = records.filter((r) => r.inactive === undefined)
-	let materialized = new Set(records.flatMap((r) => (r.type === 'notice' && r.source !== undefined ? [r.source] : [])))
-	if (materialized.size)
-		records = records.map((r) => (materialized.has(r.n!) && !r.noticeSuppressed ? { ...r, noticeSuppressed: true } : r))
-	records = rebase.latest(records)
-	if (!records.some((r) => r.type === 'rebase' || (r.type === 'user' && r.replaces))) return records
-	let out: HistoryRecord[] = []
-	for (let r of records) {
-		if (r.type === 'rebase') {
-			if (!r.applied) out = rebase.apply(out, r)
-			continue
-		}
-		if (r.type === 'user' && r.replaces) {
-			let target = r.amends
-			let at = target === undefined ? replay.lastPrompt(out) : out.findIndex((x) => x.n === target)
-			let { replaces: _replaces, ...projected } = r
-			if (at >= 0) {
-				if (target === undefined && out[at]!.n !== undefined) projected.amends = out[at]!.n
-				let delivered = new Set(out.slice(at).flatMap((x) => (x.type === 'user' ? (x.inbox ?? []) : [])))
-				out = [
-					...out.slice(0, at),
-					...out
-						.slice(at)
-						.filter(
-							(x) =>
-								x.type === 'inbox' ||
-								x.type === 'answer' ||
-								x.type === 'notice' ||
-								x.type === 'change' ||
-								(x.type === 'output' && x.change !== undefined),
-						),
-				]
-				if (delivered.size) out = out.filter((x) => x.type !== 'inbox' || !delivered.has(x.id))
-			}
-			r = projected
-		}
-		out.push(r)
-	}
-	return out
+	return rebase.project(records).filter((r) => r.type !== 'rebase')
 }
 
 // The records of turns alone: without slash commands, what they said,

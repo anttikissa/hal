@@ -7,17 +7,18 @@ import { diff } from '../common/diff.ts'
 
 function text(snapshot: RebaseRows, plan: RebasePlan, paused = false, continuation?: 'prompt' | 'unfinished'): string {
 	let groups = rebase.groups(snapshot.records)
-	let drops = new Set(plan.drop.flatMap((n) => [...(groups.get(n) ?? [n])])),
-		runs: number[][] = [],
-		last = -2
-	// Consecutive dropped entries as one range: '43-95 (40 entries), t104'.
-	snapshot.rows.forEach((row, i) => {
-		if (!row.ns.some((n) => drops.has(n))) return
-		if (i === last + 1) runs.at(-1)!.push(row.n)
-		else runs.push([row.n])
-		last = i
-	})
-	let count = runs.reduce((sum, run) => sum + run.length, 0),
+	let drops = new Set(plan.drop.flatMap((n) => [...(groups.get(n) ?? [n])]))
+	let ids = snapshot.rows
+		.filter((row) => row.ns.some((n) => drops.has(n)))
+		.map((row) => row.n)
+		.sort((a, b) => a - b)
+	// Compress only strictly consecutive numeric IDs, never across a gap.
+	let runs: number[][] = []
+	for (let n of ids) {
+		if (runs.length && n === runs.at(-1)!.at(-1)! + 1) runs.at(-1)!.push(n)
+		else runs.push([n])
+	}
+	let count = ids.length,
 		entries = (k: number) => `${k} ${k === 1 ? 'entry' : 'entries'}`
 	let id = (n: number) => rebaseRows.cardOf(snapshot.rows, n)
 	let ranges = runs.map((run) => (run.length === 1 ? id(run[0]!) : `${run[0]}-${run.at(-1)} (${entries(run.length)})`))

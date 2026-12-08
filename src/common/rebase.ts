@@ -1,7 +1,8 @@
 // Lets the user drop or edit earlier context without rewriting history:
 // each rebase is appended. Numbers refer to records, never positions.
-import type { HistoryRecord } from './replay.ts'
+import { replay, type HistoryRecord } from './replay.ts'
 import { ason } from './ason.ts'
+import { commandCards } from './command-cards.ts'
 import { modelNotices } from './model-notices.ts'
 
 export type RebasePlan = { base: number; drop: number[]; edit: { n: number; text: string }[] }
@@ -40,6 +41,7 @@ function groups(records: HistoryRecord[]): Map<number, Set<number>> {
 			for (let id of r.inbox ?? []) join([r.n, ...(inboxRecords.get(id) ?? [])])
 		}
 	let calls = new Map<string, number>(),
+		questions = new Map<string, number>(),
 		round: number[] = [],
 		signed = false,
 		command: number | undefined
@@ -50,10 +52,12 @@ function groups(records: HistoryRecord[]): Map<number, Set<number>> {
 	}
 	for (let r of records) {
 		if (r.type === 'assistant' && r.n !== undefined) {
+			if (commandCards.breaksCommand(r)) command = undefined
 			round.push(r.n)
 			if (r.block.type === 'thinking' && (r.block.signature || r.block.signatureBlob)) signed = true
 			if (r.block.type === 'tool_call') calls.set(r.block.id, r.n)
 		} else if (r.type === 'user') {
+			if (commandCards.breaksCommand(r)) command = undefined
 			flush()
 			for (let b of r.blocks)
 				if (b.type === 'tool_result') {
@@ -61,13 +65,23 @@ function groups(records: HistoryRecord[]): Map<number, Set<number>> {
 					if (n !== undefined && r.n !== undefined) join([n, r.n])
 					calls.delete(b.id)
 				}
-			if (r.blocks.some((b) => b.type === 'text')) {
-				calls.clear()
-				command = undefined
-			}
-		} else if (r.type === 'command') command = r.n
-		else if (r.type === 'output' && !r.change && command !== undefined && r.n !== undefined) join([command, r.n])
-		else if (r.type === 'round' || r.type === 'turn_end' || r.type === 'compact' || r.type === 'reset') flush()
+			if (r.blocks.some((b) => b.type === 'text')) calls.clear()
+		} else if (r.type === 'question' && r.n !== undefined) {
+			command = undefined
+			questions.set(r.id, r.n)
+			if (r.call !== undefined && calls.has(r.call)) join([calls.get(r.call)!, r.n])
+		} else if (r.type === 'answer' && r.n !== undefined) {
+			let q = questions.get(r.question)
+			if (q !== undefined) join([q, r.n])
+		} else if (r.type === 'command') command = commandCards.isHumanCommand(r) ? r.n : undefined
+		else if (r.type === 'output') {
+			if (commandCards.isPlainOutput(r)) {
+				if (command !== undefined && r.n !== undefined) join([command, r.n])
+			} else if (commandCards.breaksCommand(r)) command = undefined
+		} else {
+			if (commandCards.breaksCommand(r)) command = undefined
+			if (r.type === 'round' || r.type === 'turn_end' || r.type === 'compact' || r.type === 'reset') flush()
+		}
 	}
 	flush()
 	return out
@@ -131,7 +145,9 @@ function apply(records: HistoryRecord[], plan: RebasePlan): HistoryRecord[] {
 	let byNumber = new Map(records.map((r) => [r.n, r]))
 	for (let n of [...plan.drop, ...plan.edit.map((e) => e.n)]) {
 		if (!byNumber.has(n)) throw new Error(`entry ${n} not found`)
-		if (byNumber.get(n)!.type === 'rebase') throw new Error(`cannot rebase control entry ${n}`)
+	}
+	for (let e of plan.edit) {
+		if (byNumber.get(e.n)!.type === 'rebase') throw new Error(`cannot edit control entry ${e.n}`)
 	}
 	let groups = rebase.groups(records),
 		dropped = new Set(plan.drop.flatMap((n) => [...(groups.get(n) ?? [n])]))
@@ -162,7 +178,11 @@ function apply(records: HistoryRecord[], plan: RebasePlan): HistoryRecord[] {
 		edits.delete(n)
 	}
 	let projected = records
-		.filter((r) => !dropped.has(r.n!))
+		.flatMap((r) => {
+			if (!dropped.has(r.n!)) return [r]
+			// Hiding a rebase divider keeps its undo metadata intact.
+			return r.type === 'rebase' ? [{ ...r, hidden: true as const }] : []
+		})
 		.map((r) => {
 			if (edits.has(r.n!)) return rebase.edited(r, edits.get(r.n!)!)
 			let batch = results.get(r.n!)
@@ -197,4 +217,50 @@ function latest(records: HistoryRecord[]): HistoryRecord[] {
 	return records.filter((r) => r.type !== 'rebase' || r.applied || latest.get(r.base) === r)
 }
 
-export const rebase = { invalid, groups, text, edited, apply, latest }
+// History with edits, rebases and prompt replacements projected in order,
+// keeping rebase markers so hidden dividers and later rebases compose.
+function project(records: HistoryRecord[]): HistoryRecord[] {
+	records = records.filter((r) => r.inactive === undefined)
+	let materialized = new Set(records.flatMap((r) => (r.type === 'notice' && r.source !== undefined ? [r.source] : [])))
+	if (materialized.size)
+		records = records.map((r) => (materialized.has(r.n!) && !r.noticeSuppressed ? { ...r, noticeSuppressed: true } : r))
+	records = rebase.latest(records)
+	if (!records.some((r) => r.type === 'rebase' || (r.type === 'user' && r.replaces))) return records
+	let out: HistoryRecord[] = []
+	for (let r of records) {
+		if (r.type === 'rebase') {
+			if (!r.applied) out = rebase.apply(out, r)
+			out.push(r)
+			continue
+		}
+		if (r.type === 'user' && r.replaces) {
+			let target = r.amends
+			let at = target === undefined ? replay.lastPrompt(out) : out.findIndex((x) => x.n === target)
+			let { replaces: _replaces, ...projected } = r
+			if (at >= 0) {
+				if (target === undefined && out[at]!.n !== undefined) projected.amends = out[at]!.n
+				let delivered = new Set(out.slice(at).flatMap((x) => (x.type === 'user' ? (x.inbox ?? []) : [])))
+				out = [
+					...out.slice(0, at),
+					...out
+						.slice(at)
+						.filter(
+							(x) =>
+								x.type === 'inbox' ||
+								x.type === 'answer' ||
+								x.type === 'notice' ||
+								x.type === 'change' ||
+								x.type === 'rebase' ||
+								(x.type === 'output' && x.change !== undefined),
+						),
+				]
+				if (delivered.size) out = out.filter((x) => x.type !== 'inbox' || !delivered.has(x.id))
+			}
+			r = projected
+		}
+		out.push(r)
+	}
+	return out
+}
+
+export const rebase = { invalid, groups, text, edited, apply, latest, project }

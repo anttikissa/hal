@@ -4,10 +4,14 @@
 import { inbox } from './inbox.ts'
 import { attachments } from './attachments.ts'
 import { blocks as conversationBlocks, type UserBlock } from './blocks.ts'
+import { commandCards } from './command-cards.ts'
+import { forms } from './forms.ts'
 import { rebase, type RebasePlan } from './rebase.ts'
+import { rebaseDisplay } from './rebase-display.ts'
 import { rebaseSparse } from './rebase-sparse.ts'
-import { replay, type HistoryRecord } from './replay.ts'
+import type { HistoryRecord } from './replay.ts'
 import { replayText } from './replay-text.ts'
+import { titles } from './titles.ts'
 import { tokenEstimates } from './token-estimates.ts'
 
 export type RebaseRow = {
@@ -22,6 +26,7 @@ export type RebaseRow = {
 	carries: string[]
 	group: number[]
 	editable: boolean
+	letter?: string
 	tool?: true
 	editN?: number
 	text?: string
@@ -81,10 +86,17 @@ const carried = (row: RebaseRow) => (row.carries.length ? `(${row.carries.join('
 const words = (text: string) => text.trim().split(/\s+/).join(' ')
 
 function build(raw: HistoryRecord[], options: RowOptions = {}): RebaseRows {
-	let records = replay.current(raw),
-		rows: RebaseRow[] = [],
+	let records: HistoryRecord[] = []
+	for (let r of rebase.project(raw)) {
+		if (r.type === 'rebase') {
+			if (r.quiet || r.hidden) continue
+			records.push({ ...r, applied: true, text: r.applied ? r.text : rebaseDisplay.text(r, raw) })
+		} else records.push(r)
+	}
+	let rows: RebaseRow[] = [],
 		groups = rebase.groups(records)
 	let calls = new Map<string, RebaseRow>(),
+		questions = new Map<string, RebaseRow>(),
 		command: RebaseRow | undefined
 	let byNumber = new Map(records.map((r) => [r.n, r]))
 	let waiting = new Map(inbox.pending(records).map((item) => [item.n, item]))
@@ -142,11 +154,22 @@ function build(raw: HistoryRecord[], options: RowOptions = {}): RebaseRows {
 	}
 	for (let r of records) {
 		if (r.type === 'user') {
+			if (commandCards.breaksCommand(r)) command = undefined
+			let userRow: RebaseRow | undefined
 			let texts = r.blocks.filter((b) => b.type === 'text')
 			if (texts.length || r.blocks.some((b) => b.type === 'image')) {
-				command = undefined
 				let text = texts.map((b) => b.text).join('\n\n')
 				let row = add(r, 'prompt', text || 'Image prompt', text.length)
+				let first = texts[0]
+				row.letter = first
+					? first.from === undefined
+						? first.origin === 'model'
+							? 's'
+							: 'u'
+						: first.label?.startsWith('bash ')
+							? 's'
+							: 'm'
+					: 'u'
 				payload(
 					row,
 					r.blocks.filter((b) => b.type !== 'tool_result'),
@@ -154,21 +177,37 @@ function build(raw: HistoryRecord[], options: RowOptions = {}): RebaseRows {
 				row.editable = texts.length > 0
 				row.editN = row.editable ? r.n : undefined
 				row.text = row.editable ? text : undefined
+				userRow = row
 			}
 			for (let b of r.blocks)
 				if (b.type === 'tool_result') {
 					let row = calls.get(b.id)
-					if (!row) continue // orphan results are not provider input
-					if (!row.ns.includes(r.n!)) row.ns.push(r.n!)
-					row.characters += b.output.length
-					if (!row.summary) row.summary = oneLine(b.output)
-					payload(row, [b])
-					row.editable = true
-					row.editN = rebase.text(r) !== undefined ? r.n : row.n
-					row.text = b.output
-					calls.delete(b.id)
+					if (row) {
+						if (!row.ns.includes(r.n!)) row.ns.push(r.n!)
+						row.characters += b.output.length
+						if (!row.summary) row.summary = oneLine(b.output)
+						payload(row, [b])
+						row.editable = true
+						row.editN = rebase.text(r) !== undefined ? r.n : row.n
+						row.text = b.output
+						calls.delete(b.id)
+					} else if (userRow) {
+						userRow.characters += b.output.length
+						if (!userRow.summary) userRow.summary = oneLine(b.output)
+						payload(userRow, [b])
+					} else {
+						userRow = add(r, 'tool-result', b.output || 'Tool result', b.output.length)
+						userRow.tool = true
+						payload(userRow, [b])
+						if (rebase.text(r) !== undefined) {
+							userRow.editable = true
+							userRow.editN = r.n
+							userRow.text = b.output
+						}
+					}
 				}
 		} else if (r.type === 'assistant') {
+			if (commandCards.breaksCommand(r)) command = undefined
 			let b = r.block
 			if (b.type === 'hosted_tool') add(r, b.name, JSON.stringify(b.input), b.output.length).tool = true
 			else if (b.type === 'tool_call') {
@@ -216,6 +255,7 @@ function build(raw: HistoryRecord[], options: RowOptions = {}): RebaseRows {
 			row.text = item.text
 			carry(row, item.text)
 		} else if (r.type === 'notice' || r.type === 'change' || (r.type === 'output' && r.change)) {
+			if (commandCards.breaksCommand(r)) command = undefined
 			let text = rebase.text(r)!
 			let row = add(
 				r,
@@ -227,21 +267,71 @@ function build(raw: HistoryRecord[], options: RowOptions = {}): RebaseRows {
 			row.editN = r.n
 			row.text = text
 			carry(row, text)
-		} else if (r.type === 'command') command = add(r, 'command', r.text, r.text.length)
-		else if (r.type === 'output') {
-			if (!command) {
-				let row = add(r, 'output', r.text, r.text.length)
-				carry(row, r.text)
-			} else {
+		} else if (r.type === 'command') {
+			let row = add(r, 'command', r.text, r.text.length)
+			row.letter = r.origin === 'model' ? 's' : r.from !== undefined ? 'm' : 'u'
+			command = commandCards.isHumanCommand(r) ? row : undefined
+		} else if (r.type === 'output') {
+			if (command && commandCards.isPlainOutput(r)) {
 				command.ns.push(r.n!)
 				command.characters += r.text.length
 				carry(command, r.text)
+			} else {
+				if (commandCards.breaksCommand(r)) command = undefined
+				let kind = r.commit ? 'commit' : r.synthetic ? 'synthetic' : 'output'
+				let summary = r.commit
+					? `${r.commit.amend ? 'Amended' : 'Committed'} ${r.commit.short} ${r.commit.subject}`
+					: r.dropped !== undefined
+						? `Queue item #${r.dropped} was dropped: ${r.text}`
+						: r.text
+				let row = add(r, kind, summary, summary.length)
+				row.letter = r.synthetic ? 'a' : 's'
+				carry(row, r.text)
+			}
+		} else if (r.type === 'turn_end') {
+			command = undefined
+			if (r.status !== 'completed') {
+				let text =
+					r.status === 'error' ? `error: ${r.error ?? 'turn failed'}` : titles.ended(undefined, r.status, r.pauseReason)
+				let row = add(r, r.status === 'error' ? 'error' : 'paused', text, text.length)
+				row.letter = 's'
+			}
+		} else if (r.type === 'rate_limit') {
+			command = undefined
+			let row = add(r, 'rate-limit', r.text, r.text.length)
+			row.letter = 's'
+		} else if (r.type === 'question') {
+			command = undefined
+			let title = forms.title(r.form)
+			let row = add(r, 'question', title, r.form.text.length + (r.form.quote?.text.length ?? 0))
+			row.letter = 'q'
+			questions.set(r.id, row)
+		} else if (r.type === 'answer') {
+			let q = questions.get(r.question)
+			if (q) {
+				q.ns.push(r.n!)
+				let qr = byNumber.get(q.n)
+				let said = r.canceled
+					? '(canceled)'
+					: qr?.type === 'question'
+						? forms.summary(qr.form, r.answers, r.secrets).join(', ')
+						: ''
+				if (said) {
+					q.summary = oneLine(`${q.summary} - ${said}`)
+					q.characters += said.length
+				}
 			}
 		} else if (r.type === 'compact' || r.type === 'reset') {
 			add(r, r.type, r.type === 'compact' ? r.summary : 'Context cleared', r.type === 'compact' ? r.summary.length : 0)
 			command = undefined
+		} else if (r.type === 'rebase') {
+			command = undefined
+			let text = r.text ?? 'History rewritten.'
+			let row = add(r, 'rebase', text, 0)
+			row.letter = 's'
 		}
 	}
+	for (let q of questions.values()) if (q.ns.length === 1) q.summary = oneLine(`${q.summary} (not answered)`)
 	let previousDay: string | undefined
 	let rowOf = new Map<number, RebaseRow>()
 	for (let row of rows) for (let n of row.ns) if (!rowOf.has(n)) rowOf.set(n, row)

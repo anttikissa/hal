@@ -9,7 +9,7 @@ import { rebase, type RebasePlan } from '../common/rebase.ts'
 import { forms } from '../common/forms.ts'
 import { rebaseRows, type RebaseRows } from '../common/rebase-rows.ts'
 import { rebaseSparse, type SparseRebase } from '../common/rebase-sparse.ts'
-import { replay, type HistoryRecord } from '../common/replay.ts'
+import type { HistoryRecord } from '../common/replay.ts'
 import { clients } from './clients.ts'
 import { contextTransitions } from './context-transitions.ts'
 import { history } from './history.ts'
@@ -117,8 +117,9 @@ function continuation(
 	resume = false,
 ): 'prompt' | 'unfinished' | undefined {
 	if (paused) return
-	let before = replay.current(raw),
-		after = plan ? rebase.apply(before, plan) : before
+	let projected = rebase.project(raw),
+		before = projected.filter((r) => r.type !== 'rebase'),
+		after = (plan ? rebase.apply(projected, plan) : projected).filter((r) => r.type !== 'rebase')
 	let conversational = (r: HistoryRecord) =>
 		r.type === 'assistant' || (r.type === 'user' && r.blocks.some((b) => b.type === 'text' || b.type === 'image'))
 	let last = after.findLast(conversational)

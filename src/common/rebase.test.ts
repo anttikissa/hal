@@ -190,3 +190,54 @@ test('a rebase never drops records written after it; a later rebase can drop the
 	]
 	expect(rebaseDisplay.current(raw).map((r) => r.n)).toEqual([1, 3, 5])
 })
+
+test('hiding a rebase divider keeps its undo metadata intact and editing a rebase entry is refused', () => {
+	let raw: HistoryRecord[] = [
+		prompt(1, 'go'),
+		assistant(2, { type: 'text', text: 'drop me' }),
+		plan(3, 2, [2]),
+		plan(4, 3, [3]),
+	]
+	let dividers = rebaseDisplay.dividers(raw)
+	expect(dividers.map((d) => d.n)).toEqual([4])
+	let shown = rebaseDisplay.current(raw)
+	let hidden = shown.find((r) => r.n === 3)
+	expect(hidden).toMatchObject({ type: 'rebase', base: 2, drop: [2], hidden: true })
+	// Undoing the hide restores divider 3 without undoing 3's drop of 2.
+	let undone = [...raw, plan(5, 3)]
+	expect(rebaseDisplay.dividers(undone).map((d) => d.n)).toEqual([3, 5])
+	expect(replay.current(undone).map((r) => r.n)).toEqual([1])
+	expect(() => rebase.apply(shown, { base: 4, drop: [], edit: [{ n: 3, text: 'nope' }] })).toThrow(
+		'cannot edit control entry 3',
+	)
+})
+
+test('questions pair with answers by id, approval questions join their tool exchange, command questions stay independent', () => {
+	let raw: HistoryRecord[] = [
+		prompt(1, 'go'),
+		call(2, 'a'),
+		{
+			type: 'question',
+			n: 3,
+			ts,
+			id: 'qa',
+			call: 'a',
+			form: { text: 'Run?', fields: [{ type: 'choice', name: 'run', options: ['yes', 'no'] }] },
+		},
+		{ type: 'answer', n: 4, ts, question: 'qa', answers: { run: 'yes' } },
+		result(5, 'a'),
+		{ type: 'command', n: 6, ts, text: '/cd' },
+		{
+			type: 'question',
+			n: 7,
+			ts,
+			id: 'qc',
+			from: { command: 'cd', args: '' },
+			form: { text: 'Where?', fields: [{ type: 'text', name: 'dir' }] },
+		},
+		{ type: 'answer', n: 8, ts, question: 'qc', answers: { dir: '/tmp' } },
+	]
+	expect(replay.current([...raw, plan(9, 8, [3])]).map((r) => r.n)).toEqual([1, 6, 7, 8])
+	expect(replay.current([...raw, plan(9, 8, [7])]).map((r) => r.n)).toEqual([1, 2, 3, 4, 5, 6])
+	expect(() => rebase.apply(raw, { base: 8, drop: [], edit: [{ n: 8, text: 'hack' }] })).toThrow('not editable')
+})

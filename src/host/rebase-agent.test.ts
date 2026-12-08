@@ -282,3 +282,32 @@ test('a running turn that drops itself back to a completed reply ends without an
 	})
 	expect(history.unfinished(id)).toBe(false)
 })
+
+test('dropping a final error card respects --paused and normal continuation, and dropping prompt+error stays idle', async () => {
+	for (let mode of ['paused', 'retry', 'drop-both'] as const) {
+		let c = client(),
+			id = created(c),
+			before = calls.length
+		history.submit(id, 'earlier')
+		history.append(id, { type: 'assistant', block: { type: 'text', text: 'done' } })
+		history.append(id, { type: 'turn_end', status: 'completed', usage: {} })
+		let failedPrompt = history.submit(id, 'flagged prompt')
+		let err = history.append(id, { type: 'turn_end', status: 'error', error: 'Refused', usage: {} })
+		let targets = mode === 'drop-both' ? `drop ${failedPrompt.n},${err.n}` : `drop s${err.n}`
+		rebaseAgent.request(id, targets, false, mode === 'paused')
+		if (mode === 'retry') {
+			await until(() => calls.length === before + 1)
+			expect(JSON.stringify(calls.at(-1)!.input.messages)).toContain('flagged prompt')
+			calls.at(-1)!.push({ type: 'done', reason: 'end' })
+			await until(() => !turns.state.running.has(id))
+		} else if (mode === 'paused') {
+			expect(calls.length).toBe(before)
+			expect(c.views.get(id)!.state.type).toBe('paused')
+			expect(history.readSync(id).some((r) => r.n === err.n)).toBe(false)
+		} else {
+			expect(calls.length).toBe(before)
+			expect(c.views.get(id)!.state.type).toBe('idle')
+			expect(history.readSync(id).some((r) => r.n === err.n)).toBe(false)
+		}
+	}
+})

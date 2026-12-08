@@ -153,6 +153,7 @@ function check(value: unknown): HistoryRecord {
 		throw new Error('invalid inactive amendment number')
 	if (r.type === 'rebase') {
 		if (r.applied !== undefined && r.applied !== true) throw new Error('invalid applied rebase')
+		if (r.hidden !== undefined && r.hidden !== true) throw new Error('invalid hidden rebase')
 		if (r.replacesFile !== undefined && !/^history(\d+)?\.asonl$/.test(r.replacesFile))
 			throw new Error('invalid replaced history file')
 		if (r.undo !== undefined && (!Number.isSafeInteger(r.undo) || r.undo < 1)) throw new Error('invalid undo number')

@@ -3,23 +3,11 @@
 import { rebase } from './rebase.ts'
 import { rebaseRows } from './rebase-rows.ts'
 import type { Item } from './transcript.ts'
-import { replay, type HistoryRecord } from './replay.ts'
+import type { HistoryRecord } from './replay.ts'
 
 function current(raw: HistoryRecord[]): HistoryRecord[] {
-	let projected = replay.current(raw),
-		active = new Set(projected),
-		byNumber = new Map(projected.filter((r) => r.n !== undefined).map((r) => [r.n, r]))
-	let candidates: HistoryRecord[] = []
-	for (let r of rebase.latest(raw)) {
-		if (r.inactive !== undefined) continue
-		if (r.type === 'rebase') {
-			if (!r.applied) candidates = rebase.apply(candidates, r)
-		} else candidates.push(r)
-	}
-	return [
-		...candidates.flatMap((r) => (active.has(r) ? [r] : byNumber.has(r.n) ? [byNumber.get(r.n)!] : [])),
-		...rebase.latest(raw).filter((r) => r.type === 'rebase' && r.inactive === undefined),
-	]
+	let projected = rebase.project(raw)
+	return [...projected.filter((r) => r.type !== 'rebase'), ...projected.filter((r) => r.type === 'rebase')]
 }
 
 // Each line says what changed and how to go back (task p3e).
@@ -55,11 +43,11 @@ function text(r: HistoryRecord & { type: 'rebase' }, raw: HistoryRecord[]): stri
 }
 
 function dividers(raw: HistoryRecord[]): { n: number; text: string; ts?: string; after?: number }[] {
-	let kept = new Set(replay.current(raw).map((r) => r.n)),
-		after: number | undefined
-	return rebase.latest(raw).flatMap((r) => {
-		if (r.type === 'rebase') return r.quiet ? [] : [{ n: r.n!, text: rebaseDisplay.text(r, raw), ts: r.ts, after }]
-		if (kept.has(r.n)) after = r.n
+	let after: number | undefined
+	return rebase.project(raw).flatMap((r) => {
+		if (r.type === 'rebase')
+			return r.quiet || r.hidden ? [] : [{ n: r.n!, text: rebaseDisplay.text(r, raw), ts: r.ts, after }]
+		after = r.n
 		return []
 	})
 }

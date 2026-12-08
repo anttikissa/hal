@@ -15,7 +15,7 @@ const prompt = (n: number, text = 'deleted text'): HistoryRecord => ({
 	blocks: [{ type: 'text', text }],
 })
 
-test('rebase reports sparse consecutive entries and implicit grouped drops, not deleted content', () => {
+test('rebase reports only strictly consecutive dropped row IDs, never across gaps, and keeps row counts distinct', () => {
 	let records: HistoryRecord[] = [
 		prompt(1),
 		prompt(43),
@@ -29,7 +29,12 @@ test('rebase reports sparse consecutive entries and implicit grouped drops, not 
 	]
 	let snapshot = rebaseRows.build(records)
 	expect(rebaseReport.text(snapshot, { base: 130, drop: [43, 50, 95, 110], edit: [] })).toBe(
-		'Rebase applied (dropped 5 entries, edited 0)\nDropped 5 entries: 43-95 (3 entries), 104-110 (2 entries)',
+		'Rebase applied (dropped 5 entries, edited 0)\nDropped 5 entries: u43, u50, u95, r104, t110',
+	)
+	// Out-of-append-order reserved IDs sort cleanly and compress only contiguous spans.
+	let outOfOrder = rebaseRows.build([prompt(50), prompt(49), prompt(51), prompt(53)])
+	expect(rebaseReport.text(outOfOrder, { base: 53, drop: [50, 49, 51, 53], edit: [] })).toBe(
+		'Rebase applied (dropped 4 entries, edited 0)\nDropped 4 entries: 49-51 (3 entries), u53',
 	)
 	let many = rebaseRows.build(Array.from({ length: 1000 }, (_, n) => prompt(n + 1)))
 	expect(rebaseReport.text(many, { base: 1000, drop: many.rows.map((r) => r.n), edit: [] })).toBe(

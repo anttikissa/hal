@@ -140,3 +140,72 @@ test('an opened row shows readable parts, not JSON', () => {
 		['output', 'xxxxxxxx'],
 	])
 })
+
+test('dropOver targets only tool and command outputs, and parts shows full details for stops, limits, questions and dividers', () => {
+	let big = 'x'.repeat(20_000)
+	let rich: HistoryRecord[] = [
+		{ type: 'turn_end', n: 1, ts, status: 'error', error: big, usage: {} },
+		{ type: 'rate_limit', n: 2, ts, provider: 'anthropic', model: 'm', until: ts, text: big },
+		{
+			type: 'question',
+			n: 3,
+			ts,
+			id: 'q1',
+			form: {
+				text: `Title\n${big}`,
+				quote: { text: 'sudo rm -rf /' },
+				fields: [
+					{ type: 'text', name: 'note', label: 'Note' },
+					{ type: 'secret', name: 'token', label: 'Token' },
+				],
+			},
+		},
+		{ type: 'answer', n: 4, ts, question: 'q1', answers: { note: 'ok' }, secrets: ['token'] },
+		{ type: 'output', n: 5, ts, text: big, synthetic: true },
+		{ type: 'notice', n: 6, ts, text: big },
+		{ type: 'command', n: 7, ts, text: '/big' },
+		{ type: 'output', n: 8, ts, text: big },
+		{ type: 'rebase', n: 9, ts, base: 8, drop: [], edit: [], applied: true, text: 'History rewritten.' },
+		{ type: 'turn_end', n: 10, ts, status: 'paused', pauseReason: 'tab closed', usage: {} },
+	]
+	rebaseView.open(plan(rebaseRows.build(rich)))
+	rebaseView.threshold(1000)
+	rebaseView.dropOver()
+	// Only the large command/output row (n=7) is selected — never errors, limits, questions, notes or synthetic replies.
+	expect(Object.keys(rebaseView.state!.actions)).toEqual(['7'])
+	let st = rebaseView.state!
+	expect(
+		rebaseView.parts(
+			st,
+			st.snapshot.rows.find((r) => r.n === 1)!,
+		),
+	).toEqual([{ kind: 'text', label: 'error', text: big }])
+	expect(
+		rebaseView.parts(
+			st,
+			st.snapshot.rows.find((r) => r.n === 2)!,
+		),
+	).toEqual([{ kind: 'text', label: 'rate limit', text: big }])
+	expect(
+		rebaseView.parts(
+			st,
+			st.snapshot.rows.find((r) => r.n === 3)!,
+		),
+	).toEqual([
+		{ kind: 'text', label: 'question', text: `Title\n${big}` },
+		{ kind: 'text', label: 'quote', text: 'sudo rm -rf /' },
+		{ kind: 'text', label: 'answer', text: 'Note: ok\nToken: (given)' },
+	])
+	expect(
+		rebaseView.parts(
+			st,
+			st.snapshot.rows.find((r) => r.n === 9)!,
+		),
+	).toEqual([{ kind: 'text', label: 'rebase', text: 'History rewritten.' }])
+	expect(
+		rebaseView.parts(
+			st,
+			st.snapshot.rows.find((r) => r.n === 10)!,
+		),
+	).toEqual([{ kind: 'text', label: 'paused', text: 'Tab closed.' }])
+})

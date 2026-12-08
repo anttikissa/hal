@@ -9,12 +9,30 @@ export type RebaseTarget = { kinds: string; from: number; to?: number }
 export type SparseRebase = { plan: RebasePlan; tails: RebaseTarget[] }
 
 function letter(row: RebaseRow): string {
+	if (row.letter) return row.letter
 	if (row.tool) return 't'
 	if (row.kind === 'prompt') return 'u'
-	if (row.kind === 'assistant') return 'a'
+	if (row.kind === 'assistant' || row.kind === 'synthetic') return 'a'
 	if (row.kind === 'thinking') return 'r'
+	if (row.kind === 'question') return 'q'
 	if (['queued', 'advisory', 'interjecting', 'steering'].includes(row.kind)) return 'm'
-	if (['command', 'output', 'compact', 'reset', 'note', 'instructions', 'settings'].includes(row.kind)) return 's'
+	if (
+		[
+			'command',
+			'output',
+			'commit',
+			'compact',
+			'reset',
+			'note',
+			'instructions',
+			'settings',
+			'error',
+			'paused',
+			'rate-limit',
+			'rebase',
+		].includes(row.kind)
+	)
+		return 's'
 	return 't'
 }
 

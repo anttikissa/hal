@@ -61,11 +61,12 @@ function apply(
 	let pausing =
 		!options.continuing &&
 		!history.state.running.has(id) &&
-		(state.type === 'running' || (state.type === 'idle' && unanswered))
+		(state.type === 'running' || state.type === 'blocked' || (state.type === 'idle' && unanswered))
 	let pause = pausing ? history.append(id, { type: 'turn_end', status: 'paused', usage: {} }) : undefined
 	if (pause && projected) projected.records.push(pause)
 	if (!history.state.running.has(id)) status.state.states.delete(id)
 	status.state.derived.delete(id)
+	stats.state.context.delete(id)
 	let record: HistoryRecord
 	try {
 		let marker: HistoryRecord & { type: 'rebase' } = {

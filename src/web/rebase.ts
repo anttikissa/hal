@@ -6,9 +6,12 @@
 import { connection } from '../common/connection.ts'
 import type { Event } from '../common/protocol.ts'
 import { blocks } from '../common/blocks.ts'
+import { forms } from '../common/forms.ts'
 import { rebase, type RebasePlan } from '../common/rebase.ts'
 import { rebaseRows, type RebaseRow, type RebaseRows } from '../common/rebase-rows.ts'
+import { titles } from '../common/titles.ts'
 import { toolDetails } from '../common/tool-details.ts'
+import { transcript } from '../common/transcript.ts'
 import { app } from './app.ts'
 
 export type Action = 'keep' | 'drop' | 'edit'
@@ -33,8 +36,6 @@ export type Part =
 	| { kind: 'text'; label: string; text: string }
 	| { kind: 'image'; blob: string; bytes?: number }
 	| { kind: 'blob'; id: string; size: string }
-
-const kinds = new Set(['prompt', 'assistant', 'thinking', 'compact', 'reset'])
 
 function set(next: RebaseState | undefined): void {
 	rebaseView.state = next
@@ -139,7 +140,8 @@ function dropOver(): void {
 	let st = rebaseView.state
 	if (!st) return
 	let actions = { ...st.actions }
-	for (let r of st.snapshot.rows) if (!kinds.has(r.kind) && r.tokens >= st.threshold) actions[r.n] = 'drop'
+	for (let r of st.snapshot.rows)
+		if ((r.tool || r.kind === 'command' || r.kind === 'output') && r.tokens >= st.threshold) actions[r.n] = 'drop'
 	set({ ...st, actions })
 }
 
@@ -207,14 +209,17 @@ function onEvent(event: Event): boolean {
 function parts(st: RebaseState, row: RebaseRow): Part[] {
 	let out: Part[] = [],
 		text = (label: string, t: string) => t && out.push({ kind: 'text', label, text: t })
-	for (let n of row.ns) {
-		let r = st.snapshot.records.find((r) => r.n === n)
-		if (!r) continue
+	let records = row.ns
+		.map((n) => st.snapshot.records.find((r) => r.n === n))
+		.filter((r): r is NonNullable<typeof r> => !!r)
+	let primary = records.find((r) => r.n === row.n)
+	let callId = primary?.type === 'assistant' && primary.block.type === 'tool_call' ? primary.block.id : undefined
+	for (let r of records) {
 		if (r.type === 'user')
 			for (let b of r.blocks) {
 				if (b.type === 'text') text('', b.text)
 				else if (b.type === 'image') out.push({ kind: 'image', blob: b.blob, bytes: b.bytes })
-				else if (b.type === 'tool_result') {
+				else if (b.type === 'tool_result' && (callId === undefined || b.id === callId)) {
 					text(b.isError ? 'error' : 'output', b.output)
 					for (let image of blocks.resultImages(b)) out.push({ kind: 'image', blob: image.blob, bytes: image.bytes })
 				}
@@ -223,13 +228,38 @@ function parts(st: RebaseState, row: RebaseRow): Part[] {
 			let b = r.block
 			// Bash's lines start with its command; other tools' with the rest.
 			let lines = b.type === 'tool_call' || b.type === 'hosted_tool' ? toolDetails.lines(b.name, b.input) : []
-			if (b.type === 'tool_call' || b.type === 'hosted_tool')
+			if (b.type === 'tool_call' || b.type === 'hosted_tool') {
 				text('call', (b.name === 'bash' ? lines : [toolDetails.headline(b.name, b.input).text, ...lines]).join('\n'))
-			else text('', b.text)
-		} else if (r.type === 'command' || r.type === 'output') text(r.type === 'output' ? 'output' : '', r.text)
-		else if (r.type === 'notice' || r.type === 'change')
+				if (b.type === 'hosted_tool') text(b.isError ? 'error' : 'output', b.output)
+			} else text('', b.text)
+		} else if (r.type === 'command') text('', r.text)
+		else if (r.type === 'output') {
+			if (r.change) text('internal note', rebase.text(r)!)
+			else if (r.commit)
+				text(r.commit.amend ? 'amended' : 'committed', (transcript.commitItem(r.commit) as { text: string }).text)
+			else if (r.dropped !== undefined) text('notice', `Queue item #${r.dropped} was dropped: ${r.text}`)
+			else if (r.synthetic) text('synthetic', r.text)
+			else text(r.error ? 'error' : 'output', r.text)
+		} else if (r.type === 'notice' || r.type === 'change')
 			text(r.type === 'change' ? 'settings' : 'internal note', rebase.text(r)!)
-		else if (r.type === 'compact') text('summary', r.summary)
+		else if (r.type === 'inbox' && r.n === row.editN) text(row.kind, r.text)
+		else if (r.type === 'turn_end')
+			text(
+				r.status === 'error' ? 'error' : r.status,
+				r.status === 'error' ? (r.error ?? 'turn failed') : titles.ended(undefined, r.status, r.pauseReason),
+			)
+		else if (r.type === 'rate_limit') text('rate limit', r.text)
+		else if (r.type === 'question') {
+			text('question', r.form.text)
+			if (r.form.quote?.text) text('quote', r.form.quote.text)
+			if (!records.some((x) => x.type === 'answer' && x.question === r.id)) text('answer', '(not answered)')
+		} else if (r.type === 'answer') {
+			let q = records.find((x) => x.type === 'question' && x.id === r.question)
+			if (r.canceled) text('answer', '(canceled)')
+			else if (q?.type === 'question') text('answer', forms.summary(q.form, r.answers, r.secrets).join('\n'))
+		} else if (r.type === 'compact') text('summary', r.summary)
+		else if (r.type === 'reset') text('', 'Context cleared')
+		else if (r.type === 'rebase') text('rebase', r.text ?? 'History rewritten.')
 	}
 	for (let c of row.carries) {
 		let m = /^blob (\S+)(?: (.+))?$/.exec(c)

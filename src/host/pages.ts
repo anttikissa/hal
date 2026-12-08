@@ -51,6 +51,7 @@ export type Marks = TailMarks & {
 	answer?: number
 	turn?: number
 	ended?: number
+	context?: number
 	prompt?: number
 	asking?: number
 	askingEnded?: boolean

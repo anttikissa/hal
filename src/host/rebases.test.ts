@@ -19,6 +19,10 @@ import { systemPrompt } from './system-prompt.ts'
 import { slash } from './slash.ts'
 import { liveFiles } from './live-file.ts'
 import { projectContext } from './project-context.ts'
+import { cost } from './cost.ts'
+import { stats } from './stats.ts'
+import { forms } from '../common/forms.ts'
+import { transcript } from '../common/transcript.ts'
 
 let savedHome = paths.state.home,
 	home = '',
@@ -321,4 +325,90 @@ test('failed rewrite commit keeps original content even when it must pause befor
 	} finally {
 		generations.start = start
 	}
+})
+
+test('dropping the pause after an unanswered turn question stays paused rather than reopening blocked state', () => {
+	history.submit(id, 'ask me')
+	history.append(id, {
+		type: 'question',
+		id: 'q1',
+		form: { text: 'Proceed?', fields: [{ type: 'choice', name: 'ok', options: ['yes', 'no'] }] },
+	})
+	let pause = history.append(id, { type: 'turn_end', status: 'paused', usage: {} })
+	expect(forms.open(history.readSync(id))).toBeUndefined()
+	rebases.apply(id, { base: pause.n!, drop: [pause.n!], edit: [] })
+	expect(forms.open(history.readSync(id))).toBeUndefined()
+	expect(snapshots.build(id).state.type).toBe('paused')
+})
+
+test('dropping turn_end cards preserves legacy /cost samples, prevents interval merging, and keeps stats consistent on reopen', () => {
+	// Legacy turn_end without a preceding round, followed by a round + paused turn_end + legacy completed turn_end.
+	history.submit(id, 'one')
+	history.append(id, { type: 'assistant', block: { type: 'text', text: 'a' }, model: 'fake/m' })
+	let legacyPaused = history.append(id, {
+		type: 'turn_end',
+		status: 'paused',
+		usage: { input: 100, output: 10 },
+		context: 100,
+	})
+	history.append(id, { type: 'continue' })
+	history.append(id, { type: 'round', model: 'fake/m', usage: { input: 50, output: 5 } })
+	let mixedPaused = history.append(id, {
+		type: 'turn_end',
+		status: 'paused',
+		usage: { input: 50, output: 5 },
+		context: 150,
+	})
+	history.append(id, { type: 'continue' })
+	history.append(id, {
+		type: 'turn_end',
+		status: 'completed',
+		usage: { input: 200, output: 20 },
+		context: 350,
+	})
+	history.submit(id, 'two')
+	let finalErr = history.append(id, {
+		type: 'turn_end',
+		status: 'error',
+		error: 'failed',
+		usage: {},
+		context: 999,
+	})
+	stats.state.context.set(id, 999)
+	let beforeCost = cost.totals([id])
+	expect(beforeCost[0]!.usage).toEqual({ input: 350, output: 35, cacheRead: 0, cacheWrite: 0 })
+
+	// Drop both paused ends and the final error end (plus prompt 'two').
+	let promptTwo = history.readSync(id).findLast((r) => r.type === 'user')!
+	let base = finalErr.n!
+	rebases.apply(id, { base, drop: [legacyPaused.n!, mixedPaused.n!, promptTwo.n!, finalErr.n!], edit: [] })
+	expect(cost.totals([id])[0]!.usage).toEqual({ input: 350, output: 35, cacheRead: 0, cacheWrite: 0 })
+	// Live stats cache cleared so rewrite and reopen agree on context (350, not stale 999).
+	expect(stats.of(id).context).toBe(350)
+	sessions.close(id)
+	stats.state.context.clear()
+	expect(stats.of(id).context).toBe(350)
+	expect(snapshots.build(id).stats?.context).toBe(350)
+
+	// Undo restores the original generation without double-counting cost.
+	rebases.apply(id, { base, drop: [], edit: [] }, history.readSync(id).at(-1)!.n)
+	expect(cost.totals([id])[0]!.usage).toEqual({ input: 350, output: 35, cacheRead: 0, cacheWrite: 0 })
+	expect(stats.of(id).context).toBe(999)
+})
+
+test('hiding a non-quiet rebase divider removes it from the transcript while keeping undo metadata intact', () => {
+	seed()
+	let first = rebases.apply(id, { base: 4, drop: [2], edit: [] })
+	let before = transcript.fromSnapshot(snapshots.build(id))
+	expect(before.items.some((item) => item.type === 'divider' && item.key === String(first.n))).toBe(true)
+	let base = history.readSync(id).at(-1)!.n!
+	rebases.apply(id, { base, drop: [first.n!], edit: [] })
+	let after = transcript.fromSnapshot(snapshots.build(id))
+	expect(after.items.some((item) => item.type === 'divider' && item.key === String(first.n))).toBe(false)
+	let stored = history.readSync(id).find((r) => r.n === first.n)
+	expect(stored).toMatchObject({ type: 'rebase', base: 4, drop: [2], hidden: true })
+	// Undo the hide: the original divider returns.
+	rebases.apply(id, { base, drop: [], edit: [] }, history.readSync(id).at(-1)!.n)
+	let restored = transcript.fromSnapshot(snapshots.build(id))
+	expect(restored.items.some((item) => item.type === 'divider' && item.key === String(first.n))).toBe(true)
 })

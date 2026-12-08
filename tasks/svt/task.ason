@@ -10,7 +10,8 @@
 		'Agent help says: Use --paused if user asks. Real use showed an agent adding --paused to a retry request without a user request to pause.',
 		'Surviving rebase reports must preserve explicit --paused, dropped ranges/counts and edited entry IDs in the compact first line, including when a model rebase removes its own command. Full diffs remain in expandable detail. This restores visibility of the operation independent of retained command history.',
 		'Automatic continuation includes unfinished assistant turns, not only trailing prompts. A retained completion marker belongs to the original final assistant entry: dropping that reply must not mark earlier exposed commentary completed. Reports describe the actual planned continuation as after user prompt or unfinished turn; explicit --paused suppresses both.',
-		'Invariant restored: a model rebase run inside its own turn that leaves a turn-ending assistant message last ends the turn as completed instead of requesting again. continuation() checked for a running turn before the completed turn_end, and the turn loop always requested after a rebase; apply()/results() now return done and turns.ts ends the turn.'
+		'Invariant restored: a model rebase run inside its own turn that leaves a turn-ending assistant message last ends the turn as completed instead of requesting again. continuation() checked for a running turn before the completed turn_end, and the turn loop always requested after a rebase; apply()/results() now return done and turns.ts ends the turn.',
+		'Invariant restored: dropping a turn_end preserves legacy /cost usage samples and prevents interval merging in rewrite-history, clears cached live context so rewrite and reopen agree via turn-marks, and auto-pauses when dropping a pause after an unanswered turn question would leave blocked state.'
 	],
 	needs: ['z71', 'k8y'],
 	foldInto: ['z71', '3zz']

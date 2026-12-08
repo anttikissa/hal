@@ -5,7 +5,7 @@
 import type { CommitBlock } from './blocks.ts'
 import { card } from './card.ts'
 import type { Form } from './forms.ts'
-import type { PromptChange } from './replay.ts'
+import type { HistoryRecord, PromptChange } from './replay.ts'
 import type { Item, Shown } from './transcript.ts'
 
 function aside(
@@ -78,4 +78,40 @@ function joined(items: Item[]): Item[] {
 	return out
 }
 
-export const commandCards = { aside, joins, join, joined }
+// Record-level ownership matching joins() so rebase rows and drop groups
+// attach the exact same ordinary outputs to a human command as the transcript.
+function isHumanCommand(r: HistoryRecord): r is Extract<HistoryRecord, { type: 'command' }> {
+	return r.type === 'command' && r.from === undefined && r.origin !== 'model'
+}
+
+function isPlainOutput(r: HistoryRecord): r is Extract<HistoryRecord, { type: 'output' }> {
+	return (
+		r.type === 'output' &&
+		r.origin !== 'model' &&
+		!r.transition &&
+		!r.transitionDone &&
+		!r.change &&
+		!r.commit &&
+		!r.notice &&
+		r.dropped === undefined &&
+		!r.synthetic
+	)
+}
+
+function breaksCommand(r: HistoryRecord): boolean {
+	if (r.type === 'command') return !commandCards.isHumanCommand(r)
+	if (r.type === 'output')
+		return r.origin !== 'model' && !r.transition && !r.transitionDone && !commandCards.isPlainOutput(r)
+	if (r.type === 'user') return r.blocks.length > 0
+	if (r.type === 'assistant') return !(r.block.type === 'thinking' && !r.block.text)
+	if (r.type === 'rebase') return !r.quiet && !r.hidden
+	return (
+		r.type === 'turn_end' ||
+		r.type === 'rate_limit' ||
+		r.type === 'question' ||
+		r.type === 'compact' ||
+		r.type === 'reset'
+	)
+}
+
+export const commandCards = { aside, joins, join, joined, isHumanCommand, isPlainOutput, breaksCommand }

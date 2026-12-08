@@ -8,7 +8,7 @@ import { ason } from '../common/ason.ts'
 import { lines } from '../common/lines.ts'
 import type { HistoryRecord } from '../common/replay.ts'
 import type { Generation } from '../common/session.ts'
-import { replay } from '../common/replay.ts'
+import { rebase } from '../common/rebase.ts'
 import { rebaseDisplay } from '../common/rebase-display.ts'
 import { history } from './history.ts'
 import { liveFiles } from './live-file.ts'
@@ -74,11 +74,17 @@ function read(id: string, name?: string): HistoryRecord[] {
 }
 
 function resolved(raw: HistoryRecord[]): HistoryRecord[] {
-	let kept = new Map(replay.current(raw).map((r) => [r.n, r]))
+	let kept = new Map(rebase.project(raw).map((r) => [r.n, r]))
 	return raw.flatMap((r) => {
 		if (r.inactive !== undefined) return []
-		if (r.type === 'rebase') return [{ ...r, applied: true as const, text: rebaseDisplay.text(r, raw) }]
-		return kept.has(r.n) ? [kept.get(r.n)!] : []
+		let current = kept.get(r.n)
+		if (r.type === 'rebase') {
+			let hidden = r.hidden || (current?.type === 'rebase' && current.hidden)
+			return [
+				{ ...r, applied: true as const, text: rebaseDisplay.text(r, raw), ...(hidden && { hidden: true as const }) },
+			]
+		}
+		return current ? [current] : []
 	})
 }
 

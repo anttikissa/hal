@@ -1,7 +1,12 @@
 import { expect, test } from 'bun:test'
 import { inbox } from './inbox.ts'
+import { rebase } from './rebase.ts'
 import { rebaseRows } from './rebase-rows.ts'
+import { rebaseSparse } from './rebase-sparse.ts'
 import { replay, type HistoryRecord } from './replay.ts'
+import { titles } from './titles.ts'
+import { transcript } from './transcript.ts'
+import { transcriptRows } from '../web/transcript-rows.ts'
 
 const ts = new Date(2026, 9, 4, 9, 0).toISOString()
 const prompt = (n: number, text: string): HistoryRecord & { type: 'user' } => ({
@@ -287,4 +292,150 @@ test('rebase rows format timestamps in the requested timezone across local midni
 	expect(helsinki.rows.map((r) => r.time)).toEqual(['2026-12-05 23:55', '2026-12-06 00:05', '00:15'])
 	let ny = rebaseRows.build(raw, { timezone: 'America/New_York' })
 	expect(ny.rows.map((r) => r.time)).toEqual(['2026-12-05 16:55', '17:05', '17:15'])
+})
+
+test('every visible transcript card has a matching rebase row and sparse drop target', () => {
+	let raw: HistoryRecord[] = [
+		prompt(1, 'human prompt'),
+		{ type: 'user', n: 2, ts, blocks: [{ type: 'text', text: 'from peer', from: 'other-tab', label: 'Other' }] },
+		{ type: 'user', n: 3, ts, blocks: [{ type: 'text', text: 'bg done', from: 'other-tab', label: 'bash t9' }] },
+		{ type: 'user', n: 4, ts, blocks: [{ type: 'text', text: 'continued', origin: 'model' }] },
+		{ type: 'user', n: 5, ts, blocks: [{ type: 'image', blob: 'abcdef123456', mediaType: 'image/png', bytes: 100 }] },
+		{ type: 'assistant', n: 6, ts, block: { type: 'thinking', text: 'pondering', signature: 'sig' } },
+		{
+			type: 'assistant',
+			n: 7,
+			ts,
+			block: { type: 'tool_call', id: 'c1', name: 'bash', input: { command: 'rm -rf x' } },
+		},
+		{
+			type: 'question',
+			n: 8,
+			ts,
+			id: 'q-approve',
+			call: 'c1',
+			form: {
+				text: 'Run command?',
+				quote: { text: 'rm -rf x' },
+				fields: [{ type: 'choice', name: 'run', options: ['yes', 'no'] }],
+			},
+		},
+		{ type: 'answer', n: 9, ts, question: 'q-approve', answers: { run: 'yes' } },
+		{ type: 'user', n: 10, ts, blocks: [{ type: 'tool_result', id: 'c1', output: 'ok' }] },
+		{
+			type: 'assistant',
+			n: 11,
+			ts,
+			block: { type: 'hosted_tool', id: 'h1', name: 'search', input: { q: 'hal' }, output: 'hits' },
+		},
+		{ type: 'user', n: 12, ts, blocks: [{ type: 'tool_result', id: 'orphan', output: 'orphan output' }] },
+		say(13, 'assistant reply'),
+		{ type: 'round', n: 14, ts, usage: { input: 10 } },
+		{ type: 'file_changes', n: 15, ts, toolId: 'c1', cwd: '/', files: [] },
+		{ type: 'turn_end', n: 16, ts, status: 'completed', usage: {} },
+		{ type: 'user', n: 17, ts, blocks: [], notices: [{ source: 1, text: 'delivery carrier' }] },
+		{ type: 'command', n: 18, ts, text: '/help' },
+		{ type: 'output', n: 19, ts, text: 'help output' },
+		{
+			type: 'output',
+			n: 20,
+			ts,
+			text: 'abc1234 fix bug',
+			commit: { hash: 'abc1234567890', short: 'abc1234', subject: 'fix bug', files: [] },
+		},
+		{ type: 'output', n: 21, ts, text: 'synthetic reply', synthetic: true },
+		{ type: 'output', n: 22, ts, text: 'standalone notice', notice: true },
+		{ type: 'output', n: 23, ts, text: 'dropped text', dropped: 1 },
+		{
+			type: 'output',
+			n: 24,
+			ts,
+			text: 'prompt file changed',
+			change: { name: 'SYSTEM.md', what: 'changed', diff: '+a' },
+		},
+		{ type: 'command', n: 25, ts, text: '/model sol', from: 'tab-9', label: 'tab 9 · tab-9' },
+		{ type: 'output', n: 26, ts, text: 'Switched model' },
+		{ type: 'rate_limit', n: 27, ts, provider: 'anthropic', model: 'm', until: ts, text: 'Rate limited until 10:00' },
+		{
+			type: 'question',
+			n: 28,
+			ts,
+			id: 'q-secret',
+			form: {
+				text: 'Enter API key',
+				fields: [
+					{ type: 'text', name: 'who', label: 'User' },
+					{ type: 'secret', name: 'key', label: 'Key' },
+				],
+			},
+		},
+		{ type: 'answer', n: 29, ts, question: 'q-secret', answers: { who: 'Antti' }, secrets: ['key'] },
+		{
+			type: 'question',
+			n: 30,
+			ts,
+			id: 'q-cmd',
+			from: { command: 'cd', args: '' },
+			form: { text: 'Pick directory', fields: [{ type: 'text', name: 'dir' }] },
+		},
+		{ type: 'answer', n: 31, ts, question: 'q-cmd', answers: {}, canceled: true },
+		{
+			type: 'question',
+			n: 32,
+			ts,
+			id: 'q-open',
+			form: { text: 'Proceed?', fields: [{ type: 'choice', name: 'ok', options: ['yes', 'no'] }] },
+		},
+		{ type: 'turn_end', n: 33, ts, status: 'paused', usage: {} },
+		{ type: 'turn_end', n: 34, ts, status: 'error', error: 'Refused by provider', usage: {} },
+		{ type: 'compact', n: 35, ts, summary: 'Earlier summary', prompts: 2 },
+		{
+			type: 'rebase',
+			n: 36,
+			ts,
+			base: 35,
+			drop: [],
+			edit: [],
+			applied: true,
+			text: 'History rewritten: 1 card hidden. `/rebase undo` to go back.',
+		},
+	]
+	let snap = rebaseRows.build(raw)
+	let t = transcript.fromSnapshot({
+		meta: { id: 's1', cwd: '/', model: 'fake/m', createdAt: ts },
+		state: { type: 'idle' },
+		history: raw,
+	})
+	let visible = transcriptRows.rows(t.items).filter((row) => row.item.type !== 'image')
+	expect(visible.length).toBeGreaterThan(20)
+	for (let card of visible) {
+		let n = Number(card.item.key.split('.')[0])
+		let row = snap.rows.find((r) => r.ns.includes(n))
+		expect(row).toBeDefined()
+		if (row!.n === n) expect(rebaseRows.id(row!)).toBe(titles.blockId(card.item))
+		expect(rebaseSparse.parse(`drop ${titles.blockId(card.item)}`, snap).plan.drop).toContain(n)
+	}
+	// Bookkeeping records have no standalone rows.
+	for (let hidden of [14, 15, 16, 17]) expect(snap.rows.some((r) => r.ns.includes(hidden))).toBe(false)
+	// Human command owns only adjacent plain output; commit/synthetic/notice/other-session output stay independent.
+	expect(snap.rows.find((r) => r.n === 18)!.ns).toEqual([18, 19])
+	for (let standalone of [20, 21, 22, 23, 24, 26])
+		expect(snap.rows.find((r) => r.n === standalone)?.ns).toEqual([standalone])
+	// Approval question joins its tool exchange; command question does not join a command by proximity.
+	expect(snap.rows.find((r) => r.n === 8)!.group).toEqual(expect.arrayContaining([6, 7, 8, 9, 10]))
+	expect(snap.rows.find((r) => r.n === 30)!.group).toEqual([30, 31])
+	// Question summaries redact secrets and show canceled/unanswered states; questions are noneditable.
+	let secretQ = snap.rows.find((r) => r.n === 28)!
+	expect(secretQ.editable).toBe(false)
+	expect(secretQ.summary).toContain('User: Antti, Key: (given)')
+	expect(snap.rows.find((r) => r.n === 30)!.summary).toContain('(canceled)')
+	expect(snap.rows.find((r) => r.n === 32)!.summary).toContain('(not answered)')
+	// Dropping all rows leaves zero visible cards in the transcript.
+	let cleared = rebase.apply(snap.records, { base: 36, drop: snap.rows.flatMap((r) => r.ns), edit: [] })
+	let after = transcript.fromSnapshot({
+		meta: { id: 's1', cwd: '/', model: 'fake/m', createdAt: ts },
+		state: { type: 'idle' },
+		history: cleared,
+	})
+	expect(transcriptRows.rows(after.items)).toEqual([])
 })
