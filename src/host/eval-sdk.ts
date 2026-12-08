@@ -445,7 +445,15 @@ async function runCall(call: ToolCallBlock, ctx: ToolContext, state: EvalRunStat
 	return result.output
 }
 
-async function runCmd(cmd: string, ctx: ToolContext, state: EvalRunState): Promise<string> {
+function normalizeCmd(raw: unknown, label: string): string {
+	let cmd = typeof raw === 'string' ? raw : isObj(raw) ? raw.cmd : undefined
+	if (typeof cmd !== 'string' || !cmd.trim())
+		throw new Error(`${label}() requires a command string. Usage: tool('<TOOL> ...')`)
+	return cmd
+}
+
+async function runCmd(raw: unknown, ctx: ToolContext, state: EvalRunState): Promise<string> {
+	let cmd = normalizeCmd(raw, 'tool')
 	let call: ToolCallBlock = { type: 'tool_call', id: crypto.randomUUID(), ...nativeTool.resolve(cmd, ctx), cmd }
 	return evalSdk.runCall(call, ctx, state)
 }
@@ -457,6 +465,12 @@ async function runSdk(
 	state: EvalRunState,
 	namespace?: string,
 ): Promise<string> {
+	if (name.toLowerCase() === 'tool') {
+		let label = namespace ? `${namespace}.${name}` : name
+		logMiss(ctx, `${label}()`, 'aliased to tool()')
+		if (args.length !== 1) throw new Error(`${label}() requires a command string. Usage: tool('<TOOL> ...')`)
+		return evalSdk.runCmd(normalizeCmd(args[0], label), ctx, state)
+	}
 	let resolved = evalSdk.resolveSdk(name, args, ctx, namespace)
 	let call: ToolCallBlock = { type: 'tool_call', id: crypto.randomUUID(), ...resolved }
 	return evalSdk.runCall(call, ctx, state, name.toLowerCase())

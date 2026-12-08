@@ -182,7 +182,7 @@ function reply(message: Extract<Message, { t: 'reply' }>) {
 	} else call.resolve(message.value)
 }
 
-function tool(cmd: string): Promise<string> {
+function tool(cmd: unknown): Promise<string> {
 	return request({ t: 'tool', cmd }, true) as Promise<string>
 }
 

@@ -48,14 +48,14 @@ const syntax = { usage: ['EVAL', '!!START', '<code>', '!!END'], block: 'code', r
 const childPath = `${import.meta.dir}/../eval-child.ts`
 
 type Request =
-	| { t: 'tool'; id: number; cmd: string }
+	| { t: 'tool'; id: number; cmd: unknown }
 	| { t: 'sdk'; id: number; name: string; args: unknown[]; namespace?: string }
 	| { t: 'host'; id: number; source: string; args: unknown[] }
 type Message = Request | { t: 'done'; text: string } | { t: 'fail'; text: string } | { t: 'notice'; text: string }
 
 // host(fn, ...args): the function's source runs here, in the host.
 async function inHost(source: string, args: unknown[], ctx: ToolContext, state: EvalRunState): Promise<unknown> {
-	let fn = new Function('ctx', 'tool', `return (${source})`)(ctx, (cmd: string) => evalSdk.runCmd(cmd, ctx, state))
+	let fn = new Function('ctx', 'tool', `return (${source})`)(ctx, (cmd: unknown) => evalSdk.runCmd(cmd, ctx, state))
 	return await fn(...args)
 }
 
