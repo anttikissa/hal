@@ -141,9 +141,8 @@ requirements.
 Teach one obvious syntax in prompts, HELP and examples. Accept observed
 deviations when the request has only one possible meaning; preserve
 validation, security checks and data-loss handling. Use benchmarks to
-find rejected but unambiguous calls, add the needed leniency and cover
-the observed case with a focused regression test. Reject ambiguous calls
-with an explanation and the canonical syntax.
+find rejected but unambiguous calls and add the needed leniency. Reject
+ambiguous calls with an explanation and the canonical syntax.
 
 ## Design checks
 
