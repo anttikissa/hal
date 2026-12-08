@@ -1,5 +1,5 @@
 {
-	version: 77,
+	version: 78,
 	changes: [
 		{
 			version: 2,
@@ -1484,6 +1484,22 @@
 					kind: 'compatible',
 					target: 'client/print.print.runRemote',
 					description: 'Runs one prompt over a remote WebSocket connection'
+				}
+			]
+		},
+		{
+			version: 78,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'host/commits.end',
+					description: 'Ends a commit watch, records it in commits.state.recent, and rechecks waiting verifications'
+				},
+				{
+					kind: 'breaking',
+					target: 'host/commits.check',
+					description: 'Takes CommitWatch entries and session id instead of HistoryRecord[]',
+					port: 'Pass CommitWatch entries and the claimed session id instead of history records'
 				}
 			]
 		}

@@ -7,8 +7,7 @@
 
 import { existsSync, statSync } from 'fs'
 import { basename, join, relative } from 'path'
-import type { CommitBlock, HostedToolBlock, ToolResultBlock } from '../common/blocks.ts'
-import type { HistoryRecord } from '../common/replay.ts'
+import type { CommitBlock, ToolResultBlock } from '../common/blocks.ts'
 import { open, stat } from 'fs/promises'
 import type { NoticeEvent } from '../common/notices.ts'
 import { fileChanges } from './file-changes.ts'
@@ -27,6 +26,7 @@ export type CommitWatch = {
 	log: string
 	size: number
 	start: number
+	end?: number
 	command?: string
 	output?: string
 }
@@ -88,6 +88,15 @@ async function begin(sessionId: string, cwd: string, log: string, callId?: strin
 	return watch
 }
 
+// Ends a watch: drops it from active, keeps it in recent for trailer
+// checks, and rechecks any waiting verifications. Idempotent.
+function end(watch: Watch): void {
+	if (!commits.state.active.delete(watch)) return
+	watch.end ??= Date.now()
+	commits.state.recent = [...commits.state.recent, watch].slice(-100)
+	for (let run of commits.state.pending) run()
+}
+
 // '<old> <new> <ident> <unix-time> <tz>\t<message>': commits made here,
 // not pulls, rebases, resets, checkouts or fast-forwards.
 function parse(text: string): Entry[] {
@@ -131,63 +140,38 @@ function committing(command = ''): boolean {
 	return /\bgit\b[^;&|]*\bcommit\b/.test(command)
 }
 
-function hostedCommand(block: HostedToolBlock): string {
-	let input = block.input
-	if (!input || typeof input !== 'object') return ''
-	if (block.name === 'run_command' || 'CommandLine' in input || 'command' in input)
-		return String((input as any).CommandLine ?? (input as any).command ?? '')
-	return ''
-}
-
-// Whether `records` (the claimed session's history) back its claim to
-// the commit `short` made at `time` (unix seconds; the reflog's whole
-// seconds, so the second after counts too): 'yes' when a bash call
-// running then has "commit" in its command, or a tool result or
-// hosted_tool from then on prints the hash (or ran a hosted commit);
-// 'wait' while a call running then has no result.
-function check(records: HistoryRecord[], short: string, time: number): 'yes' | 'no' | 'wait' {
+// Whether `watches` (active and recently finished calls) back `id`'s
+// claim to commit `short` made at `time` (unix seconds; the reflog's
+// whole seconds, so the second after counts too): 'yes' when a call of
+// `id` running then had "commit" in its command or finished from then on
+// printing `short`; 'wait' while a call of `id` running then is still
+// active; else 'no'.
+function check(watches: Iterable<Watch>, id: string, short: string, time: number): 'yes' | 'no' | 'wait' {
 	let from = time * 1000,
 		to = from + 1000
-	let calls = new Map<string, { command: string; start: number; end?: number }>()
-	let printed = false
-	for (let r of records) {
-		if (r.type === 'assistant' && r.block.type === 'tool_call' && r.block.name === 'bash')
-			calls.set(r.block.id, { command: String((r.block.input as any)?.command ?? ''), start: Date.parse(r.ts) })
-		if (r.type === 'assistant' && r.block.type === 'hosted_tool') {
-			// A hosted record's ts is its call's start (agy); it ran for ms.
-			let start = Date.parse(r.ts),
-				end = start + (r.block.ms ?? 0)
-			let commit = start < to && hostedCommand(r.block).includes('commit')
-			if (end >= from && (r.block.output.includes(short) || commit)) printed = true
-		}
-		if (r.type !== 'user') continue
-		for (let b of r.blocks) {
-			if (b.type !== 'tool_result') continue
-			let call = calls.get(b.id)
-			if (call) call.end = Date.parse(r.ts)
-			let out = typeof b.output === 'string' ? b.output : ((b.output as any)?.text ?? '')
-			if (Date.parse(r.ts) >= from && out.includes(short)) printed = true
+	let waiting = false
+	for (let w of watches) {
+		if (w.sessionId !== id) continue
+		if (w.end !== undefined && w.end >= from && w.output?.includes(short)) return 'yes'
+		if (w.start < to && (w.end === undefined || w.end >= from)) {
+			if (w.command?.includes('commit')) return 'yes'
+			if (w.end === undefined) waiting = true
 		}
 	}
-	let running = [...calls.values()].filter((c) => c.start < to && (c.end === undefined || c.end >= from))
-	if (printed || running.some((c) => c.command.includes('commit'))) return 'yes'
-	return running.some((c) => c.end === undefined) ? 'wait' : 'no'
+	return waiting ? 'wait' : 'no'
 }
 
-// Checks the claim now, or again on each of the session's appends while
-// a call running at commit time has no result; warns when it fails.
+// Checks the claim against watched calls now, or again as active calls
+// finish while one running at commit time is still active; warns on fail.
 // Advisory: trailers and command text are not proof.
 function verify(id: string, short: string, subject: string, time: number): void {
 	let run = () => {
-		let verdict = commits.check(history.readSync(id), short, time)
-		if (verdict !== 'wait') {
-			stop()
-			if (verdict === 'no') commits.warn(id, short, subject)
-		}
+		let verdict = commits.check([...commits.state.active, ...commits.state.recent], id, short, time)
+		if (verdict === 'wait') return
+		commits.state.pending.delete(run)
+		if (verdict === 'no') commits.warn(id, short, subject)
 	}
-	let stop = history.onAppend((sid, r) => {
-		if (sid === id && (r.type === 'user' || (r.type === 'assistant' && r.block.type === 'hosted_tool'))) run()
-	})
+	commits.state.pending.add(run)
 	run()
 }
 
@@ -229,6 +213,7 @@ async function committed(_info: Committed): Promise<string[]> {
 async function finish(watch: Watch): Promise<{ lines: string[]; commits: CommitBlock[] }> {
 	let lines: string[] = [],
 		found: CommitBlock[] = []
+	watch.end = Date.now()
 	try {
 		let fresh = commits
 			.parse(await commits.appended(watch.log, watch.size))
@@ -326,6 +311,8 @@ async function finish(watch: Watch): Promise<{ lines: string[]; commits: CommitB
 		}
 	} catch (e: any) {
 		lines.push(`commit notices: ${e?.stack ?? e?.message ?? e}`)
+	} finally {
+		commits.end(watch)
 	}
 	return { lines, commits: found }
 }
@@ -365,11 +352,17 @@ function announce(
 }
 
 export const commits = {
-	state: { seen: [] as string[], active: new Set<Watch>() },
+	state: {
+		seen: [] as string[],
+		active: new Set<Watch>(),
+		recent: [] as Watch[],
+		pending: new Set<() => void>(),
+	},
 	remember: 500,
 	logSize,
 	beginSync,
 	begin,
+	end,
 	parse,
 	appended,
 	trailer,

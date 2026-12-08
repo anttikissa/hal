@@ -410,7 +410,7 @@ function tracker(sessionId: string, cwd: string): ToolTracker {
 								host.broadcast(sessionId, { type: 'output', sessionId, text, error: true, n, ts })
 							}
 						} finally {
-							commits.state.active.delete(watch)
+							commits.end(watch)
 							snapshot()
 						}
 					}
@@ -418,7 +418,7 @@ function tracker(sessionId: string, cwd: string): ToolTracker {
 			}
 		},
 		dispose() {
-			for (let watch of watches.values()) commits.state.active.delete(watch)
+			for (let watch of watches.values()) commits.end(watch)
 			watches.clear()
 		},
 	}

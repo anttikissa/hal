@@ -1,49 +1,94 @@
 import { expect, test } from 'bun:test'
-import type { HistoryRecord } from '../common/replay.ts'
-import { commits } from './commits.ts'
+import { commits, type CommitWatch } from './commits.ts'
 
 // Task pdw: a Session trailer is confirmed by the claimed session's own
-// calls. Commit at unix second 1000; records are that session's history.
-const at = (s: number) => new Date(s * 1000).toISOString()
-const call = (id: string, command: string, s: number) =>
-	({
-		type: 'assistant',
-		block: { type: 'tool_call', id, name: 'bash', input: { command } },
-		ts: at(s),
-		n: 0,
-	}) as unknown as HistoryRecord
-const result = (id: string, output: string, s: number) =>
-	({ type: 'user', blocks: [{ type: 'tool_result', id, output }], ts: at(s), n: 0 }) as unknown as HistoryRecord
+// watched calls. Commit at unix second 1000.
+const watch = (
+	sessionId: string,
+	start: number,
+	opts: { end?: number; command?: string; output?: string } = {},
+): CommitWatch => ({
+	sessionId,
+	cwd: '/tmp/repo',
+	log: '/tmp/repo/.git/logs/HEAD',
+	size: 0,
+	start: start * 1000,
+	...(opts.end !== undefined && { end: opts.end * 1000 }),
+	...(opts.command !== undefined && { command: opts.command }),
+	...(opts.output !== undefined && { output: opts.output }),
+})
 
-test('a trailer is confirmed by a running commit command or a printed hash; else it warns once results are in', () => {
-	// A quiet commit (no hash printed): the running call's command says commit.
-	expect(commits.check([call('a', 'git commit -q -F msg', 999)], 'abc1234', 1000)).toBe('yes')
-	// A wrong trailer: the claimed session ran something else then.
-	expect(commits.check([call('a', './test', 990), result('a', 'ok', 1005)], 'abc1234', 1000)).toBe('no')
-	expect(commits.check([], 'abc1234', 1000)).toBe('no')
-	// A call still running then: wait for its result, which may print the hash.
-	let running = [call('a', 'scripts/ship', 995)]
-	expect(commits.check(running, 'abc1234', 1000)).toBe('wait')
-	expect(commits.check([...running, result('a', '[main abc1234] Fix', 1003)], 'abc1234', 1000)).toBe('yes')
-	// Output from before the commit does not count; a call that ended before it was not running.
-	expect(commits.check([call('a', 'git commit', 900), result('a', 'abc1234', 950)], 'abc1234', 1000)).toBe('no')
-
-	// Hosted shell tools (agy run_command): ts is the call's start; it ran for ms.
-	const hosted = (command: string, output: string, s: number, ms?: number) =>
-		({
-			type: 'assistant',
-			block: { type: 'hosted_tool', id: 'h1', name: 'run_command', input: { CommandLine: command }, output, ms },
-			ts: at(s),
-			n: 0,
-		}) as unknown as HistoryRecord
-	expect(commits.check([hosted('git commit -qm msg', '', 1000)], 'abc1234', 1000)).toBe('yes')
-	expect(commits.check([hosted('scripts/ship', '[main abc1234] Fix', 1002)], 'abc1234', 1000)).toBe('yes')
-	expect(commits.check([hosted('./test', 'ok', 1002)], 'abc1234', 1000)).toBe('no')
-	expect(commits.check([hosted('git commit -qm old', 'abc1234', 950)], 'abc1234', 1000)).toBe('no')
-	// A call that started before the commit and ended after it made it.
+test('a trailer is confirmed by a running commit watch or printed hash; else it waits or fails', () => {
+	// A quiet commit (no hash printed): the running watch's command says commit.
+	expect(commits.check([watch('s1', 999, { command: 'git commit -q -F msg' })], 's1', 'abc1234', 1000)).toBe('yes')
+	// A watch spanning the commit second (e.g. git commit && git push).
 	expect(
-		commits.check([hosted('git commit -qm msg && git push', '[main abc1234] Fix', 996, 6600)], 'abc1234', 1000),
+		commits.check([watch('s1', 996, { end: 1003, command: 'git commit -qm msg && git push' })], 's1', 'abc1234', 1000),
 	).toBe('yes')
-	expect(commits.check([hosted('git commit -qm msg', '', 996, 6600)], 'abc1234', 1000)).toBe('yes')
-	expect(commits.check([hosted('git commit -qm later', '', 1001, 500)], 'abc1234', 1000)).toBe('no')
+	expect(
+		commits.check(
+			[watch('s1', 996, { end: 1003, command: 'scripts/ship', output: '[main abc1234] Fix' })],
+			's1',
+			'abc1234',
+			1000,
+		),
+	).toBe('yes')
+	// A wrong trailer: the claimed session ran something else or nothing at all.
+	expect(commits.check([watch('s1', 990, { end: 1005, command: './test', output: 'ok' })], 's1', 'abc1234', 1000)).toBe(
+		'no',
+	)
+	expect(commits.check([watch('s2', 999, { command: 'git commit -q' })], 's1', 'abc1234', 1000)).toBe('no')
+	expect(commits.check([], 's1', 'abc1234', 1000)).toBe('no')
+	// An active watch without "commit" waits until it finishes and may print the hash.
+	expect(commits.check([watch('s1', 995, { command: 'scripts/ship' })], 's1', 'abc1234', 1000)).toBe('wait')
+	expect(
+		commits.check(
+			[watch('s1', 995, { end: 1003, command: 'scripts/ship', output: '[main abc1234] Fix' })],
+			's1',
+			'abc1234',
+			1000,
+		),
+	).toBe('yes')
+	// Calls ending before or starting after the commit second do not confirm it.
+	expect(
+		commits.check([watch('s1', 900, { end: 950, command: 'git commit', output: 'abc1234' })], 's1', 'abc1234', 1000),
+	).toBe('no')
+	expect(
+		commits.check([watch('s1', 1001, { end: 1002, command: 'git commit -qm later' })], 's1', 'abc1234', 1000),
+	).toBe('no')
+})
+
+test('verify waits on an active watch and resolves when commits.end finishes it', () => {
+	let warned: string[] = []
+	let origWarn = commits.warn
+	commits.warn = (id, short) => warned.push(`${id}:${short}`)
+	try {
+		// Active non-commit watch that prints the hash when it ends: confirms, no warning.
+		let ok = watch('v1', 999, { command: 'scripts/ship' })
+		commits.state.active.add(ok)
+		commits.verify('v1', 'aaa1111', 'Ship', 1000)
+		expect(warned).toEqual([])
+		expect(commits.state.pending.size).toBe(1)
+		ok.output = '[main aaa1111] Ship'
+		ok.end = 1002_000
+		commits.end(ok)
+		expect(warned).toEqual([])
+		expect(commits.state.pending.size).toBe(0)
+
+		// Active non-commit watch that ends without printing the hash: warns once done.
+		let bad = watch('v2', 999, { command: './test' })
+		commits.state.active.add(bad)
+		commits.verify('v2', 'bbb2222', 'Other', 1000)
+		expect(warned).toEqual([])
+		bad.output = 'passed'
+		bad.end = 1002_000
+		commits.end(bad)
+		expect(warned).toEqual(['v2:bbb2222'])
+		expect(commits.state.pending.size).toBe(0)
+	} finally {
+		commits.warn = origWarn
+		commits.state.active.clear()
+		commits.state.recent = []
+		commits.state.pending.clear()
+	}
 })

@@ -99,6 +99,7 @@ async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<To
 				return lines.length ? `${out}${out.endsWith('\n') ? '' : '\n'}\n${lines.join('\n')}` : out
 			},
 			async (e) => {
+				if (observation.commits && e instanceof Error) observation.commits.output = e.message
 				await fileChanges.finish(observation)
 				throw e
 			},
