@@ -176,11 +176,8 @@ function isSubscription(entry: Entry | undefined): boolean {
 
 // Identifies an entry's credentials without keeping them.
 function fingerprint(entry: Entry): string {
-	return String(
-		Bun.hash(
-			`${entry.refreshToken ?? ''}\n${entry.accessToken ?? ''}\n${entry.apiKey ?? ''}\n${entry.claudeSdk ?? ''}`,
-		),
-	)
+	let base = `${entry.refreshToken ?? ''}\n${entry.accessToken ?? ''}\n${entry.apiKey ?? ''}`
+	return String(Bun.hash(entry.claudeSdk ? `${base}\n${entry.claudeSdk}` : base))
 }
 
 // Whom a request is for: a session stays on the account it used last

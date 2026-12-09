@@ -1537,6 +1537,21 @@
 					description: 'Records parsed usage windows directly without HTTP headers'
 				}
 			]
+		},
+		{
+			version: 79,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'host/providers/anthropic.provider',
+					description: 'Routes claude-sdk accounts through anthropic-sdk and exposes stop/stopAll'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/anthropic.anthropic.headers',
+					description: 'Returns optional sdkDir when a claude-sdk folder account is selected'
+				}
+			]
 		}
 	]
 }

@@ -148,12 +148,14 @@ function body(req: ProviderRequest, oauth: boolean, webSearch = true): Record<st
 }
 
 // Headers for the next usable account (auth.ts), which may be chosen
-// for `model`.
+// for `model`. A claude-sdk folder account returns `sdkDir` instead of
+// HTTP auth headers so request() routes it through anthropic-sdk.ts.
 async function headers(
 	model?: string,
 	req?: ProviderRequest,
-): Promise<{ headers: Record<string, string>; oauth: boolean; account: string }> {
+): Promise<{ headers: Record<string, string>; oauth: boolean; account: string; sdkDir?: string }> {
 	let cred = await auth.anthropic(model, { session: req?.sessionId })
+	if (cred.type === 'sdk') return { headers: {}, oauth: false, account: cred.account, sdkDir: cred.value }
 	let oauth = cred.type === 'token'
 	let headers: Record<string, string> = oauth
 		? {
@@ -168,7 +170,17 @@ async function headers(
 }
 
 async function request(req: ProviderRequest) {
-	let { headers, oauth, account } = await anthropic.headers(req.model, req)
+	let { headers, oauth, account, sdkDir } = await anthropic.headers(req.model, req)
+	if (sdkDir) {
+		let { anthropicSdk } = require('./anthropic-sdk.ts') as typeof import('./anthropic-sdk.ts')
+		return {
+			url: 'claude-sdk://',
+			headers: {},
+			body: { configDir: sdkDir },
+			account,
+			parse: anthropicSdk.parse,
+		}
+	}
 	// The Messages API takes gzip bodies (zstd is refused with a 400).
 	return {
 		url: anthropic.apiUrl,
@@ -182,10 +194,12 @@ async function request(req: ProviderRequest) {
 // The models the account may use (GET /v1/models). On failure the
 // picker falls back to models.dev (host/models.ts).
 async function models(signal: AbortSignal): Promise<string[]> {
+	let h = await anthropic.headers()
+	if (h.sdkDir) throw new Error('claude-sdk accounts use the models.dev catalog')
 	let url = new URL(anthropic.apiUrl)
 	url.pathname = url.pathname.replace(/\/messages$/, '/models')
 	url.searchParams.set('limit', '1000')
-	let res = await provider.fetch(String(url), { headers: (await anthropic.headers()).headers, signal })
+	let res = await provider.fetch(String(url), { headers: h.headers, signal })
 	if (!res.ok) throw new Error(`HTTP ${res.status} listing models`)
 	let body = (await res.json()) as { data?: { id?: unknown }[] }
 	let ids = (body.data ?? []).flatMap((m) => (typeof m.id === 'string' ? [m.id] : []))
