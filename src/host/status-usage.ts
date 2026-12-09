@@ -3,12 +3,14 @@
 // refreshes the stored subscription data without a model turn.
 import { agyAccounts } from './agy-accounts.ts'
 import { agyQuota } from './agy-quota.ts'
+import { anthropicSdkUsage } from './anthropic-sdk-usage.ts'
 import { auth, jwtClaims, type Kind } from './auth.ts'
 import { clients } from './clients.ts'
 import { clock } from './clock.ts'
 import { diag } from './diag.ts'
 import { limits } from './limits.ts'
 import { host } from './host.ts'
+import { paths } from './paths.ts'
 import { stats } from './stats.ts'
 import { sessions } from './sessions.ts'
 import { usage, type Windows } from './usage.ts'
@@ -145,24 +147,38 @@ function redact(text: string, entry: Record<string, any>): string {
 
 // Returns 'old → new' when the account's plan changed.
 async function refresh(kind: Kind, account: Account): Promise<string | undefined> {
-	if (kind !== 'openai') return
+	if (kind !== 'openai' && !(kind === 'anthropic' && auth.usable(account.entry.claudeSdk))) return
 	let { data } = auth.all(kind)
-	let credential = await auth.credential(data, account, kind)
-	if (credential.type !== 'token') return
-	let url = 'https://chatgpt.com/backend-api/wham/usage'
-	let headers: Record<string, string> = { Authorization: `Bearer ${credential.value}` }
-	if (credential.accountId) headers['ChatGPT-Account-ID'] = credential.accountId
-	let response = await fetch(url, { headers, signal: AbortSignal.timeout(5000) })
-	if (!response.ok)
-		throw new Error(
-			statusUsage.redact(`${url}: HTTP ${response.status} ${response.statusText}\n${await response.text()}`, {
-				...account.entry,
-				accessToken: credential.value,
-			}),
-		)
-	let raw = await response.json()
-	let windows = statusUsage.payload(kind, raw)
-	if (!Object.keys(windows).length) throw new Error('no windows returned')
+	let windows: Windows
+	let email: string | undefined
+	let plan: string | undefined
+	if (kind === 'anthropic') {
+		let res = await anthropicSdkUsage.fetchUsage(paths.claudeSdkDir(account.entry.claudeSdk))
+		windows = res.windows
+		plan = res.plan
+	} else {
+		let credential = await auth.credential(data, account, kind)
+		if (credential.type !== 'token') return
+		let url = 'https://chatgpt.com/backend-api/wham/usage'
+		let headers: Record<string, string> = { Authorization: `Bearer ${credential.value}` }
+		if (credential.accountId) headers['ChatGPT-Account-ID'] = credential.accountId
+		let response = await fetch(url, { headers, signal: AbortSignal.timeout(5000) })
+		if (!response.ok)
+			throw new Error(
+				statusUsage.redact(`${url}: HTTP ${response.status} ${response.statusText}\n${await response.text()}`, {
+					...account.entry,
+					accessToken: credential.value,
+				}),
+			)
+		let raw = await response.json()
+		windows = statusUsage.payload(kind, raw)
+		if (!Object.keys(windows).length) throw new Error('no windows returned')
+		email =
+			typeof raw?.email === 'string' && raw.email.includes('@')
+				? raw.email
+				: jwtClaims(credential.value)?.['https://api.openai.com/profile']?.email
+		if (typeof raw?.plan_type === 'string' && /^[\w -]{1,32}$/.test(raw.plan_type)) plan = raw.plan_type
+	}
 	let store = usage.store()
 	store[kind] ??= {}
 	let observed = new Date(clock.now()).toISOString()
@@ -171,10 +187,6 @@ async function refresh(kind: Kind, account: Account): Promise<string | undefined
 	store[kind]![account.name] = Object.fromEntries(
 		Object.entries(windows).map(([name, w]) => [name, { ...w, observed }]),
 	)
-	let email =
-		typeof raw?.email === 'string' && raw.email.includes('@')
-			? raw.email
-			: jwtClaims(credential.value)?.['https://api.openai.com/profile']?.email
 	let migrated = false
 	let current = auth.all(kind).list.find((a) => a.name === account.name)?.entry ?? account.entry
 	if (typeof email === 'string' && email.includes('@') && !current.email) {
@@ -188,8 +200,7 @@ async function refresh(kind: Kind, account: Account): Promise<string | undefined
 		}
 	}
 	let before = current.plan
-	if (kind === 'openai' && typeof raw?.plan_type === 'string' && /^[\w -]{1,32}$/.test(raw.plan_type))
-		current.plan = raw.plan_type
+	if (plan) current.plan = plan
 	// Spare quota clears rate limits; access refusals need a plan change.
 	if (
 		Object.values(windows).every((w) => w.used < 100) &&
@@ -240,43 +251,46 @@ async function rows(sessionId: string, model: string): Promise<UsageRow[]> {
 		let selected = model.startsWith(`${kind}/`)
 			? (auth.state.chosen.get(`${kind} ${sessionId}`) ?? auth.pickAccount(kind, list, { session: sessionId })[0]?.name)
 			: undefined
-		for (let [i, account] of list.entries()) {
-			let apiKey = !auth.isSubscription(account.entry)
-			let error: string | undefined
-			let refreshError: string | undefined
-			let loginRequired = false
-			if (!apiKey) {
-				try {
-					let changed = await statusUsage.refresh(kind, account)
-					if (changed) error = `plan changed: ${changed}`
-				} catch (e) {
-					let failure = statusUsage.problem(e)
-					refreshError = statusUsage.redact(e instanceof Error ? e.message : String(e), account.entry)
-					error = `${failure.text} — showing cached usage`
-					loginRequired = failure.login
+		let kindRows = await Promise.all(
+			list.map(async (account, i): Promise<UsageRow> => {
+				let apiKey = !auth.isSubscription(account.entry)
+				let error: string | undefined
+				let refreshError: string | undefined
+				let loginRequired = false
+				if (!apiKey) {
+					try {
+						let changed = await statusUsage.refresh(kind, account)
+						if (changed) error = `plan changed: ${changed}`
+					} catch (e) {
+						let failure = statusUsage.problem(e)
+						refreshError = statusUsage.redact(e instanceof Error ? e.message : String(e), account.entry)
+						error = `${failure.text} — showing cached usage`
+						loginRequired = failure.login
+					}
 				}
-			}
-			let current = auth.all(kind).list[i]?.entry ?? account.entry
-			let email = current.email ?? jwtClaims(current.accessToken ?? '')?.['https://api.openai.com/profile']?.email
-			let name = typeof email === 'string' && email.includes('@') ? email : account.name
-			let key = usage.store()[kind]?.[name] ? name : account.name
-			let subscriptionPlan =
-				typeof current.plan === 'string' && /^[\w -]{1,32}$/.test(current.plan) ? current.plan : undefined
-			let plan = kind === 'openai' ? subscriptionPlan : undefined
-			rows.push({
-				provider: kind,
-				slot: `${auth.slot(kind, i)}${account.name === selected || name === selected ? ' *' : ''}`,
-				account: name,
-				plan,
-				subscriptionPlan,
-				error,
-				refreshError,
-				loginRequired,
-				windows: apiKey ? {} : usage.windows(kind, key),
-				apiKey,
-				limited: statusUsage.limitedUntil(kind, account.name),
-			})
-		}
+				let current = auth.all(kind).list[i]?.entry ?? account.entry
+				let email = current.email ?? jwtClaims(current.accessToken ?? '')?.['https://api.openai.com/profile']?.email
+				let name = typeof email === 'string' && email.includes('@') ? email : account.name
+				let key = usage.store()[kind]?.[name] ? name : account.name
+				let subscriptionPlan =
+					typeof current.plan === 'string' && /^[\w -]{1,32}$/.test(current.plan) ? current.plan : undefined
+				let plan = kind === 'openai' ? subscriptionPlan : undefined
+				return {
+					provider: kind,
+					slot: `${auth.slot(kind, i)}${account.name === selected || name === selected ? ' *' : ''}`,
+					account: name,
+					plan,
+					subscriptionPlan,
+					error,
+					refreshError,
+					loginRequired,
+					windows: apiKey ? {} : usage.windows(kind, key),
+					apiKey,
+					limited: statusUsage.limitedUntil(kind, account.name),
+				}
+			}),
+		)
+		rows.push(...kindRows)
 	}
 	let agyList = agyAccounts.list()
 	if (agyList.length) {
@@ -350,7 +364,7 @@ async function show(sessionId: string, model: string): Promise<string> {
 // host process and provider: skips found on disk after a restart may be
 // stale, later ones are fresh. Concurrent calls share one run.
 function recheck(kind: string, force = false): Promise<void> {
-	if (kind !== 'openai') return Promise.resolve()
+	if (kind !== 'openai' && kind !== 'anthropic') return Promise.resolve()
 	let s = statusUsage.state
 	if (!force && s.checked.has(kind)) return s.running.get(kind) ?? Promise.resolve()
 	s.checked.add(kind)

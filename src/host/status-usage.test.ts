@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { agyAccounts } from './agy-accounts.ts'
+import { anthropicSdkUsage } from './anthropic-sdk-usage.ts'
 import { statusUsage } from './status-usage.ts'
 import { auth } from './auth.ts'
 import { clock } from './clock.ts'
@@ -113,21 +114,50 @@ test('refresh learns email and plan, reports a plan change, and replaces windows
 	}
 })
 
-// Anthropic subscriptions run via the Agent SDK (windows come from SDKRateLimitEvent), so /status makes no HTTP fetch.
-test('Anthropic SDK accounts skip HTTP usage refresh and show recorded windows', async () => {
-	let fetchOld = globalThis.fetch
+// Anthropic subscriptions refresh via the Agent SDK's get_usage control method, with zero direct HTTP fetches.
+test('Anthropic SDK accounts refresh usage via Agent SDK without HTTP fetch', async () => {
+	let all = auth.all,
+		store = usage.store,
+		save = liveFiles.save,
+		fetchOld = globalThis.fetch,
+		sdkFetch = anthropicSdkUsage.fetchUsage
 	let fetches = 0
+	let sdkCalls: string[] = []
+	let entry: Record<string, any> = { claudeSdk: 'work' }
+	let account = { entry, name: 'work', replace: () => {} }
+	let records: Record<string, Record<string, Record<string, { used: number; resets?: string; observed?: string }>>> = {
+		anthropic: { work: { '5h': { used: 95, observed: '2026-01-01T00:00:00.000Z' } } },
+	}
+	auth.all = (() => ({ data: {}, list: [account] })) as typeof all
+	usage.store = () => records
+	liveFiles.save = (() => {}) as typeof save
 	globalThis.fetch = (async () => {
 		fetches++
-		throw new Error('should not fetch Anthropic OAuth usage')
+		throw new Error('should not fetch Anthropic OAuth usage directly')
 	}) as unknown as typeof fetch
+	anthropicSdkUsage.fetchUsage = async (dir) => {
+		sdkCalls.push(dir)
+		return {
+			plan: 'pro',
+			windows: {
+				'5h': { used: 48, resets: '2099-01-01T05:00:00.000Z' },
+				'7d': { used: 35, resets: '2099-01-08T00:00:00.000Z' },
+			},
+		}
+	}
 	try {
-		expect(
-			await statusUsage.refresh('anthropic', { entry: { claudeSdk: 'work' }, name: 'work', replace: () => {} }),
-		).toBeUndefined()
+		expect(await statusUsage.refresh('anthropic', account as any)).toBeUndefined()
 		expect(fetches).toBe(0)
+		expect(sdkCalls).toHaveLength(1)
+		expect(entry.plan).toBe('pro')
+		expect(records.anthropic?.work?.['5h']?.used).toBe(48)
+		expect(records.anthropic?.work?.['7d']?.used).toBe(35)
 	} finally {
+		auth.all = all
+		usage.store = store
+		liveFiles.save = save
 		globalThis.fetch = fetchOld
+		anthropicSdkUsage.fetchUsage = sdkFetch
 	}
 })
 

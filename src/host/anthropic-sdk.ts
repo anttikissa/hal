@@ -4,21 +4,13 @@
 // stream_event frames to anthropic.parse(), and re-seeds via SessionStore
 // whenever history diverges (/compact, /rebase, restart, prompt/account switch).
 
-import type {
-	Options,
-	Query,
-	SDKMessage,
-	SDKRateLimitInfo,
-	SDKUserMessage,
-	SessionStoreEntry,
-} from '@anthropic-ai/claude-agent-sdk'
+import type { Options, Query, SDKMessage, SDKUserMessage, SessionStoreEntry } from '@anthropic-ai/claude-agent-sdk'
 import { blocks, type Message, type ToolResultBlock } from '../common/blocks.ts'
 import { anthropic } from './anthropic.ts'
-import { limits } from './limits.ts'
+import { anthropicSdkUsage } from './anthropic-sdk-usage.ts'
 import { login } from './login.ts'
 import { modelEffort } from './model-effort.ts'
 import type { HttpRequest, ProviderRequest } from './provider.ts'
-import { usage } from './usage.ts'
 
 type Sdk = typeof import('@anthropic-ai/claude-agent-sdk')
 type McpResult = {
@@ -26,7 +18,7 @@ type McpResult = {
 	isError?: boolean
 }
 type Slot = { resolve?: (res: McpResult) => void; reject?: (err: Error) => void; result?: McpResult }
-type Queue<T> = { push: (item: T) => void; end: () => void; iterable: AsyncGenerator<T> }
+type Queue<T> = { push: (item: T) => Promise<void>; end: () => void; iterable: AsyncGenerator<T> }
 
 type Agent = {
 	sessionKey: string
@@ -53,16 +45,8 @@ const hash = (v: unknown) => String(Bun.hash(JSON.stringify(v)))
 const messagesKey = (ms: Message[]) => hash(ms.map((m) => [m.role, m.blocks]))
 const textKey = (text: string) => hash(text.replace(/\n\nSources:[\s\S]*$/, ''))
 
-const WINDOWS: Record<string, string> = {
-	five_hour: '5h',
-	seven_day: '7d',
-	seven_day_opus: '7d_opus',
-	seven_day_sonnet: '7d_sonnet',
-	overage: 'overage',
-}
-
 function createQueue<T>(): Queue<T> {
-	let items: T[] = []
+	let items: { value: T; done: () => void }[] = []
 	let wake: (() => void) | null = null
 	let ended = false
 	let notify = () => {
@@ -72,18 +56,30 @@ function createQueue<T>(): Queue<T> {
 	}
 	async function* gen(): AsyncGenerator<T> {
 		while (true) {
-			while (items.length) yield items.shift()!
+			while (items.length) {
+				let item = items.shift()!
+				try {
+					yield item.value
+				} finally {
+					item.done()
+				}
+			}
 			if (ended) return
 			await new Promise<void>((r) => (wake = r))
 		}
 	}
 	return {
-		push: (item) => {
-			if (!ended) items.push(item)
-			notify()
+		push: (value) => {
+			if (ended) return Promise.resolve()
+			return new Promise<void>((done) => {
+				items.push({ value, done })
+				notify()
+			})
 		},
 		end: () => {
 			ended = true
+			for (let item of items) item.done()
+			items = []
 			notify()
 		},
 		iterable: gen(),
@@ -97,22 +93,6 @@ function mapEffort(model: string, effort?: string): { effort?: Options['effort']
 	return {
 		effort: level === 'minimal' || level === 'low' ? 'low' : level === 'medium' || level === 'high' ? level : 'max',
 	}
-}
-
-function observeRateLimit(account: string, info: SDKRateLimitInfo): number | undefined {
-	let name = info.rateLimitType ? WINDOWS[info.rateLimitType] : undefined
-	let resetsMs = typeof info.resetsAt === 'number' && info.resetsAt > 0 ? info.resetsAt * 1000 : undefined
-	if (name && typeof info.utilization === 'number' && Number.isFinite(info.utilization)) {
-		let used = Math.max(0, Math.min(100, info.utilization <= 1 ? info.utilization * 100 : info.utilization))
-		usage.record('anthropic', account, {
-			[name]: { used, ...(resetsMs && { resets: new Date(resetsMs).toISOString() }) },
-		})
-	}
-	if (info.status === 'rejected') {
-		if (resetsMs) limits.set(limits.key('anthropic', account), resetsMs)
-		return resetsMs
-	}
-	return undefined
 }
 
 function classifyError(text: string, retryAt?: number): { status?: number; retryAt?: number } {
@@ -258,11 +238,28 @@ function matchLive(agent: Agent | undefined, req: ProviderRequest, configKey: st
 	if (messagesKey(req.messages.slice(0, agent.userMsgCount)) !== agent.userPrefixKey) return
 	let tailBlocks = tail.flatMap((m) => (m.role === 'user' ? m.blocks : []))
 	if (agent.expectedToolIds.length) {
-		if (!tailBlocks.length || tailBlocks.some((b) => b.type !== 'tool_result')) return
-		let results = tailBlocks as ToolResultBlock[]
-		let got = new Set(results.map((r) => r.id))
-		if (got.size === agent.expectedToolIds.length && agent.expectedToolIds.every((id) => got.has(id)))
-			return { kind: 'tools' as const, results }
+		let results = tailBlocks.filter((b): b is ToolResultBlock => b.type === 'tool_result')
+		let extras = tailBlocks.filter((b) => b.type !== 'tool_result')
+		let byId = new Map(results.map((r) => [r.id, r]))
+		if (byId.size !== results.length) return
+		let expected = new Set(agent.expectedToolIds)
+		let groups = new Map<string, ToolResultBlock[]>()
+		let current: string | undefined
+		let matched = 0
+		for (let b of assistant.blocks) {
+			if (b.type !== 'tool_call') continue
+			if (expected.has(b.id)) {
+				if (groups.has(b.id)) return
+				current = b.id
+				groups.set(current, [])
+			} else if (!current) return
+			let r = byId.get(b.id)
+			if (!r) return
+			groups.get(current)!.push(r)
+			matched++
+		}
+		if (groups.size === agent.expectedToolIds.length && matched === results.length)
+			return { kind: 'tools' as const, groups, extras }
 		return
 	}
 	if (!tailBlocks.length || tailBlocks.some((b) => b.type === 'tool_result')) return
@@ -292,6 +289,7 @@ async function startAgent(
 		CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
 		CLAUDE_CODE_DISABLE_ATTACHMENTS: '1',
 		CLAUDE_CODE_MAX_RETRIES: '0',
+		ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
 		...extra,
 	}
 	if (!extra.ANTHROPIC_API_KEY) delete env.ANTHROPIC_API_KEY
@@ -307,6 +305,7 @@ async function startAgent(
 		...mapEffort(req.model, req.effort),
 		includePartialMessages: true,
 		settingSources: [],
+		settings: { disableClaudeAiConnectors: true, syncClaudeAiPlugins: false, syncClaudeAiSkills: false },
 		pathToClaudeCodeExecutable: login.claudeBinary(),
 		env,
 		stderr: (chunk) => {
@@ -319,7 +318,7 @@ async function startAgent(
 				}
 			: { persistSession: false }),
 	}
-	input.push({
+	void input.push({
 		type: 'user',
 		session_id: entries.length ? seedId : '',
 		parent_tool_use_id: null,
@@ -376,7 +375,7 @@ async function runRound(agent: Agent, send: (chunk: string) => void, signal?: Ab
 			if (msg.type === 'system' && msg.subtype === 'init' && typeof msg.session_id === 'string')
 				agent.sdkSessionId = msg.session_id
 			else if (msg.type === 'rate_limit_event')
-				rejectedUntil = observeRateLimit(agent.account, msg.rate_limit_info) ?? rejectedUntil
+				rejectedUntil = anthropicSdkUsage.observeRateLimit(agent.account, msg.rate_limit_info) ?? rejectedUntil
 			else if (msg.type === 'stream_event') {
 				let ev: any = msg.event
 				if (ev?.type === 'content_block_start' && ev.content_block?.type === 'tool_use') {
@@ -391,6 +390,7 @@ async function runRound(agent: Agent, send: (chunk: string) => void, signal?: Ab
 						agent.expectedToolIds = roundToolIds
 						agent.lastTextKey = textKey(written)
 						armIdle(agent)
+						void anthropicSdkUsage.syncLive(agent.query, agent.account)
 						return send(`data: ${JSON.stringify(ev)}\n\n`)
 					}
 					heldStop = ev
@@ -416,6 +416,7 @@ async function runRound(agent: Agent, send: (chunk: string) => void, signal?: Ab
 				agent.expectedToolIds = []
 				agent.lastTextKey = textKey(written)
 				armIdle(agent)
+				void anthropicSdkUsage.syncLive(agent.query, agent.account)
 				return send(`data: ${JSON.stringify(heldStop ?? { type: 'message_stop' })}\n\n`)
 			}
 		}
@@ -445,18 +446,34 @@ async function open(
 		agent.expectedToolIds = []
 		agent.userMsgCount = req.messages.length
 		agent.userPrefixKey = messagesKey(req.messages)
-		for (let r of live.results) {
-			let res = mcpToolResult(r, req)
-			let slot = agent.pendingTools.get(r.id)
-			if (slot?.resolve) {
-				agent.pendingTools.delete(r.id)
-				slot.resolve(res)
-			} else agent.pendingTools.set(r.id, { result: res })
+		if (live.extras.length) {
+			// Flush mid-turn notices/steering onto stdin before resolving MCP calls so Claude includes them in this round.
+			await agent.input.push({
+				type: 'user',
+				session_id: agent.sdkSessionId,
+				parent_tool_use_id: null,
+				priority: 'next',
+				message: { role: 'user', content: live.extras.map((b) => anthropic.userBlock(b as any, req)) as any },
+			})
+		}
+		if (!agent.closed) {
+			for (let [id, group] of live.groups) {
+				let parts = group.map((r) => mcpToolResult(r, req))
+				let res: McpResult = {
+					content: parts.flatMap((p) => p.content),
+					...(parts.some((p) => p.isError) && { isError: true }),
+				}
+				let slot = agent.pendingTools.get(id)
+				if (slot?.resolve) {
+					agent.pendingTools.delete(id)
+					slot.resolve(res)
+				} else agent.pendingTools.set(id, { result: res })
+			}
 		}
 	} else if (agent && live?.kind === 'turn') {
 		agent.userMsgCount = req.messages.length
 		agent.userPrefixKey = messagesKey(req.messages)
-		agent.input.push({
+		void agent.input.push({
 			type: 'user',
 			session_id: agent.sdkSessionId,
 			parent_tool_use_id: null,

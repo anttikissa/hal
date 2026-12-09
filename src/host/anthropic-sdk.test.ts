@@ -29,6 +29,34 @@ function sse(events: [string, unknown][]): string {
 	return events.map(([ev, data]) => `event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`).join('')
 }
 
+function textSse(id: string, model: string, text: string): Response {
+	return new Response(
+		sse([
+			[
+				'message_start',
+				{
+					type: 'message_start',
+					message: {
+						id,
+						type: 'message',
+						role: 'assistant',
+						model,
+						content: [],
+						stop_reason: null,
+						usage: { input_tokens: 15, output_tokens: 1 },
+					},
+				},
+			],
+			['content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }],
+			['content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }],
+			['content_block_stop', { type: 'content_block_stop', index: 0 }],
+			['message_delta', { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 6 } }],
+			['message_stop', { type: 'message_stop' }],
+		]),
+		{ headers: { 'content-type': 'text/event-stream' } },
+	)
+}
+
 async function collect(gen: AsyncIterable<StreamEvent>): Promise<StreamEvent[]> {
 	let out: StreamEvent[] = []
 	for await (let ev of gen) out.push(ev)
@@ -135,40 +163,7 @@ describe('anthropic-sdk transport', () => {
 					)
 				}
 				let reply = turn === 2 ? 'Read both files.' : turn === 3 ? 'Warm turn 2 reply.' : 'Rebased reply.'
-				return new Response(
-					sse([
-						[
-							'message_start',
-							{
-								type: 'message_start',
-								message: {
-									id: `msg_${turn}`,
-									type: 'message',
-									role: 'assistant',
-									model: body.model,
-									content: [],
-									stop_reason: null,
-									usage: { input_tokens: 20, output_tokens: 1 },
-								},
-							},
-						],
-						[
-							'content_block_start',
-							{ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-						],
-						[
-							'content_block_delta',
-							{ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: reply } },
-						],
-						['content_block_stop', { type: 'content_block_stop', index: 0 }],
-						[
-							'message_delta',
-							{ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 8 } },
-						],
-						['message_stop', { type: 'message_stop' }],
-					]),
-					{ headers: { 'content-type': 'text/event-stream' } },
-				)
+				return textSse(`msg_${turn}`, body.model, reply)
 			},
 		})
 
@@ -221,6 +216,7 @@ describe('anthropic-sdk transport', () => {
 		]
 		let ev2 = await collect(provider.stream('anthropic/claude-opus-5-5', { sessionId, system, tools, messages: m2 }))
 		expect(anthropicSdk.state.agents.get(sessionId)).toBe(agentBefore)
+		expect(seenBodies[1].tools).toEqual(seenBodies[0].tools)
 		expect(
 			ev2
 				.filter((e) => e.type === 'text')
@@ -286,40 +282,7 @@ describe('anthropic-sdk transport', () => {
 						{ status: 429, headers: { 'content-type': 'application/json', 'retry-after': '120' } },
 					)
 				}
-				return new Response(
-					sse([
-						[
-							'message_start',
-							{
-								type: 'message_start',
-								message: {
-									id: 'msg_ok',
-									type: 'message',
-									role: 'assistant',
-									model: 'claude-opus-5-5',
-									content: [],
-									stop_reason: null,
-									usage: { input_tokens: 5, output_tokens: 1 },
-								},
-							},
-						],
-						[
-							'content_block_start',
-							{ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-						],
-						[
-							'content_block_delta',
-							{ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'From second account' } },
-						],
-						['content_block_stop', { type: 'content_block_stop', index: 0 }],
-						[
-							'message_delta',
-							{ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 4 } },
-						],
-						['message_stop', { type: 'message_stop' }],
-					]),
-					{ headers: { 'content-type': 'text/event-stream' } },
-				)
+				return textSse('msg_ok', 'claude-opus-5-5', 'From second account')
 			},
 		})
 
@@ -359,40 +322,7 @@ describe('anthropic-sdk transport', () => {
 				if (!url.pathname.endsWith('/messages'))
 					return new Response('{}', { headers: { 'content-type': 'application/json' } })
 				seenMessages = body.messages
-				return new Response(
-					sse([
-						[
-							'message_start',
-							{
-								type: 'message_start',
-								message: {
-									id: 'msg_steer',
-									type: 'message',
-									role: 'assistant',
-									model: body.model,
-									content: [],
-									stop_reason: null,
-									usage: { input_tokens: 10, output_tokens: 1 },
-								},
-							},
-						],
-						[
-							'content_block_start',
-							{ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
-						],
-						[
-							'content_block_delta',
-							{ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Handled steer.' } },
-						],
-						['content_block_stop', { type: 'content_block_stop', index: 0 }],
-						[
-							'message_delta',
-							{ type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 4 } },
-						],
-						['message_stop', { type: 'message_stop' }],
-					]),
-					{ headers: { 'content-type': 'text/event-stream' } },
-				)
+				return textSse('msg_steer', body.model, 'Handled steer.')
 			},
 		})
 
@@ -435,5 +365,138 @@ describe('anthropic-sdk transport', () => {
 		expect(wireText).toContain('real contents of a.ts')
 		expect(wireText).toContain('Also check b.ts')
 		expect(wireText).not.toContain('Tool call interrupted')
+	}, 20_000)
+
+	test('keeps live process across expanded multi-command tool calls and trailing hal-note with tool_result', async () => {
+		let seenBodies: any[] = []
+		let turn = 0
+		server = Bun.serve({
+			port: 0,
+			async fetch(req) {
+				let url = new URL(req.url)
+				let body = await req.json().catch(() => ({}))
+				if (!url.pathname.endsWith('/messages'))
+					return new Response('{}', { headers: { 'content-type': 'application/json' } })
+				seenBodies.push(body)
+				turn++
+				if (turn === 1) {
+					return new Response(
+						sse([
+							[
+								'message_start',
+								{
+									type: 'message_start',
+									message: {
+										id: 'msg_m1',
+										type: 'message',
+										role: 'assistant',
+										model: body.model,
+										content: [],
+										stop_reason: null,
+										usage: { input_tokens: 10, output_tokens: 1 },
+									},
+								},
+							],
+							[
+								'content_block_start',
+								{
+									type: 'content_block_start',
+									index: 0,
+									content_block: { type: 'tool_use', id: 'toolu_multi', name: 'mcp__hal__tool', input: {} },
+								},
+							],
+							[
+								'content_block_delta',
+								{
+									type: 'content_block_delta',
+									index: 0,
+									delta: { type: 'input_json_delta', partial_json: '{"cmd":"READ a.ts\\nBASH echo hi"}' },
+								},
+							],
+							['content_block_stop', { type: 'content_block_stop', index: 0 }],
+							[
+								'message_delta',
+								{ type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 12 } },
+							],
+							['message_stop', { type: 'message_stop' }],
+						]),
+						{ headers: { 'content-type': 'text/event-stream' } },
+					)
+				}
+				let reply = turn === 2 ? 'Handled expanded call and notice.' : 'Warm follow-up.'
+				return textSse(`msg_m${turn}`, body.model, reply)
+			},
+		})
+
+		addSdkAccount('personal')
+		anthropicSdk.extraEnv = () => ({
+			ANTHROPIC_BASE_URL: `http://127.0.0.1:${server!.port}`,
+			ANTHROPIC_API_KEY: 'sk-ant-test-fake',
+		})
+
+		let sessionId = '04-expanded-and-note'
+		let tools = [nativeTool.def()]
+		let system = 'You are Hal test prompt.'
+		let m1: Message[] = [{ role: 'user', blocks: [{ type: 'text', text: 'Run edit and bash' }] }]
+		await collect(provider.stream('anthropic/claude-opus-5-5', { sessionId, system, tools, messages: m1 }))
+		let agentBefore = anthropicSdk.state.agents.get(sessionId)
+		expect(agentBefore).toBeDefined()
+
+		// Hal expands multi-command `tool` calls into [toolu_multi, <uuid>] and may append a trailing <hal-note> user message.
+		let m2: Message[] = [
+			...m1,
+			{
+				role: 'assistant',
+				blocks: [
+					{ type: 'tool_call', id: 'toolu_multi', name: 'tool', input: { cmd: 'READ a.ts' } },
+					{
+						type: 'tool_call',
+						id: 'c8f372d4-c2a5-4b41-8284-3d5ceda61020',
+						name: 'tool',
+						input: { cmd: 'BASH echo hi' },
+					},
+				],
+			},
+			{
+				role: 'user',
+				blocks: [
+					{ type: 'tool_result', id: 'toolu_multi', output: 'first-out' },
+					{ type: 'tool_result', id: 'c8f372d4-c2a5-4b41-8284-3d5ceda61020', output: 'second-out' },
+				],
+			},
+			{
+				role: 'user',
+				blocks: [{ type: 'text', text: '<hal-note>Tool output notice.</hal-note>' }],
+			},
+		]
+		let ev2 = await collect(provider.stream('anthropic/claude-opus-5-5', { sessionId, system, tools, messages: m2 }))
+		expect(anthropicSdk.state.agents.get(sessionId)).toBe(agentBefore)
+		expect(
+			ev2
+				.filter((e) => e.type === 'text')
+				.map((e) => e.text)
+				.join(''),
+		).toBe('Handled expanded call and notice.')
+		let lastWire = JSON.stringify(seenBodies[1].messages.at(-1))
+		expect(lastWire).toContain('first-out')
+		expect(lastWire).toContain('second-out')
+		expect(lastWire).toContain('Tool output notice.')
+		expect(seenBodies[1].tools).toEqual(seenBodies[0].tools)
+
+		// Follow-up turn still stays on the exact same live process.
+		let m3: Message[] = [
+			...m2,
+			{ role: 'assistant', blocks: [{ type: 'text', text: 'Handled expanded call and notice.' }] },
+			{ role: 'user', blocks: [{ type: 'text', text: 'Continue.' }] },
+		]
+		let ev3 = await collect(provider.stream('anthropic/claude-opus-5-5', { sessionId, system, tools, messages: m3 }))
+		expect(anthropicSdk.state.agents.get(sessionId)).toBe(agentBefore)
+		expect(
+			ev3
+				.filter((e) => e.type === 'text')
+				.map((e) => e.text)
+				.join(''),
+		).toBe('Warm follow-up.')
+		expect(seenBodies).toHaveLength(3)
 	}, 20_000)
 })

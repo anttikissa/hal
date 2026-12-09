@@ -7,6 +7,7 @@ import { sessions } from '../sessions.ts'
 import { client, created, useHost } from '../host-fixture.test.ts'
 import { tools } from '../tools.ts'
 import { tabs } from '../tabs.ts'
+import { anthropicSdkUsage } from '../anthropic-sdk-usage.ts'
 import { auth } from '../auth.ts'
 import { clock } from '../clock.ts'
 import { limits } from '../limits.ts'
@@ -137,7 +138,8 @@ test('subscriptions refresh plans and windows, mark the caller and report quota 
 	let all = auth.all,
 		credential = auth.credential,
 		save = liveFiles.save,
-		fetchOld = globalThis.fetch
+		fetchOld = globalThis.fetch,
+		sdkFetch = anthropicSdkUsage.fetchUsage
 	let a = {
 		name: 'work',
 		entry: { claudeSdk: 'work', plan: 'max' },
@@ -164,6 +166,14 @@ test('subscriptions refresh plans and windows, mark the caller and report quota 
 		'5h': { used: 18, resets: '2099-01-01T00:00:00.000Z' },
 		'7d': { used: 57 },
 		'7d_sonnet': { used: 72 },
+	})
+	anthropicSdkUsage.fetchUsage = async () => ({
+		plan: 'max',
+		windows: {
+			'5h': { used: 18, resets: '2099-01-01T00:00:00.000Z' },
+			'7d': { used: 57 },
+			'7d_sonnet': { used: 72 },
+		},
 	})
 	globalThis.fetch = (async (url: string | URL | Request) => {
 		requests.push(String(url))
@@ -200,6 +210,7 @@ test('subscriptions refresh plans and windows, mark the caller and report quota 
 		auth.credential = credential
 		liveFiles.save = save
 		globalThis.fetch = fetchOld
+		anthropicSdkUsage.fetchUsage = sdkFetch
 		auth.state.chosen.delete('openai s')
 	}
 })
@@ -276,7 +287,8 @@ test('host, models, logins and subscriptions format timestamps in the caller tim
 		store = auth.store,
 		credential = auth.credential,
 		save = liveFiles.save,
-		fetchOld = globalThis.fetch
+		fetchOld = globalThis.fetch,
+		sdkFetch = anthropicSdkUsage.fetchUsage
 	let a = { name: 'work', entry: { claudeSdk: 'work', subscriptionPlan: 'max' }, replace: () => {} }
 	auth.all = ((kind: string) => ({ data: {}, list: kind === 'anthropic' ? [a] : [] })) as typeof all
 	auth.store = (() => ({ anthropic: [a.entry] })) as typeof store
@@ -287,6 +299,10 @@ test('host, models, logins and subscriptions format timestamps in the caller tim
 	})) as typeof credential
 	liveFiles.save = () => {}
 	usage.record('anthropic', a.name, { '5h': { used: 100, resets: '2099-01-01T00:00:00.000Z' } })
+	anthropicSdkUsage.fetchUsage = async () => ({
+		plan: 'max',
+		windows: { '5h': { used: 100, resets: '2099-01-01T00:00:00.000Z' } },
+	})
 	globalThis.fetch = (async () => {
 		throw new Error('unexpected fetch')
 	}) as unknown as typeof fetch
@@ -309,5 +325,6 @@ test('host, models, logins and subscriptions format timestamps in the caller tim
 		auth.credential = credential
 		liveFiles.save = save
 		globalThis.fetch = fetchOld
+		anthropicSdkUsage.fetchUsage = sdkFetch
 	}
 })
