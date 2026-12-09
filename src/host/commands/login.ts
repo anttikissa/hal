@@ -108,14 +108,14 @@ export const command: SlashCommand = {
 		if (!name)
 			return {
 				ask: {
-					text: 'Choose a short folder name for this Claude subscription (for example: personal or work). Hal runs Claude subscriptions through the official Agent SDK (note: Anthropic meters Agent SDK at ~3x the 5h quota per dollar; use an API key for unpenalized direct access).',
+					text: 'Choose a short folder name for this Claude subscription (for example: personal or work). Hal runs Claude subscriptions through the official Agent SDK (note: Anthropic meters Agent SDK at ~3x the 5-hour quota per dollar compared to interactive Claude Code).',
 					fields: [{ type: 'text', name: 'name', label: 'Account name' }],
 				},
 				askArgs: 'claude',
 			}
 		let { dir, command } = login.setup(name)
 		return {
-			say: `Created Claude login folder ${paths.display(dir)} and added account ${name}.\n\nSign in with Claude Code's own login:\n\n  ${command}\n\nNote: Anthropic meters Claude Agent SDK at ~3x the 5-hour subscription quota per dollar compared to interactive Claude Code or API keys.`,
+			say: `Created Claude login folder ${paths.display(dir)} and added account ${name}.\n\nSign in with Claude Code's own login:\n\n  ${command}\n\nNote: Anthropic meters Claude Agent SDK at ~3x the 5-hour subscription quota per dollar compared to interactive Claude Code.`,
 		}
 	},
 }

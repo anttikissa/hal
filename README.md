@@ -61,16 +61,18 @@ percentage points per API dollar, -68%).
 If Claude subscription quota is your main constraint, keep this in mind
 when choosing between:
 
-- **Interactive Claude Code:** no 3x SDK multiplier on your 5-hour
-  Claude subscription window.
-- **Hal + Claude API key** (`/login claude-key` or `ANTHROPIC_API_KEY`,
-  including included Platform API credits): uses the direct Messages
-  API with no 3x penalty, and keeps Hal's 56% lower token cost.
-- **Hal + ChatGPT or Antigravity (`agy`):** no 3x SDK multiplier, full
-  Hal workflow.
+- **Interactive Claude Code:** best Claude subscription mileage (no
+  3x SDK multiplier on your 5-hour window).
+- **Hal + ChatGPT or Antigravity (`agy`):** full Hal workflow, no 3x
+  SDK multiplier.
 - **Hal + Claude subscription (Agent SDK):** official path with full
   Hal features (tabs, `/compact`, `/rebase`, `/edit`, account
-  rotation), at ~3x the 5-hour quota cost per dollar.
+  rotation), at ~3x the 5-hour quota burn per dollar vs interactive
+  Claude Code.
+- **Hal + Claude API key** (`/login claude-key` or `ANTHROPIC_API_KEY`):
+  direct Messages API with Hal's 56% lower token use, but billed at
+  pay-per-token API rates (far more expensive than a subscription
+  unless spending included API credits).
 
 # Install
 
