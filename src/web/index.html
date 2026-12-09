@@ -105,12 +105,25 @@
 				outline: 1px solid currentColor;
 				outline-offset: 2px;
 			}
+			/* 100% normal-flow shell: iOS pans the document cleanly for the keyboard
+   and QWERTY <-> Emoji switches with zero visualViewport chasing or tremble.
+   html uses WebKit bug 301108's height formula so Home Screen apps never
+   stop one status bar short while Android's resizes-content still shrinks
+   100%; body adds 1px with 1px top padding so .App stays exact viewport
+   height while scrollY parks at 1 for iOS status-bar taps (viewport.ts). */
 			html {
 				background: var(--canvas);
 				color: var(--text);
+				height: min(100lvh, calc(100% + env(safe-area-inset-top)));
+				overflow-x: hidden;
+				overflow-y: auto;
 				overscroll-behavior: none;
+				scrollbar-width: none;
 				-webkit-text-size-adjust: 100%;
 				text-size-adjust: 100%;
+			}
+			html::-webkit-scrollbar {
+				display: none;
 			}
 			html,
 			body {
@@ -136,23 +149,10 @@
 					}
 				}
 			}
-			/* The document is 1px taller than the screen and rests scrolled 1px
-   down: iOS answers a status-bar tap by scrolling it to 0, which
-   viewport.statusTap turns into scrolling the transcript to the top.
-   The app is fixed, so this 1px never moves it. */
-			html {
-				overflow-x: hidden;
-				overflow-y: auto;
-				scrollbar-width: none;
-			}
-			html::-webkit-scrollbar {
-				display: none;
-			}
-			/* Keep the document geometry still while Safari pans its visual viewport
-   for the focused field. Move the app, not a fixed body whose layout top
-   changes underneath Safari's focus scrolling. */
 			body {
-				height: calc(100dvh + 1px);
+				height: calc(100% + 1px);
+				min-height: 0;
+				padding-top: 1px;
 				overflow: hidden;
 			}
 			body,
@@ -177,24 +177,10 @@
 				flex-direction: column;
 			}
 			.App {
-				position: fixed;
-				top: 0;
-				left: 0;
-				width: var(--app-width, 100%);
-				max-width: 100%;
-				height: var(--app-height, 100dvh);
-				transform: translate(var(--app-left, 0px), var(--app-top, 0px));
+				width: 100%;
 			}
-			/* While typing, the keyboard's panning is handled by viewport.page, so
-   the old locked layout returns: no document scroll, app absolute. */
-			html.typing {
-				overflow: hidden;
-			}
-			html.typing body {
-				height: 100dvh;
-			}
-			html.typing .App {
-				position: absolute;
+			.Chat {
+				position: relative;
 			}
 			/* Zero-height anchor: reload floats over text without moving it. */
 			.source-update {
@@ -220,22 +206,31 @@
 			}
 			/* Safe areas: viewport-fit=cover makes env(safe-area-inset-*) real (it
    is 0 without it, yet iOS still draws the page under the rounded
-   corners and home indicator), so the edge rows pad themselves. */
+   corners and home indicator), so the edge rows pad themselves.
+   Padding lives on .rows with min-height: calc(100% + 1px) so short and
+   empty sessions rubberband inside .Transcript on iOS instead of pulling
+   the outer page. Short sessions sit at the bottom, chat style, so
+   --kb-top (top cards below the status bar while iOS pans the document
+   for the keyboard) fills empty space instead of pushing cards down. */
 			.Transcript {
 				flex: 1;
 				min-height: 0;
-				display: block;
+				display: flex;
+				flex-direction: column;
 				overflow: hidden auto;
 				overscroll-behavior: contain;
 				--gut: max(1ch, env(safe-area-inset-left));
-				padding: 0.5lh max(1ch, env(safe-area-inset-right)) 0.5lh var(--gut);
-				scroll-padding-top: 0.5lh;
+				--pad-y: 0.5lh;
+				scroll-padding-top: calc(var(--pad-y) + var(--kb-top, 0px));
+				container: transcript / inline-size;
 			}
 			.Transcript > .rows {
-				margin-bottom: auto;
-			}
-			.Transcript {
-				container: transcript / inline-size;
+				flex: 1 0 auto;
+				min-height: calc(100% + 1px);
+				display: flex;
+				flex-direction: column;
+				justify-content: flex-end;
+				padding: calc(var(--pad-y) + var(--kb-top, 0px)) max(1ch, env(safe-area-inset-right)) var(--pad-y) var(--gut);
 			}
 			.Transcript :is(.Card, .Question) {
 				--leading: 20px;
@@ -821,7 +816,7 @@
 			.Transcript .rows > [data-tall] .CardHeader.inline .stamp,
 			.Transcript .rows > [data-tall] .CardHeader.inline .side > * {
 				position: sticky;
-				top: 0;
+				top: var(--kb-top, 0px);
 				z-index: 1;
 			}
 			/* Scroll-driven sticky shading runs only on tall cards: attaching
@@ -1797,10 +1792,9 @@
 			.Panel > * {
 				flex: none;
 			}
-			/* Fixed inside the app (its transform holds it), over all but the
-   chip row and the composer. */
+			/* Covers .Chat above the chip row and the composer. */
 			.Scrim {
-				position: fixed;
+				position: absolute;
 				z-index: 10;
 				inset: 0 0 var(--y, 0px);
 				background: color-mix(in oklab, var(--canvas) 60%, transparent);
@@ -2083,9 +2077,17 @@
 				position: relative;
 				z-index: 1;
 				flex: none;
-				padding: 0.25lh max(1ch, env(safe-area-inset-right))
-					max(0px, calc(max(0.5lh, env(safe-area-inset-bottom)) - (100dvh - var(--app-height, 100dvh))))
+				padding: 0.25lh max(1ch, env(safe-area-inset-right)) max(0.5lh, env(safe-area-inset-bottom))
 					max(1ch, env(safe-area-inset-left));
+			}
+			html.kb .Composer {
+				padding-bottom: 0.5lh;
+			}
+			/* iOS already leaves an ~11px gap above its floating keyboard bar. */
+			@supports (-webkit-touch-callout: none) {
+				html.kb .Composer {
+					padding-bottom: 0;
+				}
 			}
 			.Composer > #notice:empty {
 				display: none;
@@ -2547,7 +2549,6 @@
 				.Transcript {
 					--gut: max(1ch, env(safe-area-inset-left));
 				}
-				.Transcript,
 				.Composer {
 					padding-left: max(1ch, env(safe-area-inset-left));
 					padding-right: max(1ch, env(safe-area-inset-right));
@@ -2558,7 +2559,7 @@
 				.Transcript {
 					font-size: 12px;
 					line-height: 1.4;
-					padding-block: 6px;
+					--pad-y: 6px;
 				}
 				.StatusRow {
 					font-size: 11px;
@@ -2576,14 +2577,6 @@
 				}
 			}
 			@media (pointer: coarse) {
-				/* iOS drops taps in the band just above the keyboard's bar (task s37):
-     with the keyboard up, the buttons keep 28px clear of it. */
-				.Composer {
-					padding-bottom: max(
-						28px,
-						calc(max(0.5lh, env(safe-area-inset-bottom)) - (100dvh - var(--app-height, 100dvh)))
-					);
-				}
 				.entry .actions.nudge-actions {
 					position: relative;
 					isolation: isolate;

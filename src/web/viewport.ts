@@ -1,12 +1,12 @@
-// The page fits the visual viewport. iOS Safari ignores
-// interactive-widget=resizes-content (WebKit bug 259770): when the
-// on-screen keyboard opens it shrinks and pans the visual viewport while
-// the layout viewport, and so 100dvh, stays full height, which would
-// hide the composer under the keyboard or the tab strip off the top.
-// So the visual viewport's height and offset go into CSS custom
-// properties (--app-height, --app-top) that size and translate the app;
-// without visualViewport the CSS keeps 100dvh. Chrome and Firefox
-// honor the meta tag, and the same numbers are right there too.
+// Viewport bridge for the web app. The app shell itself stays in normal
+// document flow at 100% height so iOS pans smoothly across keyboard and
+// QWERTY <-> Emoji switches without visualViewport chasing or tremble.
+// `page()` keeps --app-* custom properties fresh for overlays (dialogs,
+// popovers) and the composer's max-height, skipping visualViewport scroll
+// writes while no overlay is open. `statusTap()` maintains the 1px
+// scrollY park bridge for iOS status-bar taps (including frame-1 taps
+// while the keyboard is open) and tracks panned keyboard state in
+// html.kb, --kb, and --kb-top.
 
 export type Box = { width: number; height: number; offsetLeft: number; offsetTop: number }
 
@@ -16,8 +16,11 @@ type Events = {
 }
 type Source = Box & Events
 
-// offsetTop is how far the browser has panned the visual viewport down
-// the layout viewport; translating the app there puts it back on screen.
+export type TapOptions = {
+	isJumping?: () => boolean
+	onKeyboardGrow?: () => void
+}
+
 function css(box: Box): Record<string, string> {
 	return {
 		'--app-width': `${box.width}px`,
@@ -36,85 +39,250 @@ function sync(source: Source | undefined, style: Pick<CSSStyleDeclaration, 'setP
 		for (let [k, v] of Object.entries(css(source))) style.setProperty(k, v)
 	}
 	write()
-	// Safari reports the keyboard as a resize, then the offset as it
-	// settles as a scroll.
 	for (let type of ['resize', 'scroll']) source.addEventListener(type, write)
 	return () => {
 		for (let type of ['resize', 'scroll']) source.removeEventListener(type, write)
 	}
 }
 
+function hasOverlay(): boolean {
+	return !!document.querySelector?.('dialog[open], .Panel:popover-open')
+}
+
+// Keeps --app-* updated for overlays and composer max-height without
+// causing per-frame style recalcs during native iOS keyboard pans.
 function page(): () => void {
-	return sync(visualViewport ?? undefined, document.documentElement.style)
+	let vv = visualViewport
+	if (!vv) return () => {}
+	let style = document.documentElement.style
+	let last: Record<string, string> = {}
+	let write = (includeOffset: boolean) => {
+		// iOS WebKit can momentarily report negative heights during transitions.
+		if (!(vv.width > 0 && Number.isFinite(vv.height) && vv.height >= 100)) return
+		let next = css({
+			width: vv.width,
+			height: vv.height,
+			offsetLeft: includeOffset ? vv.offsetLeft : 0,
+			offsetTop: includeOffset ? vv.offsetTop : 0,
+		})
+		for (let [k, v] of Object.entries(next)) {
+			if (last[k] !== v) {
+				last[k] = v
+				style.setProperty(k, v)
+			}
+		}
+	}
+	let onResize = () => write(hasOverlay())
+	let onOverlay = () => {
+		if (hasOverlay()) write(true)
+	}
+	write(hasOverlay())
+	vv.addEventListener('resize', onResize)
+	vv.addEventListener('scroll', onOverlay)
+	document.addEventListener('focusin', onOverlay)
+	document.addEventListener('toggle', onOverlay, true)
+	return () => {
+		vv.removeEventListener('resize', onResize)
+		vv.removeEventListener('scroll', onOverlay)
+		document.removeEventListener('focusin', onOverlay)
+		document.removeEventListener('toggle', onOverlay, true)
+	}
+}
+
+let syncKbNow: ((force?: boolean) => void) | undefined
+
+function syncKb(force = false): void {
+	syncKbNow?.(force)
 }
 
 // iOS scrolls the document to its top when the status bar is tapped,
-// and tells the page nothing else. The document is 1px taller than the
-// screen (index.html) and parked at scrollY 1, so reaching 0 means a tap
-// and `top` runs. Keyboard and viewport changes can also move the
-// document, so 0 within 600 ms of one is ignored, then re-parked.
-function statusTap(top: () => void): () => void {
+// and tells the page nothing else. body is calc(100% + 1px) parked at
+// scrollY 1 while idle so reaching 0 means a tap; while the keyboard is
+// open (html.kb), a frame-1 drop in scrollY without a touch or viewport
+// resize means a tap and triggers `top(true)` to blur and jump in
+// parallel. Also sets html.kb, --kb, and --kb-top for top padding and
+// runs a one-shot settle when QWERTY switches to the taller Emoji bar.
+function statusTap(top: (blurKeyboard?: boolean) => void, opts?: TapOptions): () => void {
+	let doc = document.documentElement
+	let touching = false
+	let dragUntil = 0
 	let quietUntil = 0
 	let field = () => !!document.activeElement?.matches('textarea, input:not([type="file"])')
+	let modal = () => hasOverlay()
+	let wasField = field()
+	let fullW = typeof innerWidth === 'number' ? innerWidth : 0
+	let fullH = typeof innerHeight === 'number' ? innerHeight : 0
+	let readVvH = () => {
+		let vv = visualViewport
+		if (vv && Number.isFinite(vv.height) && vv.height >= 100) return vv.height
+		return typeof innerHeight === 'number' ? innerHeight : 0
+	}
+	let lastH = readVvH()
+	let lastWinY = typeof scrollY === 'number' ? scrollY : 0
+	let parkTimer: ReturnType<typeof setTimeout> | undefined
+	let blurTimer1: ReturnType<typeof setTimeout> | undefined
+	let blurTimer2: ReturnType<typeof setTimeout> | undefined
+
+	let schedulePark = (ms = 450) => {
+		clearTimeout(parkTimer)
+		parkTimer = setTimeout(park, ms)
+	}
 	let park = () => {
-		if (scrollY !== 1 && !field()) scrollTo(0, 1)
+		if (touching) return schedulePark(250)
+		let ok = !field() && !doc.classList.contains('kb') && !modal() && !document.hidden
+		if (scrollY !== 1 && ok) scrollTo(0, 1)
 	}
+	let tabsContentHeight = () => {
+		let tabs = document.querySelector?.('.Tabs') as HTMLElement | null
+		if (!tabs) return 0
+		let padTop = typeof getComputedStyle === 'function' ? parseFloat(getComputedStyle(tabs).paddingTop) || 0 : 0
+		return Math.max(0, Math.round(tabs.offsetHeight - padTop))
+	}
+	let syncKeyboard = (force = false) => {
+		if (!force && opts?.isJumping?.()) return
+		if (typeof innerWidth === 'number' && innerWidth !== fullW) {
+			fullW = innerWidth
+			fullH = typeof innerHeight === 'number' ? innerHeight : fullH
+		}
+		let h = readVvH()
+		if (h > fullH) fullH = h
+		let kb = field() && !modal() && h < fullH - 120
+		let wasKb = doc.classList.contains('kb')
+		if (kb) {
+			clearTimeout(parkTimer)
+			quietUntil = performance.now() + 600
+			let totalH = Math.max(fullH, doc.offsetHeight || 0)
+			let pan = Math.max(0, Math.round(totalH - h))
+			let topPad = Math.max(0, pan - tabsContentHeight())
+			doc.style.setProperty('--kb', `${pan}px`)
+			doc.style.setProperty('--kb-top', `${topPad}px`)
+		} else {
+			doc.style.removeProperty('--kb')
+			doc.style.removeProperty('--kb-top')
+		}
+		if (kb !== wasKb) {
+			doc.classList.toggle('kb', kb)
+			if (kb) opts?.onKeyboardGrow?.()
+			else {
+				quietUntil = performance.now() + 600
+				schedulePark(450)
+			}
+		} else if (kb && h < lastH - 10) {
+			// Taller Emoji bar opened: settle once to true bottom so the composer sits flush above it.
+			opts?.onKeyboardGrow?.()
+			scrollTo(0, Math.max(0, (doc.scrollHeight || 0) - h))
+		}
+		lastH = h
+		lastWinY = typeof scrollY === 'number' ? scrollY : 0
+	}
+	syncKbNow = syncKeyboard
+
 	let settle = () => {
+		syncKeyboard()
+		if (!doc.classList.contains('kb')) {
+			quietUntil = performance.now() + 600
+			schedulePark(450)
+		}
+	}
+	let onFocusIn = () => {
+		if (!field()) return
+		wasField = true
+		clearTimeout(parkTimer)
 		quietUntil = performance.now() + 600
-		setTimeout(park, 300)
+		syncKeyboard()
 	}
-	// Typing restores the locked layout (index.html, html.typing): the
-	// keyboard must not be able to pan a scrollable document.
-	let typing = () => {
-		let on = field()
-		if (on === document.documentElement.classList.contains('typing')) return
+	let onFocusOut = () => {
+		let hadField = wasField
+		wasField = false
+		if (!hadField) return
 		quietUntil = performance.now() + 600
-		if (on) scrollTo(0, 0)
-		document.documentElement.classList.toggle('typing', on)
+		clearTimeout(blurTimer1)
+		clearTimeout(blurTimer2)
+		blurTimer1 = setTimeout(syncKeyboard, 0)
+		blurTimer2 = setTimeout(syncKeyboard, 350)
+		schedulePark(500)
 	}
-	let focus = () => {
-		typing()
-		settle()
-	}
-	// A drag at the transcript's top can carry over to the document and
-	// reach 0 too; a status-bar tap sends the page no touches.
-	let touching = false,
-		dragUntil = 0
 	let onScroll = () => {
-		if (scrollY > 0) return
-		if (touching || performance.now() < dragUntil) return requestAnimationFrame(park)
-		if (performance.now() > quietUntil && !field()) top()
-		requestAnimationFrame(park)
+		let y = scrollY
+		let prevY = lastWinY
+		lastWinY = y
+		let now = performance.now()
+		let vvH = readVvH()
+
+		// Frame-1 status-bar tap while keyboard is open: scrollY drops without touch or viewport resize.
+		if (
+			y > 0 &&
+			doc.classList.contains('kb') &&
+			field() &&
+			!modal() &&
+			!opts?.isJumping?.() &&
+			!touching &&
+			now >= dragUntil &&
+			now >= quietUntil &&
+			y < prevY - 2 &&
+			Math.abs(vvH - lastH) <= 2
+		) {
+			quietUntil = now + 700
+			top(true)
+			return
+		}
+
+		if (y > 0) return
+		if (touching || now < dragUntil) {
+			if (!doc.classList.contains('kb')) schedulePark(Math.max(450, Math.round(dragUntil - now) + 100))
+			return
+		}
+		if (now >= quietUntil && !modal()) {
+			quietUntil = now + 700
+			top(field())
+		}
+		if (!doc.classList.contains('kb')) schedulePark(450)
 	}
-	let down = () => (touching = true)
-	let up = () => {
-		touching = false
+	let onTouchStart = () => {
+		touching = true
+	}
+	let onTouchEnd = (e?: Event) => {
+		let te = e as TouchEvent | undefined
+		touching = (te?.touches?.length ?? 0) > 0
+		if (!touching) {
+			dragUntil = performance.now() + (e?.type === 'touchcancel' ? 700 : 400)
+			if (scrollY === 0 && !doc.classList.contains('kb')) schedulePark(450)
+		}
+	}
+	let onWheel = () => {
 		dragUntil = performance.now() + 400
 	}
+	let onVis = () => {
+		if (!document.hidden) settle()
+	}
+
 	let vv = visualViewport
-	let on: [EventTarget | null, string, () => void][] = [
+	let on: [EventTarget | null, string, (e?: Event) => void][] = [
 		[window, 'scroll', onScroll],
+		[window, 'resize', () => syncKeyboard()],
 		[window, 'pageshow', settle],
-		[document, 'focusin', focus],
-		[
-			document,
-			'focusout',
-			() => {
-				quietUntil = performance.now() + 600
-				setTimeout(focus)
-			},
-		],
-		[document, 'touchstart', down],
-		[document, 'touchend', up],
-		[document, 'touchcancel', up],
+		[document, 'focusin', onFocusIn],
+		[document, 'focusout', onFocusOut],
+		[document, 'touchstart', onTouchStart],
+		[document, 'touchend', onTouchEnd],
+		[document, 'touchcancel', onTouchEnd],
+		[document, 'wheel', onWheel],
+		[document, 'visibilitychange', onVis],
 		[vv, 'resize', settle],
 	]
-	for (let [t, k, f] of on) t?.addEventListener(k, f, { passive: true })
-	focus()
+	for (let [t, k, f] of on) t?.addEventListener(k, f as EventListener, { passive: true })
+	quietUntil = performance.now() + 200
+	requestAnimationFrame(park)
 	return () => {
-		for (let [t, k, f] of on) t?.removeEventListener(k, f)
-		document.documentElement.classList.remove('typing')
+		clearTimeout(parkTimer)
+		clearTimeout(blurTimer1)
+		clearTimeout(blurTimer2)
+		if (syncKbNow === syncKeyboard) syncKbNow = undefined
+		for (let [t, k, f] of on) t?.removeEventListener(k, f as EventListener)
+		doc.classList.remove('kb')
+		doc.style.removeProperty('--kb')
+		doc.style.removeProperty('--kb-top')
 	}
 }
 
-export const viewport = { css, sync, page, statusTap }
+export const viewport = { css, sync, page, statusTap, syncKb }

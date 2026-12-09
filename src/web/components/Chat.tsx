@@ -36,17 +36,22 @@ function cancelJump() {
 	if (jump && app.state.target === jump) app.state.target = undefined
 	jump = undefined
 	setJumping(false)
+	viewport.syncKb(true)
 	scroll.undim()
 }
-function firstCard() {
+function firstCard(blurKeyboard = false) {
 	let session = app.sessionId()
 	if (!session) return
 	scroll.note('top')
 	scroll.reading()
 	cancelJump()
+	if (blurKeyboard) {
+		let active = document.activeElement
+		if (active instanceof HTMLElement) active.blur()
+	}
 	let first = scroll.state.el?.querySelector('.rows > [data-scroll-key="1"]')
 	let top = scroll.state.el?.getBoundingClientRect().top ?? 0
-	if (first && scroll.near(first.getBoundingClientRect().top - top))
+	if (!blurKeyboard && first && scroll.near(first.getBoundingClientRect().top - top))
 		return first.scrollIntoView({ block: 'start', behavior: 'smooth' })
 	let request = (jump = app.state.target = { session, key: '1' })
 	setJumping(true)
@@ -226,6 +231,10 @@ export function Chat() {
 		let show = () => {
 			if (jump && (jump !== app.state.target || jump.session !== app.sessionId())) cancelJump()
 			redraw(state(), setState)
+			if (jump?.found && !jump.shown) {
+				setJumping(false)
+				viewport.syncKb(true)
+			}
 			reveal()
 			if (jump?.shown) {
 				jump = undefined
@@ -301,7 +310,10 @@ export function Chat() {
 		document.addEventListener('copy', onCopy)
 		let stop = viewport.page()
 		let stopFlash = flash.buttons()
-		let stopTap = viewport.statusTap(firstCard)
+		let stopTap = viewport.statusTap(firstCard, {
+			isJumping: () => jumping(),
+			onKeyboardGrow: () => scroll.follow(),
+		})
 		let transcript = document.querySelector('.Transcript')!
 		for (let event of ['wheel', 'touchmove']) transcript.addEventListener(event, cancelJump, { passive: true })
 		app.start()

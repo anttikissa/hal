@@ -22,6 +22,9 @@ function bottom(smooth = false) {
 		lastLiveTop = el.scrollTop
 	}
 }
+function follow() {
+	if (live) bottom()
+}
 // A far jump: the transcript fades out, jumps with scrolling off (iOS
 // momentum outlives scrollTop writes and would carry the view back),
 // then fades back in. A near one scrolls smoothly instead.
@@ -225,6 +228,7 @@ export const scroll = {
 	gap,
 	note,
 	bottom,
+	follow,
 	near,
 	dim,
 	undim,

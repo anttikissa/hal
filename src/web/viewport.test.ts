@@ -21,7 +21,7 @@ test('the page follows the visual viewport as the keyboard opens, until stopped;
 	listeners.get('scroll')!()
 	expect(css).toEqual({ '--app-width': '390px', '--app-height': '450px', '--app-left': '0px', '--app-top': '120px' })
 	// Pinching/panning while typing changes width too: the app follows the
-	// visible rectangle so the composer stays on screen.
+	// visible rectangle so overlays stay on screen.
 	source.width = 195
 	source.height = 225
 	source.offsetLeft = 90
@@ -35,77 +35,137 @@ test('the page follows the visual viewport as the keyboard opens, until stopped;
 	expect(written).toBe(0)
 })
 
-test('statusTap ignores scrollY=0 while settling after blur or resize, and fires after', () => {
+test('statusTap tracks keyboard pan, settles Emoji growth, ignores settle window, and detects frame-1 status taps', () => {
 	let emitter = () => {
-		let map = new Map<string, Set<() => void>>()
+		let map = new Map<string, Set<(e?: unknown) => void>>()
 		return {
-			addEventListener: (t: string, f: () => void) => (map.get(t) ?? map.set(t, new Set()).get(t)!).add(f),
-			removeEventListener: (t: string, f: () => void) => void map.get(t)?.delete(f),
-			emit: (t: string) => map.get(t)?.forEach((f) => f()),
+			addEventListener: (t: string, f: (e?: unknown) => void) => (map.get(t) ?? map.set(t, new Set()).get(t)!).add(f),
+			removeEventListener: (t: string, f: (e?: unknown) => void) => void map.get(t)?.delete(f),
+			emit: (t: string, e?: unknown) => map.get(t)?.forEach((f) => f(e)),
 		}
 	}
 	let g = globalThis as Record<string, unknown>
-	let keys = ['window', 'document', 'visualViewport', 'scrollY', 'scrollTo', 'requestAnimationFrame', 'setTimeout']
+	let keys = [
+		'window',
+		'document',
+		'visualViewport',
+		'innerWidth',
+		'innerHeight',
+		'scrollY',
+		'scrollTo',
+		'getComputedStyle',
+		'requestAnimationFrame',
+		'setTimeout',
+		'clearTimeout',
+	]
 	let saved = Object.fromEntries(keys.map((k) => [k, g[k]]))
 	let savedNow = performance.now
 	let now = 1000
-	let win = emitter(),
-		vv = emitter(),
-		classes = new Set<string>(),
-		doc = Object.assign(emitter(), {
-			activeElement: null as { matches: (s: string) => boolean } | null,
-			documentElement: {
-				classList: {
-					contains: (c: string) => classes.has(c),
-					toggle: (c: string, on?: boolean) => (on ? classes.add(c) : classes.delete(c)),
-					remove: (c: string) => classes.delete(c),
-				},
+	let win = emitter()
+	let vv = Object.assign(emitter(), { width: 390, height: 852, offsetLeft: 0, offsetTop: 0 })
+	let classes = new Set<string>()
+	let vars: Record<string, string> = {}
+	let tabsEl = { offsetHeight: 147 }
+	let doc = Object.assign(emitter(), {
+		hidden: false,
+		activeElement: null as { matches: (s: string) => boolean } | null,
+		querySelector: (s: string) => (s === '.Tabs' ? tabsEl : null),
+		documentElement: {
+			offsetHeight: 852,
+			scrollHeight: 853,
+			classList: {
+				contains: (c: string) => classes.has(c),
+				toggle: (c: string, on?: boolean) => (on ? classes.add(c) : classes.delete(c)),
+				remove: (c: string) => classes.delete(c),
 			},
-		})
-	let timers: (() => void)[] = []
+			style: {
+				setProperty: (k: string, v: string) => void (vars[k] = v),
+				removeProperty: (k: string) => void delete vars[k],
+			},
+		},
+	})
+	let timers = new Map<number, () => void>()
+	let nextId = 1
+	let scrollCalls: number[] = []
 	try {
 		performance.now = () => now
 		g.window = win
 		g.document = doc
 		g.visualViewport = vv
+		g.innerWidth = 390
+		g.innerHeight = 852
 		g.scrollY = 1
-		g.scrollTo = (_x: number, y: number) => void (g.scrollY = y)
+		g.scrollTo = (_x: number, y: number) => {
+			scrollCalls.push(y)
+			g.scrollY = y
+		}
+		g.getComputedStyle = () => ({ paddingTop: '59px' })
 		g.requestAnimationFrame = (f: () => void) => (f(), 0)
-		g.setTimeout = (f: () => void) => (timers.push(f), 0)
-		let tops = 0
-		let stop = viewport.statusTap(() => tops++)
-		// Typing in composer, then Send blurs it (no focused input) and closes keyboard.
+		g.setTimeout = (f: () => void) => {
+			let id = nextId++
+			timers.set(id, f)
+			return id
+		}
+		g.clearTimeout = (id: number) => void timers.delete(id)
+		let flushTimers = () => {
+			let run = [...timers.values()]
+			timers.clear()
+			for (let f of run) f()
+		}
+		let tops: boolean[] = []
+		let grows = 0
+		let stop = viewport.statusTap((blur) => tops.push(!!blur), {
+			onKeyboardGrow: () => grows++,
+		})
+		// Focus composer and open keyboard (pan = 852 - 516 = 336; tabs content = 147 - 59 = 88 -> kb-top = 248).
 		doc.activeElement = { matches: (s) => s.includes('textarea') }
 		doc.emit('focusin')
+		vv.height = 516
+		g.scrollY = 336
+		vv.emit('resize')
+		expect(classes.has('kb')).toBe(true)
+		expect(vars).toEqual({ '--kb': '336px', '--kb-top': '248px' })
+		expect(grows).toBe(1)
+
+		// Switching QWERTY -> Emoji shrinks viewport further and triggers one-shot bottom settle.
+		vv.height = 472
+		vv.emit('resize')
+		expect(vars).toEqual({ '--kb': '380px', '--kb-top': '292px' })
+		expect(grows).toBe(2)
+		expect(scrollCalls.at(-1)).toBe(853 - 472)
+
+		// Frame-1 status-bar tap while keyboard is open: scrollY drops past quiet window -> top(true).
 		now += 1000
+		g.scrollY = 350
+		win.emit('scroll')
+		expect(tops).toEqual([true])
+
+		// Blur composer and close keyboard; scrollY=0 during settle window is ignored.
 		doc.activeElement = null
 		doc.emit('focusout')
-		// Immediately after blur (before setTimeout(focus)) and 450 ms later (during keyboard close).
+		vv.height = 852
 		g.scrollY = 0
 		win.emit('scroll')
-		timers.splice(0).forEach((f) => f())
+		flushTimers()
+		expect(classes.has('kb')).toBe(false)
+		expect(vars).toEqual({})
 		now += 450
 		g.scrollY = 0
 		win.emit('scroll')
-		expect(tops).toBe(0)
+		expect(tops).toEqual([true])
+
 		// Viewport resize extends the quiet window by another 600 ms.
 		vv.emit('resize')
 		now += 500
 		g.scrollY = 0
 		win.emit('scroll')
-		expect(tops).toBe(0)
-		// Once settled, a status-bar tap reaching scrollY 0 triggers top().
+		expect(tops).toEqual([true])
+
+		// Once settled, an idle status-bar tap reaching scrollY 0 triggers top(false).
 		now += 200
 		g.scrollY = 0
 		win.emit('scroll')
-		expect(tops).toBe(1)
-		// While an input is focused, scrollY=0 never triggers top(), even past quietUntil.
-		doc.activeElement = { matches: (s) => s.includes('textarea') }
-		doc.emit('focusin')
-		now += 1000
-		g.scrollY = 0
-		win.emit('scroll')
-		expect(tops).toBe(1)
+		expect(tops).toEqual([true, false])
 		stop()
 	} finally {
 		performance.now = savedNow

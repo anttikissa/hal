@@ -1,5 +1,5 @@
 {
-	version: 80,
+	version: 81,
 	changes: [
 		{
 			version: 2,
@@ -1550,6 +1550,21 @@
 					kind: 'compatible',
 					target: 'host/anthropic.anthropic.headers',
 					description: 'Returns optional sdkDir when a claude-sdk folder account is selected'
+				}
+			]
+		},
+		{
+			version: 81,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'web/scroll.scroll',
+					description: 'Adds follow() to snap to bottom when already following'
+				},
+				{
+					kind: 'compatible',
+					target: 'web/viewport.viewport',
+					description: 'Adds syncKb() and optional TapOptions/blurKeyboard on statusTap()'
 				}
 			]
 		}
