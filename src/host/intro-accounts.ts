@@ -24,8 +24,8 @@ function accounts(): { names: string[]; providers: string[]; stored: number } {
 		let entries = data[kind] === undefined ? [] : Array.isArray(data[kind]) ? data[kind] : [data[kind]]
 		for (let entry of entries)
 			if (
-				(typeof entry?.accessToken === 'string' && entry.accessToken.length > 0) ||
-				(typeof entry?.claudeSdk === 'string' && entry.claudeSdk.length > 0) ||
+				(kind !== 'anthropic' && typeof entry?.accessToken === 'string' && entry.accessToken.length > 0) ||
+				(kind === 'anthropic' && typeof entry?.claudeSdk === 'string' && entry.claudeSdk.length > 0) ||
 				(typeof entry?.apiKey === 'string' && entry.apiKey.length > 0)
 			) {
 				let labelName = entry.email || entry.claudeSdk

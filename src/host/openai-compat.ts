@@ -187,7 +187,7 @@ function opencodeRoute(base: string, req: ProviderRequest, key: string): HttpReq
 		return {
 			url: `${root}/anthropic/v1/messages`,
 			headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-			body: anthropic.body(req, false, false),
+			body: anthropic.body(req, false),
 			parse: anthropic.parse,
 		}
 	}

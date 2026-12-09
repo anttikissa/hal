@@ -123,16 +123,7 @@ function payload(kind: Kind, raw: any): Windows {
 			window.resets = new Date(resets * 1000).toISOString()
 		out[name] = window
 	}
-	if (kind === 'anthropic') {
-		for (let [key, value] of Object.entries(raw ?? {})) {
-			let m = /^(five_hour|seven_day(?:_\w+)?)$/.exec(key)
-			if (m && value && typeof value === 'object') {
-				// Already percent (0..100), unlike the header fractions.
-				let v = value as { utilization?: number; resets_at?: string }
-				put(key === 'five_hour' ? '5h' : `7d${key.slice('seven_day'.length)}`, v.utilization, v.resets_at)
-			}
-		}
-	} else {
+	if (kind === 'openai') {
 		for (let name of ['primary', 'secondary']) {
 			let v = raw?.rate_limit?.[`${name}_window`]
 			let seconds = v?.limit_window_seconds
@@ -154,19 +145,13 @@ function redact(text: string, entry: Record<string, any>): string {
 
 // Returns 'old → new' when the account's plan changed.
 async function refresh(kind: Kind, account: Account): Promise<string | undefined> {
+	if (kind !== 'openai') return
 	let { data } = auth.all(kind)
 	let credential = await auth.credential(data, account, kind)
 	if (credential.type !== 'token') return
-	let url =
-		kind === 'anthropic' ? 'https://api.anthropic.com/api/oauth/usage' : 'https://chatgpt.com/backend-api/wham/usage'
+	let url = 'https://chatgpt.com/backend-api/wham/usage'
 	let headers: Record<string, string> = { Authorization: `Bearer ${credential.value}` }
-	if (kind === 'anthropic')
-		Object.assign(headers, {
-			'anthropic-version': '2023-06-01',
-			'anthropic-beta': 'oauth-2025-04-20',
-			Accept: 'application/json',
-		})
-	if (kind === 'openai' && credential.accountId) headers['ChatGPT-Account-ID'] = credential.accountId
+	if (credential.accountId) headers['ChatGPT-Account-ID'] = credential.accountId
 	let response = await fetch(url, { headers, signal: AbortSignal.timeout(5000) })
 	if (!response.ok)
 		throw new Error(
@@ -190,17 +175,6 @@ async function refresh(kind: Kind, account: Account): Promise<string | undefined
 		typeof raw?.email === 'string' && raw.email.includes('@')
 			? raw.email
 			: jwtClaims(credential.value)?.['https://api.openai.com/profile']?.email
-	if (kind === 'anthropic' && !email && !account.entry.email && !account.name.includes('@')) {
-		try {
-			let profile = await fetch('https://api.anthropic.com/api/oauth/profile', {
-				headers,
-				signal: AbortSignal.timeout(5000),
-			})
-			if (profile.ok) email = (await profile.json())?.account?.email
-		} catch {
-			/* usage still succeeded */
-		}
-	}
 	let migrated = false
 	let current = auth.all(kind).list.find((a) => a.name === account.name)?.entry ?? account.entry
 	if (typeof email === 'string' && email.includes('@') && !current.email) {
@@ -373,7 +347,7 @@ async function show(sessionId: string, model: string): Promise<string> {
 // host process and provider: skips found on disk after a restart may be
 // stale, later ones are fresh. Concurrent calls share one run.
 function recheck(kind: string, force = false): Promise<void> {
-	if (kind !== 'anthropic' && kind !== 'openai') return Promise.resolve()
+	if (kind !== 'openai') return Promise.resolve()
 	let s = statusUsage.state
 	if (!force && s.checked.has(kind)) return s.running.get(kind) ?? Promise.resolve()
 	s.checked.add(kind)

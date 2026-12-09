@@ -194,7 +194,7 @@ function logins(timeZone?: string): string {
 			let until = statusUsage.limitedUntil(provider, account)
 			return [
 				provider,
-				e?.claudeSdk ? 'claude-sdk' : e?.apiKey && !e?.accessToken ? 'API key' : 'subscription',
+				e?.claudeSdk ? 'subscription' : e?.apiKey && !e?.accessToken ? 'API key' : 'subscription',
 				account,
 				until ? `until ${usageWindows.iso(until, timeZone)}` : 'none',
 			]

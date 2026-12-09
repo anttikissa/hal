@@ -51,8 +51,6 @@ export type Kind = 'anthropic' | 'openai' | 'opencode-go'
 
 type Entry = Record<string, any>
 
-// Shared with the old Hal's /login claude (login.ts).
-export const CLIENT_ID = '9d1c250a-e61b-44d9-88ed-5944d1962f5e'
 // The Codex CLI's, which the old Hal's /login chatgpt used too.
 export const OPENAI_CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann'
 
@@ -69,8 +67,8 @@ const ENV: Record<Kind, string> = {
 	'opencode-go': 'OPENCODE_API_KEY',
 }
 
-function tokenUrl(kind: Kind = 'anthropic'): string {
-	return kind === 'openai' ? 'https://auth.openai.com/oauth/token' : 'https://console.anthropic.com/v1/oauth/token'
+function tokenUrl(): string {
+	return 'https://auth.openai.com/oauth/token'
 }
 
 // A JWT's claims (OpenAI tokens carry the ChatGPT account and scopes);
@@ -145,13 +143,21 @@ function accounts(data: Entry, kind: Kind = 'anthropic'): Account[] {
 	for (let i = 0; i < list.length; i++) {
 		let entry = list[i]
 		if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
-		if (!usable(entry.accessToken) && !usable(entry.apiKey) && !(kind === 'anthropic' && usable(entry.claudeSdk)))
-			continue
+		let ok =
+			kind === 'anthropic'
+				? usable(entry.claudeSdk) || usable(entry.apiKey)
+				: usable(entry.accessToken) || usable(entry.apiKey)
+		if (!ok) continue
 		let replace = Array.isArray(raw) ? (next: Entry) => (raw[i] = next) : (next: Entry) => (data[kind] = next)
 		let name = auth.accountName(kind, entry, i)
 		out.push({ entry, name, replace })
 	}
-	if (!out.length) throw fail(`${kind} entry has no accessToken, claudeSdk or apiKey`)
+	if (!out.length)
+		throw fail(
+			kind === 'anthropic'
+				? `anthropic entry has no claudeSdk or apiKey; ${LOG_INS.anthropic}`
+				: `${kind} entry has no accessToken or apiKey`,
+		)
 	return out
 }
 
@@ -359,7 +365,7 @@ function rejected(name: string, kind: Kind = 'anthropic'): void {
 		auth.state.broken.set(
 			fp,
 			fail(
-				`claude-sdk login for ${name} is not signed in or was rejected; run /login claude-sdk ${account.entry.claudeSdk} (folder ${dir})`,
+				`Claude login for ${name} is not signed in or was rejected; run /login claude ${account.entry.claudeSdk} (folder ${dir})`,
 			).message,
 		)
 		return

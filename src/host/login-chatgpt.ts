@@ -78,7 +78,7 @@ async function wait(device: Device): Promise<{ code: string; verifier: string }>
 // Exchanges the authorization code for tokens and saves them. Returns
 // the account's email, if the token names one.
 async function exchange(grant: { code: string; verifier: string }, redirect = CALLBACK): Promise<string | undefined> {
-	let res = await fetch(auth.tokenUrl('openai'), {
+	let res = await fetch(auth.tokenUrl(), {
 		method: 'POST',
 		headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
 		body: new URLSearchParams({

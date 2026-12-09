@@ -8,7 +8,7 @@ import type { Options, Query, SDKMessage, SDKUserMessage } from '@anthropic-ai/c
 import type { StreamEvent, ToolResultBlock } from '../common/blocks.ts'
 import { anthropicSdkSeed, type McpToolResult } from './anthropic-sdk-seed.ts'
 import { anthropicSdkStream } from './anthropic-sdk-stream.ts'
-import { loginClaudeSdk } from './login-claude-sdk.ts'
+import { login } from './login.ts'
 import type { HttpRequest, ProviderRequest, SseMessage } from './provider.ts'
 
 type SdkModule = typeof import('@anthropic-ai/claude-agent-sdk')
@@ -202,7 +202,7 @@ async function startAgent(
 		...anthropicSdkStream.mapEffort(req.model, req.effort),
 		includePartialMessages: true,
 		settingSources: [],
-		pathToClaudeCodeExecutable: loginClaudeSdk.claudeBinary(),
+		pathToClaudeCodeExecutable: login.claudeBinary(),
 		env: buildEnv(configDir),
 		stderr(chunk: string) {
 			if (stderr.length < 40) stderr.push(chunk)

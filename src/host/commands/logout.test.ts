@@ -22,7 +22,7 @@ beforeEach(() => {
 	writeFileSync(
 		paths.authFile(),
 		ason.stringify({
-			anthropic: { accessToken: 'a1', email: 'a@example.com' },
+			anthropic: { claudeSdk: 'work', email: 'a@example.com' },
 			openai: [{ accessToken: 'o1' }, { accessToken: 'o2' }, { accessToken: 'o3' }, { apiKey: 'o4' }],
 			brave: { apiKey: 's' },
 		}),

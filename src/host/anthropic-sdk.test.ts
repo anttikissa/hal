@@ -12,7 +12,7 @@ import type { Message, StreamEvent } from '../common/blocks.ts'
 import { anthropicSdk } from './anthropic-sdk.ts'
 import { auth } from './auth.ts'
 import { limits } from './limits.ts'
-import { loginClaudeSdk } from './login-claude-sdk.ts'
+import { login } from './login.ts'
 import { nativeTool } from './native-tool.ts'
 import { paths } from './paths.ts'
 import { provider } from './provider.ts'
@@ -166,7 +166,7 @@ describe('anthropic-sdk transport', () => {
 			},
 		})
 
-		loginClaudeSdk.setup('personal')
+		login.setup('personal')
 		anthropicSdk.extraEnv = () => ({
 			ANTHROPIC_BASE_URL: `http://127.0.0.1:${server!.port}`,
 			ANTHROPIC_API_KEY: 'sk-ant-test-fake',
@@ -311,8 +311,8 @@ describe('anthropic-sdk transport', () => {
 			},
 		})
 
-		loginClaudeSdk.setup('first')
-		loginClaudeSdk.setup('second')
+		login.setup('first')
+		login.setup('second')
 		anthropicSdk.extraEnv = () => ({
 			ANTHROPIC_BASE_URL: `http://127.0.0.1:${server!.port}`,
 			ANTHROPIC_API_KEY: 'sk-ant-test-fake',
@@ -384,7 +384,7 @@ describe('anthropic-sdk transport', () => {
 			},
 		})
 
-		loginClaudeSdk.setup('personal')
+		login.setup('personal')
 		anthropicSdk.extraEnv = () => ({
 			ANTHROPIC_BASE_URL: `http://127.0.0.1:${server!.port}`,
 			ANTHROPIC_API_KEY: 'sk-ant-test-fake',

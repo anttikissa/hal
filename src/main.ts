@@ -364,7 +364,7 @@ async function start(): Promise<void> {
 	if (parsed.anthropicUrl) {
 		// Imported only here: model adapters load on first use.
 		let { anthropic } = await import('./host/anthropic.ts')
-		anthropic.apiUrl = new URL('v1/messages?beta=true', parsed.anthropicUrl.replace(/\/*$/, '/')).href
+		anthropic.apiUrl = new URL('v1/messages', parsed.anthropicUrl.replace(/\/*$/, '/')).href
 		anthropic.gzip = false
 	}
 	if (parsed.home) paths.state.home = toolView.home = resolve(parsed.home)

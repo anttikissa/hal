@@ -1,7 +1,7 @@
-// /login claude: log this home in to a Claude subscription (login.ts).
-// The pasted code is a secret field, so history records only that it
-// was given. Users subscribe to Claude, not to "Anthropic", so claude is
-// the name; anthropic, the provider prefix in model ids, is an alias.
+// /login claude [name]: set up a Claude subscription login folder for
+// the official Claude Agent SDK (login.ts), so Hal never collects,
+// reads or stores claude.ai tokens. Users subscribe to Claude, not to
+// "Anthropic", so claude is the name; anthropic is an alias.
 // Likewise chatgpt, with openai as its alias: a device-code login
 // (login-chatgpt.ts) that shows a URL and code, then waits.
 // /login opencode stores an OpenCode Go API key (api-keys.ts): the key
@@ -11,12 +11,10 @@ import type { SlashCommand } from '../commands.ts'
 import { apiKeys } from '../api-keys.ts'
 import { login } from '../login.ts'
 import { loginAgy } from '../login-agy.ts'
-import { loginClaudeSdk } from '../login-claude-sdk.ts'
 import { chatgptLogin } from '../login-chatgpt.ts'
 import { paths } from '../paths.ts'
 
 const ALIASES: Record<string, string> = {
-	'claude-sdk': 'claude-sdk',
 	claude: 'claude',
 	anthropic: 'claude',
 	chatgpt: 'chatgpt',
@@ -35,8 +33,7 @@ const ALIASES: Record<string, string> = {
 }
 function methods(): Record<string, string> {
 	return {
-		'Claude subscription (Agent SDK)': 'claude-sdk',
-		'Claude subscription': 'claude',
+		'Claude subscription (Agent SDK)': 'claude',
 		'ChatGPT subscription': 'chatgpt',
 		...(loginAgy.available() && { 'Antigravity (agy)': 'agy' }),
 		'Claude API key': 'anthropic-key',
@@ -46,9 +43,7 @@ function methods(): Record<string, string> {
 	}
 }
 function providers(): string[] {
-	return loginAgy.available()
-		? ['claude-sdk', 'claude', 'chatgpt', 'opencode', 'agy']
-		: ['claude-sdk', 'claude', 'chatgpt', 'opencode']
+	return loginAgy.available() ? ['claude', 'chatgpt', 'opencode', 'agy'] : ['claude', 'chatgpt', 'opencode']
 }
 const KEYS = 'API keys: set ANTHROPIC_API_KEY, OPENAI_API_KEY, OPENCODE_API_KEY or OPENROUTER_API_KEY'
 
@@ -76,21 +71,6 @@ export const command: SlashCommand = {
 		if (!which) {
 			return {
 				error: `${selected || 'unknown method'}: no such login method; /login ${providers().join(' | ')} (${KEYS})`,
-			}
-		}
-		if (which === 'claude-sdk') {
-			let name = rest.trim() || answers?.name?.trim() || ''
-			if (!name)
-				return {
-					ask: {
-						text: 'Choose a short folder name for this Claude Agent SDK account (for example: personal or work).',
-						fields: [{ type: 'text', name: 'name', label: 'Account name' }],
-					},
-					askArgs: 'claude-sdk',
-				}
-			let { dir, command } = loginClaudeSdk.setup(name)
-			return {
-				say: `Created Claude Agent SDK login folder ${paths.display(dir)} and added account ${name}.\n\nSign in with Claude Code's own login:\n\n  ${command}`,
 			}
 		}
 		if (which === 'agy') {
@@ -124,17 +104,18 @@ export const command: SlashCommand = {
 			apiKeys.save(provider, key)
 			return { say: `logged in to ${provider === 'opencode-go' ? 'OpenCode Go' : provider} with an API key` }
 		}
-		if (!answers || answers.method !== undefined) {
-			let url = await login.url()
+		let name = rest.trim() || answers?.name?.trim() || ''
+		if (!name)
 			return {
 				ask: {
-					text: `Open this URL to log in to Claude:\n\n${url}\n\nThen paste the code the page shows.`,
-					fields: [{ type: 'secret', name: 'code', label: 'Code' }],
+					text: 'Choose a short folder name for this Claude subscription (for example: personal or work). Hal runs Claude subscriptions through the official Agent SDK (note: Anthropic meters Agent SDK at ~3x the 5h quota per dollar; use an API key for unpenalized direct access).',
+					fields: [{ type: 'text', name: 'name', label: 'Account name' }],
 				},
-				askArgs: which,
+				askArgs: 'claude',
 			}
+		let { dir, command } = login.setup(name)
+		return {
+			say: `Created Claude login folder ${paths.display(dir)} and added account ${name}.\n\nSign in with Claude Code's own login:\n\n  ${command}\n\nNote: Anthropic meters Claude Agent SDK at ~3x the 5-hour subscription quota per dollar compared to interactive Claude Code or API keys.`,
 		}
-		let email = await login.finish(answers.code ?? '')
-		return { say: `logged in to Claude${email ? ` as ${email}` : ''}` }
 	},
 }

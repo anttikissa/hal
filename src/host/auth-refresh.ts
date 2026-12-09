@@ -1,8 +1,8 @@
-// Keeps OAuth logins working: trades a refresh token for a new access
-// token (Anthropic or OpenAI) and saves it in the credentials file.
-// Errors redact tokens and say whether only a human can fix it ('auth')
-// or a retry may work ('temporary').
-import { auth, CLIENT_ID, OPENAI_CLIENT_ID, jwtClaims, type Kind } from './auth.ts'
+// Keeps OpenAI OAuth logins working: trades a refresh token for a new
+// access token and saves it in the credentials file. Errors redact
+// tokens and say whether only a human can fix it ('auth') or a retry
+// may work ('temporary').
+import { auth, OPENAI_CLIENT_ID, jwtClaims, type Kind } from './auth.ts'
 import { clock } from './clock.ts'
 import { liveFiles } from './live-file.ts'
 
@@ -12,20 +12,17 @@ async function refresh(
 	data: Entry,
 	entry: Entry,
 	replace: (next: Entry) => void,
-	kind: Kind = 'anthropic',
+	kind: Kind = 'openai',
 ): Promise<string> {
 	let res: Response
-	let request =
-		kind === 'openai'
-			? {
-					client_id: OPENAI_CLIENT_ID,
-					grant_type: 'refresh_token',
-					refresh_token: entry.refreshToken,
-					scope: 'openid profile email',
-				}
-			: { grant_type: 'refresh_token', refresh_token: entry.refreshToken, client_id: CLIENT_ID }
+	let request = {
+		client_id: OPENAI_CLIENT_ID,
+		grant_type: 'refresh_token',
+		refresh_token: entry.refreshToken,
+		scope: 'openid profile email',
+	}
 	try {
-		res = await fetch(auth.tokenUrl(kind), {
+		res = await fetch(auth.tokenUrl(), {
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(request),

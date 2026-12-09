@@ -113,14 +113,22 @@ test('refresh learns email and plan, reports a plan change, and replaces windows
 	}
 })
 
-// Shape of a real /api/oauth/usage answer (2 Oct 2026): percent, not a fraction.
-test('Anthropic usage endpoint utilization is already percent', () => {
-	let w = statusUsage.payload('anthropic', {
-		five_hour: { utilization: 9, resets_at: '2026-10-02T10:09:59.848904+00:00' },
-		seven_day: { utilization: 70, resets_at: '2026-10-05T20:59:59.848929+00:00' },
-	})
-	expect(w['5h']).toEqual({ used: 9, resets: '2026-10-02T10:09:59.848Z' })
-	expect(w['7d']?.used).toBe(70)
+// Anthropic subscriptions run via the Agent SDK (windows come from SDKRateLimitEvent), so /status makes no HTTP fetch.
+test('Anthropic SDK accounts skip HTTP usage refresh and show recorded windows', async () => {
+	let fetchOld = globalThis.fetch
+	let fetches = 0
+	globalThis.fetch = (async () => {
+		fetches++
+		throw new Error('should not fetch Anthropic OAuth usage')
+	}) as unknown as typeof fetch
+	try {
+		expect(
+			await statusUsage.refresh('anthropic', { entry: { claudeSdk: 'work' }, name: 'work', replace: () => {} }),
+		).toBeUndefined()
+		expect(fetches).toBe(0)
+	} finally {
+		globalThis.fetch = fetchOld
+	}
 })
 
 test('fresh quota clears rate limits while access refusals wait for a plan change', async () => {

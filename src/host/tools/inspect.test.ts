@@ -139,8 +139,8 @@ test('subscriptions refresh plans and windows, mark the caller and report quota 
 		save = liveFiles.save,
 		fetchOld = globalThis.fetch
 	let a = {
-		name: 'a@example.test',
-		entry: { accessToken: 'anthropic-secret', email: 'a@example.test', plan: 'max' },
+		name: 'work',
+		entry: { claudeSdk: 'work', plan: 'max' },
 		replace: () => {},
 	}
 	let b = {
@@ -160,21 +160,20 @@ test('subscriptions refresh plans and windows, mark the caller and report quota 
 		account: account.name,
 	})) as typeof credential
 	liveFiles.save = (() => {}) as typeof save
+	usage.record('anthropic', a.name, {
+		'5h': { used: 18, resets: '2099-01-01T00:00:00.000Z' },
+		'7d': { used: 57 },
+		'7d_sonnet': { used: 72 },
+	})
 	globalThis.fetch = (async (url: string | URL | Request) => {
 		requests.push(String(url))
-		return String(url).includes('anthropic')
-			? Response.json({
-					five_hour: { utilization: 18, resets_at: '2099-01-01T00:00:00Z' },
-					seven_day: { utilization: 57 },
-					seven_day_sonnet: { utilization: 72 },
-				})
-			: Response.json({
-					plan_type: 'free',
-					rate_limit: {
-						primary_window: { used_percent: 100, limit_window_seconds: 18000 },
-						secondary_window: { used_percent: 30, limit_window_seconds: 604800 },
-					},
-				})
+		return Response.json({
+			plan_type: 'free',
+			rate_limit: {
+				primary_window: { used_percent: 100, limit_window_seconds: 18000 },
+				secondary_window: { used_percent: 30, limit_window_seconds: 604800 },
+			},
+		})
 	}) as typeof fetch
 	auth.state.chosen.set('openai s', b.name)
 	limits.set('openai/m b@example.test', clock.now() + 3600000)
@@ -192,7 +191,7 @@ test('subscriptions refresh plans and windows, mark the caller and report quota 
 		expect(result.output).toContain('openai/m: until ')
 		expect(result.output).toContain('API key (not queried)')
 		expect(result.output).not.toContain('-secret')
-		expect(requests).toHaveLength(2)
+		expect(requests).toHaveLength(1)
 		expect(usage.windows('openai', b.name)['7d']?.used).toBe(30)
 	} finally {
 		usage.close()
@@ -278,20 +277,20 @@ test('host, models, logins and subscriptions format timestamps in the caller tim
 		credential = auth.credential,
 		save = liveFiles.save,
 		fetchOld = globalThis.fetch
-	let a = { name: 'a@example.test', entry: { accessToken: 'tok', subscriptionPlan: 'max' }, replace: () => {} }
+	let a = { name: 'work', entry: { claudeSdk: 'work', subscriptionPlan: 'max' }, replace: () => {} }
 	auth.all = ((kind: string) => ({ data: {}, list: kind === 'anthropic' ? [a] : [] })) as typeof all
 	auth.store = (() => ({ anthropic: [a.entry] })) as typeof store
 	auth.credential = (async (_data, account) => ({
-		type: 'token',
-		value: account.entry.accessToken,
+		type: 'sdk',
+		value: '/tmp/claude-sdk/work',
 		account: account.name,
 	})) as typeof credential
 	liveFiles.save = () => {}
-	globalThis.fetch = (async () =>
-		Response.json({
-			five_hour: { utilization: 100, resets_at: '2099-01-01T00:00:00Z' },
-		})) as unknown as typeof fetch
-	limits.set('anthropic/claude-opus-5-5 a@example.test', Date.parse('2099-01-01T00:00:00Z'))
+	usage.record('anthropic', a.name, { '5h': { used: 100, resets: '2099-01-01T00:00:00.000Z' } })
+	globalThis.fetch = (async () => {
+		throw new Error('unexpected fetch')
+	}) as unknown as typeof fetch
+	limits.set('anthropic/claude-opus-5-5 work', Date.parse('2099-01-01T00:00:00Z'))
 	limits.set(limits.key('hal/tool'), Date.parse('2099-01-01T00:00:00Z'))
 	try {
 		let hostInfo = await inspect(id, { what: 'host', fields: 'started' })

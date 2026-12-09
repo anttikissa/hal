@@ -94,7 +94,7 @@ test('the plan is the subscription account the next request takes, with its wind
 		writeFileSync(
 			paths.authFile(),
 			ason.stringify({
-				anthropic: [{ accessToken: 'a', email: 'one' }, { accessToken: 'b', email: 'two' }, { apiKey: 'k' }],
+				anthropic: [{ claudeSdk: 'one', email: 'one' }, { claudeSdk: 'two', email: 'two' }, { apiKey: 'k' }],
 			}),
 			{ mode: 0o600 },
 		)
@@ -114,13 +114,17 @@ test('the plan is the subscription account the next request takes, with its wind
 		usage.observe('anthropic', 'two', h('0.3', '0.4'))
 		expect(stats.plan(id, 'anthropic/claude-opus-5-5')!.key).toBe(subscriptions.key('anthropic', 'two'))
 		// The plan is the account requests use: a broken login is passed over.
-		auth.state.broken.set(String(Bun.hash('\nb\n')), 'refresh failed')
+		auth.state.broken.set(auth.fingerprint({ claudeSdk: 'two', email: 'two' }), 'refresh failed')
 		expect(stats.plan(id, 'anthropic/claude-opus-5-5')!.key).toBe(subscriptions.key('anthropic', 'one'))
 		auth.state.broken.clear()
 		// Every account limited: the one free first, which a waiting turn takes.
 		let now = Date.now()
 		let key = auth.all('anthropic').list[2]!.name
-		for (let [name, ms] of [['one', 7200_000], ['two', 3600_000], [key, 10_800_000]] as const)
+		for (let [name, ms] of [
+			['one', 7200_000],
+			['two', 3600_000],
+			[key, 10_800_000],
+		] as const)
 			limits.set(limits.key('anthropic', name), now + ms)
 		expect(stats.plan(id, 'anthropic/claude-opus-5-5')!.key).toBe(subscriptions.key('anthropic', 'two'))
 		for (let name of ['one', 'two', key]) limits.forget('anthropic', name)
@@ -144,11 +148,9 @@ test('each status read updates master quota and idle followers even when the pre
 		fetchOld = globalThis.fetch
 	try {
 		paths.init()
-		writeFileSync(
-			paths.authFile(),
-			ason.stringify({ anthropic: [{ accessToken: 'token', email: 'sub@example.test' }] }),
-			{ mode: 0o600 },
-		)
+		writeFileSync(paths.authFile(), ason.stringify({ openai: [{ accessToken: 'token', email: 'sub@example.test' }] }), {
+			mode: 0o600,
+		})
 		auth.credential = (async () => ({
 			type: 'token',
 			value: 'token',
@@ -158,28 +160,21 @@ test('each status read updates master quota and idle followers even when the pre
 			id = created(c),
 			other = client()
 		other.conn.send({ type: 'open', sessionId: id })
-		usage.observe(
-			'anthropic',
-			'sub@example.test',
-			new Headers({
-				'anthropic-ratelimit-unified-5h-utilization': '0.95',
-				'anthropic-ratelimit-unified-7d-utilization': '0.4',
-			}),
-		)
+		usage.record('openai', 'sub@example.test', { '5h': { used: 95 }, '7d': { used: 40 } })
 		let used = 24,
 			reads = 0
 		globalThis.fetch = (async () => {
 			reads++
-			return Response.json({ five_hour: { utilization: used } })
+			return Response.json({ rate_limit: { primary_window: { used_percent: used, limit_window_seconds: 18000 } } })
 		}) as unknown as typeof fetch
-		let key = subscriptions.key('anthropic', 'sub@example.test')
-		expect(await statusUsage.show(id, 'anthropic/claude-opus-5-5')).toContain('24% used')
-		expect(usage.windows('anthropic', 'sub@example.test')).toMatchObject({ '5h': { used: 24 } })
-		expect(usage.windows('anthropic', 'sub@example.test')['7d']).toBeUndefined()
+		let key = subscriptions.key('openai', 'sub@example.test')
+		expect(await statusUsage.show(id, 'openai/gpt-6.1-sol')).toContain('24% used')
+		expect(usage.windows('openai', 'sub@example.test')).toMatchObject({ '5h': { used: 24 } })
+		expect(usage.windows('openai', 'sub@example.test')['7d']).toBeUndefined()
 		expect(c.of('subscription-usage').at(-1).accounts[key]['5h'].used).toBe(24)
 		expect(other.of('subscription-usage').at(-1)).toEqual(c.of('subscription-usage').at(-1))
 		used = 25
-		expect(await statusUsage.show(id, 'anthropic/claude-opus-5-5')).toContain('25% used')
+		expect(await statusUsage.show(id, 'openai/gpt-6.1-sol')).toContain('25% used')
 		expect(reads).toBe(2)
 		expect(other.of('subscription-usage').at(-1).accounts[key]['5h'].used).toBe(25)
 	} finally {

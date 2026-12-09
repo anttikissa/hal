@@ -66,32 +66,34 @@ function refreshed(access = 'new-access', refresh = 'new-refresh', expiresIn = 7
 	reply = () => Response.json({ access_token: access, refresh_token: refresh, expires_in: expiresIn })
 }
 
-async function failure(): Promise<Error> {
+async function failure(kind: 'anthropic' | 'openai' = 'anthropic'): Promise<Error> {
 	try {
-		await auth.anthropic()
+		await auth.pick(kind)
 	} catch (e) {
 		return e as Error
 	}
-	throw new Error('expected auth.anthropic() to fail')
+	throw new Error(`expected auth.pick(${kind}) to fail`)
 }
 
 test('single-entry shape: a valid token is returned without refreshing or rewriting', async () => {
 	write({
-		anthropic: { accessToken: 'fake-access', refreshToken: 'fake-refresh', expires: later(), email: 'a@example.com' },
+		openai: { accessToken: 'fake-access', refreshToken: 'fake-refresh', expires: later(), email: 'a@example.com' },
 	})
 	let before = readFileSync(file(), 'utf8')
-	let cred = await auth.anthropic()
+	let cred = await auth.openai()
 	expect(cred).toMatchObject({ type: 'token', value: 'fake-access', email: 'a@example.com' })
 	await Bun.sleep(0)
 	expect(requests).toHaveLength(0)
 	expect(readFileSync(file(), 'utf8')).toBe(before)
 })
 
-test('array shape: first entry holding a credential is used', async () => {
+test('array shape: first entry holding a credential is used; legacy Anthropic OAuth tokens are ignored', async () => {
 	write({
-		anthropic: [{ email: 'metadata-only' }, { accessToken: 'second', expires: later() }, { accessToken: 'third' }],
+		openai: [{ email: 'metadata-only' }, { accessToken: 'second', expires: later() }, { accessToken: 'third' }],
+		anthropic: [{ accessToken: 'legacy-oauth' }, { claudeSdk: 'work' }],
 	})
-	expect((await auth.anthropic()).value).toBe('second')
+	expect((await auth.openai()).value).toBe('second')
+	expect(await auth.anthropic()).toMatchObject({ type: 'sdk', account: 'work', value: paths.claudeSdkDir('work') })
 })
 
 test('expired token is refreshed and only this copy is rewritten, 0600, others kept', async () => {
@@ -99,63 +101,63 @@ test('expired token is refreshed and only this copy is rewritten, 0600, others k
 	mkdirSync(`${home}/user/.hal`, { recursive: true })
 	writeFileSync(userAuth, 'untouched')
 	write({
-		anthropic: [
+		openai: [
 			{ accessToken: 'old-access', refreshToken: 'old-refresh', expires: earlier(), email: 'a@example.com' },
 			{ accessToken: 'other' },
 		],
-		openai: { accessToken: 'openai-token' },
+		anthropic: { claudeSdk: 'work' },
 	})
 	refreshed()
 	let start = Date.now()
-	let cred = await auth.anthropic()
+	let cred = await auth.openai()
 	expect(cred.value).toBe('new-access')
 	expect(requests).toHaveLength(1)
 	expect(requests[0]).toMatchObject({ grant_type: 'refresh_token', refresh_token: 'old-refresh' })
 	expect(typeof requests[0].client_id).toBe('string')
 
 	let saved = disk()
-	expect(saved.anthropic[0]).toMatchObject({
+	expect(saved.openai[0]).toMatchObject({
 		accessToken: 'new-access',
 		refreshToken: 'new-refresh',
 		email: 'a@example.com',
 	})
-	expect(saved.anthropic[0].expires).toBeGreaterThanOrEqual(start + 7200_000)
-	expect(saved.anthropic[1]).toEqual({ accessToken: 'other' })
-	expect(saved.openai).toEqual({ accessToken: 'openai-token' })
+	expect(saved.openai[0].expires).toBeGreaterThanOrEqual(start + 7200_000)
+	expect(saved.openai[1]).toEqual({ accessToken: 'other' })
+	expect(saved.anthropic).toEqual({ claudeSdk: 'work' })
 	expect(statSync(file()).mode & 0o777).toBe(0o600)
 	expect(readFileSync(userAuth, 'utf8')).toBe('untouched')
 
 	// Now fresh: no second refresh.
-	expect((await auth.anthropic()).value).toBe('new-access')
+	expect((await auth.openai()).value).toBe('new-access')
 	expect(requests).toHaveLength(1)
 })
 
 test('a token about to expire is refreshed early', async () => {
-	write({ anthropic: { accessToken: 'old', refreshToken: 'r', expires: Date.now() + 5_000 } })
+	write({ openai: { accessToken: 'old', refreshToken: 'r', expires: Date.now() + 5_000 } })
 	refreshed()
-	expect((await auth.anthropic()).value).toBe('new-access')
+	expect((await auth.openai()).value).toBe('new-access')
 })
 
 test('refresh response without a new refresh token keeps the old one', async () => {
-	write({ anthropic: { accessToken: 'old', refreshToken: 'keep-me', expires: earlier() } })
+	write({ openai: { accessToken: 'old', refreshToken: 'keep-me', expires: earlier() } })
 	reply = () => Response.json({ access_token: 'new-access', expires_in: 60 })
-	await auth.anthropic()
-	expect(disk().anthropic.refreshToken).toBe('keep-me')
+	await auth.openai()
+	expect(disk().openai.refreshToken).toBe('keep-me')
 })
 
 test('concurrent callers share one refresh', async () => {
-	write({ anthropic: { accessToken: 'old', refreshToken: 'r', expires: earlier() } })
+	write({ openai: { accessToken: 'old', refreshToken: 'r', expires: earlier() } })
 	refreshed()
-	let creds = await Promise.all([auth.anthropic(), auth.anthropic(), auth.anthropic()])
+	let creds = await Promise.all([auth.openai(), auth.openai(), auth.openai()])
 	expect(creds.map((c) => c.value)).toEqual(['new-access', 'new-access', 'new-access'])
 	expect(requests).toHaveLength(1)
 })
 
 test('failed refresh is a clear error without secrets, and the file is unchanged', async () => {
-	write({ anthropic: { accessToken: 'secret-access', refreshToken: 'secret-refresh', expires: earlier() } })
+	write({ openai: { accessToken: 'secret-access', refreshToken: 'secret-refresh', expires: earlier() } })
 	let before = readFileSync(file(), 'utf8')
 	reply = () => Response.json({ error: 'invalid_grant', error_description: 'bad secret-refresh' }, { status: 400 })
-	let e = await failure()
+	let e = await failure('openai')
 	expect(e.message).toContain('refresh failed')
 	expect(e.message).toContain('400')
 	expect(e.message).not.toContain('secret-')
@@ -164,25 +166,25 @@ test('failed refresh is a clear error without secrets, and the file is unchanged
 
 	// A spent refresh token is not tried again...
 	refreshed()
-	expect((await failure()).message).toContain('invalid_grant')
+	expect((await failure('openai')).message).toContain('invalid_grant')
 	expect(requests).toHaveLength(1)
 	// ...until the file holds new credentials (the user logged in).
-	write({ anthropic: { accessToken: 'secret-access', refreshToken: 'fresh-refresh', expires: earlier() } })
+	write({ openai: { accessToken: 'secret-access', refreshToken: 'fresh-refresh', expires: earlier() } })
 	auth.close()
-	expect((await auth.anthropic()).value).toBe('new-access')
+	expect((await auth.openai()).value).toBe('new-access')
 })
 
 test('a refresh that fails on the server side or the network is temporary, and tried again', async () => {
-	write({ anthropic: { accessToken: 'old', refreshToken: 'r', expires: earlier() } })
+	write({ openai: { accessToken: 'old', refreshToken: 'r', expires: earlier() } })
 	reply = () => new Response('oops', { status: 503 })
-	expect(((await failure()) as any).failure).toBe('temporary')
+	expect(((await failure('openai')) as any).failure).toBe('temporary')
 	refreshed()
-	expect((await auth.anthropic()).value).toBe('new-access')
+	expect((await auth.openai()).value).toBe('new-access')
 })
 
 test('expired token without a refresh token is an error', async () => {
-	write({ anthropic: { accessToken: 'old', expires: earlier() } })
-	expect((await failure()).message).toContain('expired')
+	write({ openai: { accessToken: 'old', expires: earlier() } })
+	expect((await failure('openai')).message).toContain('expired')
 	expect(requests).toHaveLength(0)
 })
 
@@ -227,7 +229,7 @@ test('accounts rotate: one limited for the model or with a broken login is skipp
 	auth.broke = (id, text) => told.push(`${id} ${text}`)
 	try {
 		write({
-			anthropic: [
+			openai: [
 				{ accessToken: 'a-old', refreshToken: 'a-spent', expires: earlier(), email: 'a@x' },
 				{ accessToken: 'b-token', expires: later(), email: 'b@x' },
 				{ apiKey: 'c-key' },
@@ -239,23 +241,21 @@ test('accounts rotate: one limited for the model or with a broken login is skipp
 				{ error: 'invalid_grant', error_description: 'Refresh token not found or invalid' },
 				{ status: 400 },
 			)
-		expect(await auth.anthropic('m', { session: 's' })).toMatchObject({ value: 'b-token', account: 'b@x' })
+		expect(await auth.openai('m', { session: 's' })).toMatchObject({ value: 'b-token', account: 'b@x' })
 		expect(requests).toHaveLength(1)
 		// Skipping a broken login is never silent: the session hears the
 		// provider's error, once.
-		expect(await auth.anthropic('m', { session: 's' })).toMatchObject({ value: 'b-token' })
+		expect(await auth.openai('m', { session: 's' })).toMatchObject({ value: 'b-token' })
 		expect(told).toEqual([
-			expect.stringMatching(
-				/^s anthropic login a@x is not working.*invalid_grant \(Refresh token not found or invalid\)/,
-			),
+			expect.stringMatching(/^s openai login a@x is not working.*invalid_grant \(Refresh token not found or invalid\)/),
 		])
-		limits.set(limits.key('anthropic/m', 'b@x'), now() + 3600_000)
-		expect(await auth.anthropic('m')).toMatchObject({ value: 'c-key', account: 'account 3' })
+		limits.set(limits.key('openai/m', 'b@x'), now() + 3600_000)
+		expect(await auth.openai('m')).toMatchObject({ value: 'c-key', account: 'account 3' })
 		// Another model is not limited on b.
-		expect((await auth.anthropic('n')).value).toBe('b-token')
+		expect((await auth.openai('n')).value).toBe('b-token')
 		// Every account limited: when the first comes free.
-		limits.set(limits.key('anthropic/m', 'account 3'), now() + 600_000)
-		let e: any = await auth.anthropic('m').catch((x) => x)
+		limits.set(limits.key('openai/m', 'account 3'), now() + 600_000)
+		let e: any = await auth.openai('m').catch((x) => x)
 		expect(e.failure).toBe('limited')
 		expect(Math.abs(e.retryAt - (now() + 600_000))).toBeLessThan(1000)
 		expect(requests).toHaveLength(1)
@@ -267,13 +267,13 @@ test('accounts rotate: one limited for the model or with a broken login is skipp
 
 test('every login broken is an auth failure naming the problem', async () => {
 	write({
-		anthropic: [
+		openai: [
 			{ accessToken: 'x', expires: earlier() },
 			{ accessToken: 'y', refreshToken: 'secret-r', expires: earlier() },
 		],
 	})
 	reply = () => Response.json({ error: 'invalid_grant' }, { status: 400 })
-	let e: any = await failure()
+	let e: any = await failure('openai')
 	expect(e.failure).toBe('auth')
 	expect(e.message).toContain('invalid_grant')
 	expect(e.message).not.toContain('secret-')
@@ -283,7 +283,7 @@ test('pickAccount is the per-request override point; a key waits behind any usab
 	write({
 		anthropic: [
 			{ apiKey: 'key', email: 'key@x' },
-			{ accessToken: 'token', email: 'sub@x', expires: later() },
+			{ claudeSdk: 'sub', email: 'sub@x' },
 		],
 	})
 	let { usage } = await import('./usage.ts')
@@ -351,14 +351,14 @@ test('a key out of credits is set aside until its entry changes', async () => {
 })
 
 test('a rejected token is refreshed once; rejected again soon, the login is broken', async () => {
-	write({ anthropic: { accessToken: 'bad', refreshToken: 'r', expires: later(), email: 'a@x' } })
+	write({ openai: { accessToken: 'bad', refreshToken: 'r', expires: later(), email: 'a@x' } })
 	refreshed('new-access', 'r2')
-	expect((await auth.anthropic()).value).toBe('bad')
-	auth.rejected('a@x')
-	expect((await auth.anthropic()).value).toBe('new-access')
+	expect((await auth.openai()).value).toBe('bad')
+	auth.rejected('a@x', 'openai')
+	expect((await auth.openai()).value).toBe('new-access')
 	expect(requests).toHaveLength(1)
-	auth.rejected('a@x')
-	expect(((await failure()) as any).failure).toBe('auth')
+	auth.rejected('a@x', 'openai')
+	expect(((await failure('openai')) as any).failure).toBe('auth')
 	expect(requests).toHaveLength(1)
 })
 
@@ -407,9 +407,9 @@ test('rotation takes the least used subscription, skips a limited one, and keeps
 		write({
 			anthropic: [
 				{ apiKey: 'k-key' },
-				{ accessToken: 'a-token', expires: later(), email: 'a@x' },
-				{ accessToken: 'b-token', expires: later(), email: 'b@x' },
-				{ accessToken: 'c-token', expires: later(), email: 'c@x' },
+				{ claudeSdk: 'a', email: 'a@x' },
+				{ claudeSdk: 'b', email: 'b@x' },
+				{ claudeSdk: 'c', email: 'c@x' },
 			],
 		})
 		used('a@x', 0.9)
@@ -458,11 +458,7 @@ test('an account picked with /account goes first until rotation leaves it', asyn
 		)
 	try {
 		write({
-			anthropic: [
-				{ accessToken: 'a-token', expires: later(), email: 'a@x' },
-				{ accessToken: 'b-token', expires: later(), email: 'b@x' },
-				{ apiKey: 'k-key' },
-			],
+			anthropic: [{ claudeSdk: 'a', email: 'a@x' }, { claudeSdk: 'b', email: 'b@x' }, { apiKey: 'k-key' }],
 		})
 		used('a@x', 0.9)
 		used('b@x', 0.1)

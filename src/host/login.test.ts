@@ -1,38 +1,33 @@
-// /login claude and API keys from the environment. Fake token and
-// profile endpoints, a temp home; never the real credentials file.
+// /login claude [name] (Agent SDK login folders) and API keys from the
+// environment. Uses a temp home; never touches the real credentials file.
 
 import { afterEach, beforeEach, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'fs'
 import { tmpdir } from 'os'
 import { ason } from '../common/ason.ts'
 import type { StreamEvent } from '../common/blocks.ts'
 import type { Event } from '../common/protocol.ts'
 import { auth } from './auth.ts'
 import { command } from './commands/login.ts'
+import { command as logoutCommand } from './commands/logout.ts'
 import { history } from './history.ts'
 import { host } from './host.ts'
 import { limits } from './limits.ts'
 import { liveFiles } from './live-file.ts'
 import { login } from './login.ts'
+import { paths } from './paths.ts'
 import { sessions } from './sessions.ts'
 import { status } from './status.ts'
 import { turns } from './turns.ts'
-import { paths } from './paths.ts'
 
 const savedHome = paths.state.home
 const saved = { HOME: process.env.HOME, ANTHROPIC_API_KEY: process.env.ANTHROPIC_API_KEY }
 const orig = {
-	tokenUrl: auth.tokenUrl,
-	profileUrl: login.profileUrl,
 	pollMs: auth.pollMs,
 	stream: turns.stream,
 	onError: liveFiles.onError,
 }
 let home = ''
-let server: ReturnType<typeof Bun.serve>
-let tokenRequests: any[] = []
-let tokenReply: () => Response
-let profileEmail: string | undefined
 
 beforeEach(() => {
 	home = mkdtempSync(`${tmpdir()}/hal-login-`)
@@ -40,22 +35,6 @@ beforeEach(() => {
 	paths.state.home = home
 	process.env.HOME = `${home}/user`
 	delete process.env.ANTHROPIC_API_KEY
-	tokenRequests = []
-	profileEmail = 'a@example.com'
-	tokenReply = () => Response.json({ access_token: 'new-access', refresh_token: 'new-refresh', expires_in: 3600 })
-	server = Bun.serve({
-		port: 0,
-		async fetch(req) {
-			if (new URL(req.url).pathname === '/profile') {
-				if (req.headers.get('authorization') !== 'Bearer new-access') return new Response('no', { status: 401 })
-				return Response.json({ account: profileEmail ? { email: profileEmail } : {} })
-			}
-			tokenRequests.push(await req.json())
-			return tokenReply()
-		},
-	})
-	auth.tokenUrl = () => `http://127.0.0.1:${server.port}/token`
-	login.profileUrl = `http://127.0.0.1:${server.port}/profile`
 	liveFiles.onError = () => {}
 })
 
@@ -64,9 +43,7 @@ afterEach(() => {
 	sessions.closeAll()
 	history.state.running.clear()
 	auth.close()
-	server.stop(true)
-	Object.assign(auth, { tokenUrl: orig.tokenUrl, pollMs: orig.pollMs })
-	Object.assign(login, { profileUrl: orig.profileUrl })
+	Object.assign(auth, { pollMs: orig.pollMs })
 	Object.assign(turns, { stream: orig.stream })
 	liveFiles.onError = orig.onError
 	paths.state.home = savedHome
@@ -81,15 +58,6 @@ const file = () => `${home}/secrets/auth.ason`
 const disk = () => ason.parse(readFileSync(file(), 'utf8')) as any
 const ctx = { sessionId: 's', cwd: '/tmp', model: 'anthropic/m', setCwd() {}, setModel() {}, say() {} }
 
-// The code#state value the Claude page would show for the URL asked with.
-async function pastedCode(code = 'the-code'): Promise<string> {
-	let reply = await command.run('claude', undefined, ctx)
-	let field = reply.ask!.fields[0]!
-	expect(field.type).toBe('secret')
-	let url = new URL(/https:\S+/.exec(reply.ask!.text)![0])
-	return `${code}#${url.searchParams.get('state')}`
-}
-
 async function error(run: () => Promise<unknown>): Promise<Error> {
 	try {
 		await run()
@@ -99,80 +67,55 @@ async function error(run: () => Promise<unknown>): Promise<Error> {
 	throw new Error('expected a failure')
 }
 
-test('/login claude asks for the code, exchanges it and writes this home a working login, 0600', async () => {
-	let code = await pastedCode()
-	let verifier = code.split('#')[1]
-	let reply = await command.run('claude', { code }, ctx)
-	expect(reply.say).toContain('a@example.com')
-	expect(tokenRequests).toEqual([
-		expect.objectContaining({ grant_type: 'authorization_code', code: 'the-code', code_verifier: verifier }),
-	])
+test('/login claude <name> creates an owner-only folder, records it in auth.ason, and rejects bad names', async () => {
+	expect(() => login.setup('../escape')).toThrow(/invalid Claude account name/)
+	expect(() => login.setup('a/b')).toThrow(/invalid Claude account name/)
+	expect(() => login.setup('')).toThrow(/invalid Claude account name/)
+
+	let reply = await command.run('claude personal', undefined, ctx)
+	expect(reply.say).toContain('CLAUDE_CONFIG_DIR=')
+	expect(reply.say).toContain('auth login')
+	expect(reply.say).toContain('3x')
+	let dir = paths.claudeSdkDir('personal')
+	expect(statSync(dir).mode & 0o777).toBe(0o700)
 	expect(statSync(file()).mode & 0o777).toBe(0o600)
-	expect(disk().anthropic).toMatchObject({
-		accessToken: 'new-access',
-		refreshToken: 'new-refresh',
-		email: 'a@example.com',
-	})
-	expect(await auth.anthropic()).toMatchObject({ type: 'token', value: 'new-access', account: 'a@example.com' })
+	expect(disk().anthropic).toEqual({ claudeSdk: 'personal' })
+	expect(await auth.anthropic()).toMatchObject({ type: 'sdk', value: dir, account: 'personal' })
 })
 
-test('the challenge in the URL is the hash of the verifier the code brings back', async () => {
-	let reply = await command.run('claude', undefined, ctx)
-	let url = new URL(/https:\S+/.exec(reply.ask!.text)![0])
-	let verifier = url.searchParams.get('state')!
-	let hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)))
-	let expected = btoa(String.fromCharCode(...hash))
-		.replace(/\+/g, '-')
-		.replace(/\//g, '_')
-		.replace(/=+$/, '')
-	expect(url.searchParams.get('code_challenge')).toBe(expected)
-	expect(url.searchParams.get('code_challenge_method')).toBe('S256')
-	// A fresh verifier each time.
-	let again = new URL(/https:\S+/.exec((await command.run('claude', undefined, ctx)).ask!.text)![0])
-	expect(again.searchParams.get('state')).not.toBe(verifier)
-})
+test('re-running /login claude for an existing name keeps other accounts and clears broken/limit marks', async () => {
+	login.setup('first')
+	login.setup('second')
+	expect(disk().anthropic).toEqual([{ claudeSdk: 'first' }, { claudeSdk: 'second' }])
 
-test('a login replaces the account with the same email and adds any other, keeping copied ones', async () => {
-	writeFileSync(
-		file(),
-		ason.stringify({
-			anthropic: [
-				{ accessToken: 'copied', refreshToken: 'r', email: 'b@example.com' },
-				{ accessToken: 'old', refreshToken: 'r', email: 'a@example.com', plan: 'max' },
-			],
-		}),
-		{ mode: 0o600 },
-	)
-	await command.run('claude', { code: await pastedCode() }, ctx)
-	expect(disk().anthropic).toEqual([
-		{ accessToken: 'copied', refreshToken: 'r', email: 'b@example.com' },
-		expect.objectContaining({ accessToken: 'new-access', email: 'a@example.com', plan: 'max' }),
-	])
-	profileEmail = 'c@example.com'
-	await command.run('claude', { code: await pastedCode() }, ctx)
-	expect(disk().anthropic.map((e: any) => e.email)).toEqual(['b@example.com', 'a@example.com', 'c@example.com'])
-})
+	auth.rejected('first', 'anthropic')
+	expect((await auth.anthropic()).account).toBe('second')
 
-test('a bad code or a refused exchange is an error that never echoes the code, and writes nothing', async () => {
-	for (let code of ['', 'no-hash', 'a#short', 'a#b#c']) {
-		let e = await error(() => command.run('claude', { code }, ctx) as Promise<unknown>)
-		expect(e.message).toContain('paste the whole code')
+	let later = Date.now() + 3600_000
+	mkdirSync(`${home}/state`, { recursive: true })
+	try {
+		for (let who of ['first', 'second']) limits.set(limits.key('anthropic/m', who), later)
+		expect((await error(() => auth.anthropic('m'))).message).toContain('rate limited')
+		await command.run('claude first', undefined, ctx)
+		expect(disk().anthropic).toEqual([{ claudeSdk: 'first' }, { claudeSdk: 'second' }])
+		expect(await auth.anthropic('m')).toMatchObject({ type: 'sdk', account: 'first' })
+		expect(limits.until(limits.key('anthropic/m', 'second'))).toBe(later)
+	} finally {
+		limits.close()
 	}
-	expect(tokenRequests).toHaveLength(0)
-	tokenReply = () => Response.json({ error: 'invalid_grant', error_description: 'bad secret-code' }, { status: 400 })
-	let e = await error(async () => command.run('claude', { code: await pastedCode('secret-code') }, ctx))
-	expect(e.message).toContain('invalid_grant')
-	expect(e.message).not.toContain('secret-code')
-	expect(existsSync(file())).toBe(false)
+
+	let out = logoutCommand.run('a1', undefined, ctx)
+	expect(out).toMatchObject({ say: expect.stringContaining('first') })
+	expect(auth.all('anthropic').list.map((a) => a.name)).toEqual(['second'])
 })
 
-test('/login asks for a method; choosing one continues to a secret form without losing other accounts', async () => {
+test('/login asks for a method; choosing one continues cleanly without losing other accounts', async () => {
 	let first = await command.run('', undefined, ctx)
 	expect(first.ask?.fields[0]).toMatchObject({
 		type: 'choice',
 		name: 'method',
 		options: expect.arrayContaining([
-			'Claude subscription',
+			'Claude subscription (Agent SDK)',
 			'ChatGPT subscription',
 			'Claude API key',
 			'ChatGPT API key',
@@ -180,28 +123,22 @@ test('/login asks for a method; choosing one continues to a secret form without 
 			'OpenRouter API key',
 		]),
 	})
-	writeFileSync(
-		file(),
-		ason.stringify({ anthropic: { accessToken: 'subscription', refreshToken: 'refresh', email: 'a@example.com' } }),
-		{ mode: 0o600 },
-	)
+	login.setup('work')
 	let picked = await command.run('', { method: 'Claude API key' }, ctx)
 	expect(picked.ask?.fields[0]).toMatchObject({ type: 'secret', name: 'key' })
 	expect(picked.askArgs).toBe('anthropic-key')
 	await command.run(picked.askArgs!, { key: 'my-key' }, ctx)
-	expect(disk().anthropic).toEqual([
-		expect.objectContaining({ accessToken: 'subscription', refreshToken: 'refresh' }),
-		{ apiKey: 'my-key' },
-	])
+	expect(disk().anthropic).toEqual([{ claudeSdk: 'work' }, { apiKey: 'my-key' }])
 	await command.run(picked.askArgs!, { key: 'new-key' }, ctx)
 	expect(disk().anthropic).toHaveLength(2)
-	expect(auth.all('anthropic').list.map((a) => a.entry)).toEqual([
-		expect.objectContaining({ accessToken: 'subscription' }),
-		expect.objectContaining({ apiKey: 'new-key' }),
-	])
-	let subscription = await command.run('', { method: 'Claude subscription' }, ctx)
+	expect(auth.all('anthropic').list.map((a) => a.entry)).toEqual([{ claudeSdk: 'work' }, { apiKey: 'new-key' }])
+
+	let subscription = await command.run('', { method: 'Claude subscription (Agent SDK)' }, ctx)
 	expect(subscription.askArgs).toBe('claude')
-	expect(subscription.ask?.fields[0]?.type).toBe('secret')
+	expect(subscription.ask?.fields[0]).toMatchObject({ type: 'text', name: 'name' })
+	let done = await command.run(subscription.askArgs!, { name: 'personal' }, ctx)
+	expect(done.say).toContain('personal')
+
 	// An unknown method says which ones exist.
 	let unknown = await command.run('nope', undefined, ctx)
 	expect(unknown.error).toContain('claude')
@@ -231,53 +168,22 @@ test('a chosen login method survives question answers; API key never enters hist
 	expect(readFileSync(history.file(id), 'utf8')).not.toContain('very-private-key')
 })
 
-test('ANTHROPIC_API_KEY alone needs no file; a login in the file comes first and the key next', async () => {
+test('ANTHROPIC_API_KEY alone needs no file; a Claude SDK folder comes first and the key takes over if rejected', async () => {
 	let e = await error(() => auth.anthropic())
 	expect(e.message).toContain('/login claude')
 	expect(e.message).toContain('ANTHROPIC_API_KEY')
 	process.env.ANTHROPIC_API_KEY = 'env-key'
 	expect(await auth.anthropic()).toMatchObject({ type: 'api-key', value: 'env-key' })
 	expect(existsSync(file())).toBe(false)
-	writeFileSync(
-		file(),
-		ason.stringify({ anthropic: { accessToken: 'file-token', refreshToken: 'r', expires: Date.now() - 1 } }),
-		{ mode: 0o600 },
-	)
-	auth.close()
-	tokenReply = () => Response.json({ error: 'invalid_grant' }, { status: 400 })
-	// The file's login is broken: the key takes over.
-	expect(await auth.anthropic()).toMatchObject({ type: 'api-key', value: 'env-key' })
-	writeFileSync(file(), ason.stringify({ anthropic: { accessToken: 'file-token', expires: Date.now() + 3_600_000 } }), {
-		mode: 0o600,
-	})
-	auth.close()
-	expect(await auth.anthropic()).toMatchObject({ type: 'token', value: 'file-token' })
-})
 
-// 2 Oct 2026: a plan refusal set an account aside for an hour; logging
-// in again after upgrading the plan left it skipped.
-test("a login makes its account usable again at once, leaving other accounts' limits", async () => {
-	writeFileSync(
-		file(),
-		ason.stringify({
-			anthropic: [
-				{ accessToken: 'old', refreshToken: 'r', email: 'a@example.com' },
-				{ accessToken: 'b', refreshToken: 'r', email: 'b@example.com' },
-			],
-		}),
-		{ mode: 0o600 },
-	)
-	let later = Date.now() + 3600_000
-	mkdirSync(`${home}/state`)
-	try {
-		for (let who of ['a@example.com', 'b@example.com']) limits.set(limits.key('anthropic/m', who), later)
-		expect((await error(() => auth.anthropic('m'))).message).toContain('rate limited')
-		await command.run('claude', { code: await pastedCode() }, ctx)
-		expect(await auth.anthropic('m')).toMatchObject({ value: 'new-access', account: 'a@example.com' })
-		expect(limits.until(limits.key('anthropic/m', 'b@example.com'))).toBe(later)
-	} finally {
-		limits.close()
-	}
+	login.setup('work')
+	expect(await auth.anthropic()).toMatchObject({ type: 'sdk', account: 'work' })
+	auth.rejected('work', 'anthropic')
+	// The folder login is rejected: the API key takes over.
+	expect(await auth.anthropic()).toMatchObject({ type: 'api-key', value: 'env-key' })
+	// Re-running /login claude clears the rejected mark.
+	login.setup('work')
+	expect(await auth.anthropic()).toMatchObject({ type: 'sdk', account: 'work' })
 })
 
 test('a blocked turn accepts bare /login and /login claude, then resumes after success', async () => {
@@ -310,32 +216,29 @@ test('a blocked turn accepts bare /login and /login claude, then resumes after s
 		events.some(
 			(e) => e.type === 'question' && !events.some((a) => a.type === 'answer' && (a as any).question === (e as any).id),
 		)
-	// A failed login blocks again; the question stays answerable. Bare
-	// /login asks twice (method, then code), and the command's questions
-	// never change the turn's state.
-	for (let code of ['wrong', 'right']) {
-		conn.send({ type: 'submit', sessionId: id, text: code === 'wrong' ? '/login' : '/login claude' })
-		if (code === 'wrong') {
+	// Invalid name fails and stays blocked; valid /login claude unblocks and finishes the turn.
+	for (let name of ['../bad', 'personal']) {
+		conn.send({ type: 'submit', sessionId: id, text: name === '../bad' ? '/login' : '/login claude' })
+		if (name === '../bad') {
 			await until(open)
 			expect((status.stateOf(id) as any).reason).toContain('/login claude')
 			let method = events.findLast((e) => e.type === 'question') as any
-			conn.send({ type: 'answer', sessionId: id, question: method.id, answers: { method: 'Claude subscription' } })
+			conn.send({
+				type: 'answer',
+				sessionId: id,
+				question: method.id,
+				answers: { method: 'Claude subscription (Agent SDK)' },
+			})
 		}
-		await until(() => open() && (events.findLast((e) => e.type === 'question') as any).form.fields[0].type === 'secret')
+		await until(() => open() && (events.findLast((e) => e.type === 'question') as any).form.fields[0].name === 'name')
 		expect((status.stateOf(id) as any).reason).toContain('/login claude')
 		let q = events.findLast((e) => e.type === 'question') as any
-		let state = new URL(/https:\S+/.exec(q.form.text)![0]).searchParams.get('state')
-		conn.send({
-			type: 'answer',
-			sessionId: id,
-			question: q.id,
-			answers: { code: code === 'right' ? `c#${state}` : 'wrong' },
-		})
+		conn.send({ type: 'answer', sessionId: id, question: q.id, answers: { name } })
 		await until(() => events.some((e) => e.type === 'answer' && (e as any).question === q.id))
-		if (code === 'wrong')
+		if (name === '../bad')
 			await until(() => status.stateOf(id).type === 'blocked' && (status.stateOf(id) as any).reason !== 'question')
 	}
 	await until(() => events.some((e) => e.type === 'turn-end'))
 	expect(events.find((e) => e.type === 'turn-end')).toMatchObject({ status: 'completed' })
-	expect(readFileSync(history.file(id), 'utf8')).not.toContain(`c#`)
+	expect(disk().anthropic).toEqual({ claudeSdk: 'personal' })
 })

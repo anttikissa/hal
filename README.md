@@ -16,8 +16,9 @@ The main selling points:
 - Micro-optimized where it matters: no typing lag, near-instant
   startup even with 100+ tabs.
 - No dependencies where we can avoid them: starting `hal` loads about
-  33k lines of TS and no third-party packages. Fewer supply-chain
-  attacks are a happy side effect.
+  33k lines of TS and no third-party packages. Claude subscriptions
+  load Anthropic's official `@anthropic-ai/claude-agent-sdk` on first
+  use. Fewer supply-chain attacks are a happy side effect.
 - Small: about 48k lines in total.
 - Run any number of sessions as tabs in one terminal, no extra tools
   needed. Connect as many terminal or web clients as you like, and
@@ -35,6 +36,41 @@ especially in the browser.
 Hal is written by and mostly tested with Claude Opus 5.5 and GPT-6.1
 Sol. Other models, even local ones, work in quick tests, but expect
 some rough edges.
+
+# Claude subscriptions (Agent SDK)
+
+`/login claude <name>` connects a Claude subscription through
+Anthropic's official `@anthropic-ai/claude-agent-sdk`. Each account
+gets its own login folder (`CLAUDE_CONFIG_DIR`) under
+`<home>/secrets/claude-sdk/<name>/` and signs in with Claude Code's
+own `auth login`, so Hal never collects, reads or stores claude.ai
+tokens. You can add several folders for account rotation and `/account`
+switching.
+
+**Quota warning (~3x 5-hour burn):** Anthropic meters Claude Agent SDK
+traffic at roughly 3x the 5-hour subscription quota per API-equivalent
+dollar compared to interactive Claude Code. On a 66-run paired coding
+benchmark (Opus 5.5, medium effort), Hal over the Agent SDK was 31%
+faster than interactive Claude Code (16.5 s vs 23.9 s) and used 56%
+fewer API-equivalent token dollars ($0.069 vs $0.158 per task), yet
+still burned 56% more of the 5-hour subscription window (14% vs 9%
+across 22 tasks). A controlled attribution check showed the Agent SDK
+label alone accounts for the ~3x meter multiplier (9.4 vs 3.0
+percentage points per API dollar, -68%).
+
+If Claude subscription quota is your main constraint, keep this in mind
+when choosing between:
+
+- **Interactive Claude Code:** no 3x SDK multiplier on your 5-hour
+  Claude subscription window.
+- **Hal + Claude API key** (`/login claude-key` or `ANTHROPIC_API_KEY`,
+  including included Platform API credits): uses the direct Messages
+  API with no 3x penalty, and keeps Hal's 56% lower token cost.
+- **Hal + ChatGPT or Antigravity (`agy`):** no 3x SDK multiplier, full
+  Hal workflow.
+- **Hal + Claude subscription (Agent SDK):** official path with full
+  Hal features (tabs, `/compact`, `/rebase`, `/edit`, account
+  rotation), at ~3x the 5-hour quota cost per dollar.
 
 # Install
 

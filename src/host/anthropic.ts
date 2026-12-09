@@ -1,6 +1,6 @@
-// Anthropic Messages provider with OAuth (Claude subscription) or API
-// key credentials from src/host/auth.ts. Wire mapping:
-// tasks/7f/mapping.md; OAuth contract: tasks/ya/anthropic.ts.
+// Anthropic provider: direct Messages API for API keys (x-api-key) and
+// Claude Agent SDK (anthropic-sdk.ts) for subscription login folders.
+// Wire mapping: tasks/7f/mapping.md; SDK task: tasks/qh5/task.ason.
 
 import {
 	blocks,
@@ -16,13 +16,6 @@ import { provider, type ProviderRequest, type SseMessage } from './provider.ts'
 import { modelEffort } from './model-effort.ts'
 import { provider as catalog } from './providers/anthropic.ts'
 
-// OAuth tokens are rejected (disguised as a 429) unless the first system
-// block is one of the Claude Code identities; this one claims least.
-const IDENTITY = "You are a Claude agent, built on Anthropic's Claude Agent SDK."
-const OAUTH_BETAS = 'claude-code-20250219,oauth-2025-04-20'
-// The Claude Code version reported in the OAuth user-agent, as the
-// Agent SDK does; the entrypoint slot honestly says "hal".
-const CLAUDE_CODE_VERSION = '2.1.322'
 // Tool inputs use standard buffered streaming: Hal only executes complete
 // parsed calls, so eager fragments add risk without earlier execution.
 // Smallest thinking budget the API accepts.
@@ -111,14 +104,10 @@ function adaptive(model: string): boolean {
 }
 
 // `webSearch`: whether the endpoint offers Anthropic's hosted web search.
-function body(req: ProviderRequest, oauth: boolean, webSearch = true): Record<string, unknown> {
+function body(req: ProviderRequest, webSearch = true): Record<string, unknown> {
 	let maxTokens = req.maxTokens ?? anthropic.maxTokens
 	let system: unknown[] = []
-	if (oauth) system.push({ type: 'text', text: IDENTITY })
-	// The model reads the blocks joined with no separator; a blank line
-	// keeps ours a paragraph of its own (constant, so caching holds).
-	if (req.system)
-		system.push({ type: 'text', text: oauth ? `\n\n${req.system}` : req.system, cache_control: ephemeral })
+	if (req.system) system.push({ type: 'text', text: req.system, cache_control: ephemeral })
 	let b: Record<string, unknown> = {
 		model: req.model,
 		max_tokens: maxTokens,
@@ -148,29 +137,22 @@ function body(req: ProviderRequest, oauth: boolean, webSearch = true): Record<st
 }
 
 // Headers for the next usable account (auth.ts), which may be chosen
-// for `model`. A claude-sdk folder account returns `sdkDir` instead of
-// HTTP auth headers so request() routes it through anthropic-sdk.ts.
+// for `model`. A Claude Agent SDK login folder returns `sdkDir` so
+// request() routes it through anthropic-sdk.ts; API keys use direct HTTP.
 async function headers(
 	model?: string,
 	req?: ProviderRequest,
-): Promise<{ headers: Record<string, string>; oauth: boolean; account: string; sdkDir?: string }> {
+): Promise<{ headers: Record<string, string>; account: string; sdkDir?: string }> {
 	let cred = await auth.anthropic(model, { session: req?.sessionId })
-	if (cred.type === 'sdk') return { headers: {}, oauth: false, account: cred.account, sdkDir: cred.value }
-	let oauth = cred.type === 'token'
-	let headers: Record<string, string> = oauth
-		? {
-				authorization: `Bearer ${cred.value}`,
-				'anthropic-beta': OAUTH_BETAS,
-				'user-agent': `claude-cli/${CLAUDE_CODE_VERSION} (external, hal)`,
-				'x-app': 'cli',
-			}
-		: { 'x-api-key': cred.value }
-	headers['anthropic-version'] = '2023-06-01'
-	return { headers, oauth, account: cred.account }
+	if (cred.type === 'sdk') return { headers: {}, account: cred.account, sdkDir: cred.value }
+	return {
+		headers: { 'x-api-key': cred.value, 'anthropic-version': '2023-06-01' },
+		account: cred.account,
+	}
 }
 
 async function request(req: ProviderRequest) {
-	let { headers, oauth, account, sdkDir } = await anthropic.headers(req.model, req)
+	let { headers, account, sdkDir } = await anthropic.headers(req.model, req)
 	if (sdkDir) {
 		let { anthropicSdk } = require('./anthropic-sdk.ts') as typeof import('./anthropic-sdk.ts')
 		return {
@@ -185,7 +167,7 @@ async function request(req: ProviderRequest) {
 	return {
 		url: anthropic.apiUrl,
 		headers,
-		body: anthropic.body(req, oauth),
+		body: anthropic.body(req),
 		account,
 		...(anthropic.gzip && { encoding: 'gzip' as const }),
 	}
@@ -358,9 +340,7 @@ async function* parse(messages: AsyncIterable<SseMessage>): AsyncGenerator<Strea
 }
 
 export const anthropic = {
-	// ?beta=true is required for OAuth tokens; without it requests land
-	// on a pool that answers 529 overloaded far more often.
-	apiUrl: 'https://api.anthropic.com/v1/messages?beta=true',
+	apiUrl: 'https://api.anthropic.com/v1/messages',
 	// --anthropic-url turns this off: other servers may not take gzip.
 	gzip: true,
 	// Current Claude models allow at least 64k output: big file writes.

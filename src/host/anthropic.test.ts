@@ -23,7 +23,6 @@ let server: ReturnType<typeof Bun.serve>
 let home = ''
 const savedHome = paths.state.home
 const originalUrl = anthropic.apiUrl
-const originalTokenUrl = auth.tokenUrl
 
 function sse(...events: any[]): Response {
 	let text = events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join('')
@@ -51,13 +50,11 @@ beforeEach(() => {
 	home = mkdtempSync(`${tmpdir()}/hal-anthropic-`)
 	mkdirSync(`${home}/secrets`)
 	paths.state.home = home
-	writeAuth({ accessToken: 'fake-oauth-token', refreshToken: 'r', expires: Date.now() + 3_600_000 })
+	writeAuth({ apiKey: 'fake-key' })
 	server = Bun.serve({
 		port: 0,
 		async fetch(req) {
 			let url = new URL(req.url)
-			if (url.pathname === '/token')
-				return Response.json({ access_token: 'refreshed-token', refresh_token: 'r2', expires_in: 3600 })
 			if (req.method === 'GET') {
 				seen.push({ path: url.pathname, query: url.search, headers: req.headers, body: undefined })
 				return models()
@@ -66,8 +63,7 @@ beforeEach(() => {
 			return reply()
 		},
 	})
-	anthropic.apiUrl = `http://127.0.0.1:${server.port}/v1/messages?beta=true`
-	auth.tokenUrl = () => `http://127.0.0.1:${server.port}/token`
+	anthropic.apiUrl = `http://127.0.0.1:${server.port}/v1/messages`
 	provider.register('anthropic', catalog)
 })
 
@@ -75,7 +71,6 @@ afterEach(() => {
 	auth.close()
 	server.stop(true)
 	anthropic.apiUrl = originalUrl
-	auth.tokenUrl = originalTokenUrl
 	provider.state.providers = {}
 	settings.state.raw = {}
 	if (savedHome === undefined) paths.state.home = undefined
@@ -100,40 +95,21 @@ const stop = (reason: string, usage = {}) => [
 ]
 const endTurn = () => sse(start(), ...stop('end_turn'))
 
-test('OAuth request: endpoint, headers and the required Agent SDK system identity', async () => {
+test('API key request: endpoint, x-api-key header, system blocks, and no OAuth headers', async () => {
 	reply = endTurn
 	expect(await run(undefined, { system: 'Be brief.' })).toEqual([{ type: 'done', reason: 'end' }])
 	let s = seen[0]!
 	expect(s.path).toBe('/v1/messages')
-	expect(s.query).toBe('?beta=true')
-	expect(s.headers.get('authorization')).toBe('Bearer fake-oauth-token')
-	expect(s.headers.get('x-api-key')).toBeNull()
-	expect(s.headers.get('anthropic-version')).toBe('2023-06-01')
-	expect(s.headers.get('content-encoding')).toBe('gzip')
-	expect(s.headers.get('anthropic-beta')!.split(',')).toEqual(['claude-code-20250219', 'oauth-2025-04-20'])
-	expect(s.headers.get('user-agent')).toMatch(/^claude-cli\/\S+ \(external, hal/)
-	expect(s.headers.get('x-app')).toBe('cli')
-	// The identity must be the first system block, on its own.
-	expect(s.body.system[0]).toEqual({
-		type: 'text',
-		text: "You are a Claude agent, built on Anthropic's Claude Agent SDK.",
-	})
-	expect(s.body.system.slice(1).map((b: any) => b.text.trim())).toEqual(['Be brief.'])
-	// The model reads the blocks joined with no separator: they must
-	// still read as separate paragraphs.
-	expect(s.body.system.map((b: any) => b.text).join('')).toContain('Agent SDK.\n\nBe brief.')
-	expect(s.body).toMatchObject({ model: 'claude-opus-4-5', stream: true })
-	expect(s.body.max_tokens).toBeGreaterThan(0)
-})
-
-test('an API key credential uses x-api-key and no OAuth betas', async () => {
-	writeAuth({ apiKey: 'fake-key' })
-	reply = endTurn
-	await run()
-	let s = seen[0]!
+	expect(s.query).toBe('')
 	expect(s.headers.get('x-api-key')).toBe('fake-key')
 	expect(s.headers.get('authorization')).toBeNull()
+	expect(s.headers.get('anthropic-version')).toBe('2023-06-01')
+	expect(s.headers.get('content-encoding')).toBe('gzip')
 	expect(s.headers.get('anthropic-beta')).toBeNull()
+	expect(s.headers.get('x-app')).toBeNull()
+	expect(s.body.system.map((b: any) => b.text.trim())).toEqual(['Be brief.'])
+	expect(s.body).toMatchObject({ model: 'claude-opus-4-5', stream: true })
+	expect(s.body.max_tokens).toBeGreaterThan(0)
 })
 
 test('missing credentials: an error naming the file, no request', async () => {
@@ -414,10 +390,12 @@ test('errors: HTTP status, error event mid-stream, stream cut short', async () =
 			body: expect.stringContaining('bad token'),
 		}),
 	])
-	// The rejected token is refreshed for the next request.
+	// Replacing the rejected key restores requests.
+	writeAuth({ apiKey: 'fresh-key' })
+	auth.close()
 	reply = () => sse(start(), ...stop('end_turn'))
 	expect(await run()).toEqual([{ type: 'done', reason: 'end' }])
-	expect(seen.at(-1)!.headers.get('authorization')).toBe('Bearer refreshed-token')
+	expect(seen.at(-1)!.headers.get('x-api-key')).toBe('fresh-key')
 
 	reply = () =>
 		sse(
@@ -452,7 +430,7 @@ test('models are listed with the same credentials; a failed listing is an error'
 	let signal = new AbortController().signal
 	expect(await provider.state.providers.anthropic!.models!(signal)).toEqual(['claude-new-9', 'claude-old-1'])
 	expect(seen.at(-1)!.path).toBe('/v1/models')
-	expect(seen.at(-1)!.headers.get('authorization')).toBe('Bearer fake-oauth-token')
+	expect(seen.at(-1)!.headers.get('x-api-key')).toBe('fake-key')
 	models = () => new Response('nope', { status: 403 })
 	await expect(provider.state.providers.anthropic!.models!(signal)).rejects.toThrow('403')
 })

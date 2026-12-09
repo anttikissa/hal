@@ -60,7 +60,6 @@ test('select picks first usable or earliest-reset limited; rotate false consider
 
 test('with rotateAccounts false a session stays on its account for requests and status', async () => {
 	let now = Date.now()
-	let later = now + 3_600_000
 	provider.state.providers.anthropic = {
 		rotateAccounts: false,
 		request: () => ({ url: '', headers: {}, body: null }),
@@ -70,8 +69,8 @@ test('with rotateAccounts false a session stays on its account for requests and 
 		paths.authFile(),
 		ason.stringify({
 			anthropic: [
-				{ accessToken: 'a-token', expires: later, email: 'a@x' },
-				{ accessToken: 'b-token', expires: later, email: 'b@x' },
+				{ claudeSdk: 'a', email: 'a@x' },
+				{ claudeSdk: 'b', email: 'b@x' },
 			],
 		}) + '\n',
 		{ mode: 0o600 },
@@ -101,7 +100,7 @@ test('with rotateAccounts false a session stays on its account for requests and 
 	limits.forget('anthropic', 'a@x')
 	limits.forget('anthropic', 'b@x')
 	// Broken login fails instead of rotating.
-	auth.state.broken.set(String(Bun.hash('\na-token\n')), 'token rejected')
+	auth.state.broken.set(auth.fingerprint({ claudeSdk: 'a', email: 'a@x' }), 'token rejected')
 	let broken: any = await auth.anthropic('m', { session: 's' }).catch((err) => err)
 	expect(broken.failure).toBe('auth')
 	expect(auth.next('anthropic', 'm', { session: 's' })).toBeUndefined()

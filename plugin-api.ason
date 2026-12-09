@@ -1,5 +1,5 @@
 {
-	version: 81,
+	version: 82,
 	changes: [
 		{
 			version: 2,
@@ -1565,6 +1565,41 @@
 					kind: 'compatible',
 					target: 'web/viewport.viewport',
 					description: 'Adds syncKb() and optional TapOptions/blurKeyboard on statusTap()'
+				}
+			]
+		},
+		{
+			version: 82,
+			changes: [
+				{
+					kind: 'breaking',
+					target: 'host/login',
+					description: 'Replaced PKCE Claude OAuth helpers with Agent SDK folder setup (validName, claudeBinary, setup, save)',
+					port: 'Use login.setup(name) for Claude folders; login.save(entry, kind) remains'
+				},
+				{
+					kind: 'breaking',
+					target: 'host/login-claude-sdk',
+					description: 'Removed module; merged into host/login',
+					port: 'Import login from host/login.ts instead of loginClaudeSdk'
+				},
+				{
+					kind: 'breaking',
+					target: 'host/auth',
+					description: 'Removed Anthropic OAuth CLIENT_ID, tokenUrl(kind) parameter, and Anthropic accessToken support',
+					port: 'Use claudeSdk or apiKey for Anthropic and auth.tokenUrl() for OpenAI'
+				},
+				{
+					kind: 'breaking',
+					target: 'host/anthropic',
+					description: 'Removed direct Claude OAuth headers, betas, system identity, and the oauth parameter from anthropic.body',
+					port: 'Direct HTTP uses x-api-key only; Claude subscriptions run via host/anthropic-sdk'
+				},
+				{
+					kind: 'breaking',
+					target: 'host/status-usage',
+					description: 'Removed Anthropic /api/oauth/usage and /api/oauth/profile HTTP refresh and payload parsing',
+					port: 'Anthropic SDK windows arrive via SDKRateLimitEvent and usage.record()'
 				}
 			]
 		}
