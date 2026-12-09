@@ -10,6 +10,7 @@ const exceptions: Record<string, string> = {
 	'common/ason.ts': 'self-contained format: parser and stringifier belong together',
 	'common/protocol.ts': 'the whole host/client contract, read as one catalog of commands and events',
 	'host/agy.ts': 'temporarily over limit after compact deadlock fix; split process lifecycle later',
+	'web/app.ts': 'temporarily over limit after history-recall fix; split completion menu later',
 }
 
 const advice = `How to split:

@@ -135,3 +135,42 @@ for (let restore of ['delete', 'undo'])
 		expect(app.state.text).toBe('')
 		expect(fx.stored.get(sessionId)?.text ?? '').toBe('')
 	})
+
+test('recalling slash commands keeps completions closed so Up/Down stay on history; Tab and typing still complete', () => {
+	let user = (text: string) => ({ type: 'user', blocks: [{ type: 'text', text }], ts })
+	let cmd = (text: string) => ({ type: 'command', text, ts })
+	app.onEvent(snapshot({ type: 'idle' }, [user('older'), cmd('/account '), user('newer')]))
+	// Simulate editor.write firing a synchronous DOM input event during recall.
+	let live = (text: string) => ({
+		...message(text),
+		write: (edit: { start: number; end: number; text: string }) => {
+			let next = text.slice(0, edit.start) + edit.text + text.slice(edit.end)
+			app.input(next)
+		},
+	})
+	press('ArrowUp', live(''))
+	expect(app.state.text).toBe('newer')
+	press('ArrowUp', live('newer'))
+	expect(app.state.text).toBe('/account ')
+	expect(fx.sent.filter((c) => c.type === 'complete')).toEqual([])
+	expect(app.state.menu).toBeUndefined()
+	// Even a late completion reply stays suppressed for the recalled entry.
+	app.onEvent({ type: 'completions', sessionId, text: '/account ', items: ['/account y1', '/account y2'] })
+	expect(app.state.menu).toBeUndefined()
+	// ArrowUp continues stepping through history instead of cycling completions.
+	press('ArrowUp', live('/account '))
+	expect(app.state.text).toBe('older')
+	press('ArrowDown', live('older'))
+	expect(app.state.text).toBe('/account ')
+	expect(fx.sent.filter((c) => c.type === 'complete')).toEqual([])
+	// Explicit Tab opens completions on demand.
+	expect(press('Tab', message('/account '))).toBe(true)
+	expect(fx.sent.at(-1)).toMatchObject({ type: 'complete', text: '/account ' })
+	app.onEvent({ type: 'completions', sessionId, text: '/account ', items: ['/account y1', '/account y2'] })
+	expect(app.state.text).toBe('/account y')
+	expect(app.state.menu?.choices).toHaveLength(2)
+	// Editing a recalled command re-enables live completions.
+	press('Escape', message('/account y'))
+	app.input('/account y1')
+	expect(fx.sent.at(-1)).toMatchObject({ type: 'complete', text: '/account y1' })
+})

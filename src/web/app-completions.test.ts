@@ -158,6 +158,10 @@ test('dismissal suppresses pending completions; Escape outside never pauses as w
 	expect(fx.sent.some((c) => c.type === 'pause')).toBe(false)
 	app.onEvent(answer)
 	expect(app.state.menu).toBeUndefined()
+	// Explicit Tab re-opens completions after Escape dismissal.
+	expect(press('Tab', message('/c'))).toBe(true)
+	app.onEvent(answer)
+	expect(app.state.menu?.choices).toHaveLength(2)
 })
 
 test('an open menu preserves touch and modified Enter and Tab contracts', () => {

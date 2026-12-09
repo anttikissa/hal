@@ -60,7 +60,7 @@ function edit(key: string): boolean {
 	if (!out) return false
 	app.state.view = out.view
 	if (out.command) connection.send(out.command)
-	app.rewrite(() => ({ text: out.text, cursor: out.text.length }), true)
+	app.rewrite(() => ({ text: out.text, cursor: out.text.length }), true, false)
 	return true
 }
 
@@ -75,7 +75,7 @@ function leave(): boolean {
 	app.state.view = changed ? { ...out.view, notice: amend.canceledNotice } : out.view
 	if (out.command) connection.send(out.command)
 	let next = editPrompt.draft(app.sessionId())
-	app.rewrite(() => ({ text: next, cursor: next.length }), true)
+	app.rewrite(() => ({ text: next, cursor: next.length }), true, false)
 	return true
 }
 

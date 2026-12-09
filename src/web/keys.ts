@@ -217,10 +217,10 @@ function key(e: KeyInput, target: Target): boolean {
 		let next = editPrompt.draft(app.sessionId())
 		if (target.kind === 'message') {
 			if (next !== st.text) {
-				target.write?.(editor.splice(st.text, next), next.length, next.length)
-				app.input(next)
+				let splice = editor.splice(st.text, next)
+				app.replaceText(next, () => target.write?.(splice, next.length, next.length))
 			} else app.changed()
-		} else app.rewrite(() => ({ text: next, cursor: next.length }), true)
+		} else app.rewrite(() => ({ text: next, cursor: next.length }), true, false)
 		return true
 	}
 	let edge =
@@ -248,8 +248,10 @@ function key(e: KeyInput, target: Target): boolean {
 		let next = leaving ? editPrompt.draft(app.sessionId()) : edit.text
 		if (next !== st.text) {
 			let cursor = leaving ? recall.topEnd(next, Infinity) : (edit.cursor ?? next.length)
-			if (target.kind === 'message') target.write?.(editor.splice(st.text, next), cursor, cursor)
-			app.input(next)
+			let splice = editor.splice(st.text, next)
+			app.replaceText(next, () => {
+				if (target.kind === 'message') target.write?.(splice, cursor, cursor)
+			})
 		} else app.changed()
 		return true
 	}
@@ -319,6 +321,7 @@ function key(e: KeyInput, target: Target): boolean {
 	}
 	let complete = e.key === 'Tab' && !e.shiftKey && target.cursor === st.text.length && view.complete(st.view, st.text)
 	if (complete) {
+		st.suppressed = undefined
 		st.completedByTab = st.text
 		connection.send(complete)
 		return true
@@ -368,8 +371,8 @@ function recallKey(dir: -1 | 1, target: Extract<Target, { kind: 'message' }>): b
 	let id = t.meta.id
 	let shown = recall.step(id, recall.items(t), st.text, target.cursor, dir, Infinity, drafts.text(id))
 	if (!shown) return false
-	target.write?.(editor.splice(st.text, shown.text), shown.cursor, shown.cursor)
-	app.input(shown.text)
+	let splice = editor.splice(st.text, shown.text)
+	app.replaceText(shown.text, () => target.write?.(splice, shown.cursor, shown.cursor))
 	return true
 }
 

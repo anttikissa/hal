@@ -86,14 +86,20 @@ export function Composer(props: {
 			if (matchMedia('(pointer: coarse)').matches) editor.forget()
 		})
 		keys.insert = insert
-		app.rewrite = (change, focus = false) => {
-			if (!focus && document.activeElement !== e)
-				return app.input(change({ text: e.value, cursor: e.value.length }).text)
+		app.rewrite = (change, focus = false, complete = true) => {
+			if (!focus && document.activeElement !== e) {
+				let text = change({ text: e.value, cursor: e.value.length }).text
+				return complete ? app.input(text) : app.replaceText(text)
+			}
 			let back = e.selectionDirection === 'backward'
 			let [cursor, anchor] = back ? [e.selectionStart, e.selectionEnd] : [e.selectionEnd, e.selectionStart]
 			let p = change({ text: e.value, cursor, anchor }) as { text: string; cursor: number; anchor?: number }
-			editor.write(e, editor.splice(e.value, p.text), p.cursor, p.anchor ?? p.cursor)
-			if (app.state.text !== p.text) app.input(p.text)
+			let edit = editor.splice(e.value, p.text)
+			if (!complete) app.replaceText(p.text, () => editor.write(e, edit, p.cursor, p.anchor ?? p.cursor))
+			else {
+				editor.write(e, edit, p.cursor, p.anchor ?? p.cursor)
+				if (app.state.text !== p.text) app.input(p.text)
+			}
 		}
 	}
 	// A memo gates on equality: the effect runs only when a form or the

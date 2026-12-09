@@ -215,7 +215,7 @@ function onEvent(event: Event): void {
 						? completions.receive(event.text, event.items, st.menu, event.descriptions)
 						: undefined
 				st.view = { ...st.view, notice: event.items.length ? undefined : done.notice }
-				if (done.text !== st.text) app.rewrite(() => ({ text: done.text, cursor: done.text.length }))
+				if (done.text !== st.text) app.rewrite(() => ({ text: done.text, cursor: done.text.length }), false, !!menu)
 				st.menu = menu
 				st.known = menu ? { input: event.text, items: event.items, descriptions: event.descriptions } : undefined
 				st.suppressed = menu ? undefined : done.text
@@ -345,6 +345,23 @@ function input(text: string): void {
 	app.changed()
 }
 
+// Replaces the box's text programmatically (history recall, edit cancel,
+// post-send draft restore) without triggering live autocomplete. Updating
+// state before `write` ensures any synchronous DOM input event fired by
+// editor.write sees unchanged text and does not reopen completions.
+function replaceText(text: string, write?: () => void): void {
+	let st = app.state
+	st.text = text
+	st.suppressed = text
+	st.menu = undefined
+	st.known = undefined
+	st.completedByTab = undefined
+	write?.()
+	let id = app.sessionId()
+	if (id) editPrompt.input(id, text)
+	app.changed()
+}
+
 // A group keeps the menu open on what it holds.
 function choose(index: number): void {
 	let st = app.state
@@ -352,7 +369,7 @@ function choose(index: number): void {
 	if (!item) return
 	st.menu = undefined
 	if (!item.group) st.known = undefined
-	app.rewrite(() => ({ text: item.value, cursor: item.value.length }))
+	app.rewrite(() => ({ text: item.value, cursor: item.value.length }), false, !!item.group)
 	if (!item.group) st.suppressed = item.value
 	app.changed()
 }
@@ -458,7 +475,7 @@ function send(delivery: Delivery = 'steer'): void {
 		// A recalled entry or an edit was sent: the user's own text comes back.
 		let back = (c?.type === 'submit' && recall.stop(c.sessionId)) || st.view.editing
 		st.view = { ...st.view, editing: undefined }
-		app.input(back && id ? drafts.text(id) : '')
+		app.replaceText(back && id ? drafts.text(id) : '')
 	}
 	app.setNotice(notice)
 }
@@ -553,11 +570,19 @@ export const app = {
 	seek,
 	// Changes the box's text (and caret) by `change`; the Composer edits
 	// the textarea in place instead.
-	rewrite: (change: (p: { text: string; cursor: number; anchor?: number }) => { text: string }, _focus = false): void =>
-		app.input(change({ text: app.state.text, cursor: app.state.text.length }).text),
+	rewrite: (
+		change: (p: { text: string; cursor: number; anchor?: number }) => { text: string },
+		_focus = false,
+		complete = true,
+	): void => {
+		let text = change({ text: app.state.text, cursor: app.state.text.length }).text
+		if (complete) app.input(text)
+		else app.replaceText(text)
+	},
 	older,
 	onState,
 	input,
+	replaceText,
 	formInput,
 	formFocus,
 	pick,
