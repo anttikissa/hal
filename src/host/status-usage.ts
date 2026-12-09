@@ -301,12 +301,12 @@ async function rows(sessionId: string, model: string): Promise<UsageRow[]> {
 					}
 				} catch (e) {
 					let msg = e instanceof Error ? e.message : String(e)
-					let verifyUrl = agyQuota.verifyUrlFrom(msg)
-					if (verifyUrl) agyAccounts.needsVerification(account.name, 'Verify your account to continue.', verifyUrl)
+					let url = agyQuota.verifyUrlFrom(msg)
+					if (url) agyAccounts.needsVerification(account.name, 'Verify your account to continue.', url)
 					let failure = statusUsage.problem(e)
 					refreshError = statusUsage.redact(msg, account.entry)
-					error = verifyUrl ? undefined : failure.text
-					loginRequired = verifyUrl ? false : failure.login
+					error = url ? undefined : failure.text
+					loginRequired = !url && failure.login
 				}
 				return {
 					provider: 'agy',

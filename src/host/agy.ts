@@ -536,15 +536,7 @@ async function turn(
 			return
 		}
 		if (pendingWarning) {
-			let err = await agyLog.warningError(
-				pendingWarning,
-				agent.logPath,
-				logOffset,
-				agent.account,
-				sessionId,
-				agent.accountRef,
-				signal,
-			)
+			let err = await agyLog.warningError(pendingWarning, agent, logOffset, sessionId)
 			if (signal.aborted) return
 			if (err) {
 				agent.acpSession = undefined

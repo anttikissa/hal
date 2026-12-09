@@ -195,25 +195,17 @@ export const agyLog = {
 // the turn's ACP log slice; returns undefined if it was genuine model text.
 async function warningError(
 	warning: string,
-	logPath: string | undefined,
+	agent: { logPath?: string; account: string; accountRef?: AgyAccount },
 	offset: number,
-	account: string,
 	sessionId: string,
-	accountRef?: AgyAccount,
-	signal?: AbortSignal,
 ): Promise<ErrorEvent | undefined> {
-	let parsed = agyLog.parseFailure(agyLog.readFrom(logPath, offset))
-	let needsVerify =
-		agyLog.isVerification(warning) ||
-		parsed?.reason === 'VALIDATION_REQUIRED' ||
-		/\bverify your account\b/i.test(parsed?.message ?? '')
-	if (needsVerify) {
-		let url = parsed?.url
-		if (!url && accountRef && !signal?.aborted) url = await agyQuota.verifyUrl(accountRef, signal)
-		let message = parsed?.detail ?? `Verification required${logPath ? ` (see ${logPath})` : ''}`
+	let parsed = agyLog.parseFailure(agyLog.readFrom(agent.logPath, offset))
+	if (agyLog.isVerification(warning) || parsed?.reason === 'VALIDATION_REQUIRED') {
+		let url = parsed?.url ?? (agent.accountRef && (await agyQuota.verifyUrl(agent.accountRef)))
+		let message = parsed?.detail ?? `Verification required${agent.logPath ? ` (see ${agent.logPath})` : ''}`
 		if (url && !message.includes(url)) message += `\nVerify: ${url}`
-		agyAccounts.needsVerification(account, parsed?.message ?? 'Verification required', url, sessionId)
-		let rotate = accountSelect.rotates('agy') && agyAccounts.hasOther(account)
+		agyAccounts.needsVerification(agent.account, parsed?.message ?? 'Verification required', url, sessionId)
+		let rotate = accountSelect.rotates('agy') && agyAccounts.hasOther(agent.account)
 		return {
 			type: 'error',
 			message: `${message}\nVerify in a browser, or switch account with /account.`,

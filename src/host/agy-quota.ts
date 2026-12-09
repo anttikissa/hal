@@ -22,15 +22,10 @@ function parse(raw: string): Windows {
 	} catch {
 		throw new Error(`agy /quota returned invalid JSON${raw.trim() ? `:\n${raw.trim()}` : ''}`)
 	}
-	if (data?.status && data.status !== 'SUCCESS') {
-		let detail =
-			typeof data.error === 'string' && data.error
-				? data.error
-				: typeof data.response === 'string' && data.response
-					? data.response
-					: ''
-		throw new Error(`agy /quota failed (${data.status})${detail ? `: ${detail}` : ''}`)
-	}
+	if (data?.status && data.status !== 'SUCCESS')
+		throw new Error(
+			`agy /quota failed (${data.status})${data.error || data.response ? `: ${data.error || data.response}` : ''}`,
+		)
 	let groups = data?.command?.data?.groups
 	if (!Array.isArray(groups)) throw new Error('agy /quota returned no quota groups')
 	let observed = new Date(clock.now()).toISOString()
@@ -71,17 +66,10 @@ async function drain(stream: ReadableStream<Uint8Array>, onChunk: (text: string)
 	if (tail) onChunk(tail)
 }
 
-// Extracts a browser verification URL from `agy /quota` error output.
-function verifyUrlFrom(text: string): string | undefined {
-	let clean = text.replace(/\\u0026/gi, '&').replace(/\\n/g, '\n')
-	let url =
-		/verify your account[^\n]*:\s*(https:\/\/[^\s"'<>]+)/i.exec(clean)?.[1] ??
-		/https:\/\/accounts\.google\.com\/[^\s"'<>]+/.exec(clean)?.[0]
-	return url?.replace(/[.,);]+$/, '')
-}
+const verifyUrlFrom = (s: string) =>
+	/https:\/\/accounts\.google\.com\/[^\s"'<>\\]+/.exec(s.replace(/\\u0026/gi, '&'))?.[0]?.replace(/[.,);]+$/, '')
 
-async function fetch(account: AgyAccount, signal?: AbortSignal): Promise<Windows> {
-	if (signal?.aborted) throw new Error('agy /quota aborted')
+async function fetch(account: AgyAccount): Promise<Windows> {
 	let tmpHome: string | undefined
 	if (account.geminiDir) {
 		tmpHome = mkdtempSync(join(tmpdir(), 'hal-agy-quota-'))
@@ -108,17 +96,11 @@ async function fetch(account: AgyAccount, signal?: AbortSignal): Promise<Windows
 		let stderr = ''
 		let authRequired = false
 		let timedOut = false
-		let aborted = false
 		let stop = () => {
 			try {
 				proc.kill()
 			} catch {}
 		}
-		let onAbort = () => {
-			aborted = true
-			stop()
-		}
-		signal?.addEventListener('abort', onAbort)
 		let checkAuth = (text: string) => {
 			if (!authRequired && AUTH_REQUIRED.test(text)) {
 				authRequired = true
@@ -142,7 +124,6 @@ async function fetch(account: AgyAccount, signal?: AbortSignal): Promise<Windows
 					checkAuth(stderr)
 				}),
 			])
-			if (aborted) throw new Error('agy /quota aborted')
 			if (authRequired) throw new Error('agy /quota: authentication required; run /login agy')
 			if (timedOut) throw new Error('agy /quota timed out')
 			if (code !== 0) {
@@ -152,23 +133,17 @@ async function fetch(account: AgyAccount, signal?: AbortSignal): Promise<Windows
 			return agyQuota.parse(stdout)
 		} finally {
 			clearTimeout(timer)
-			signal?.removeEventListener('abort', onAbort)
 		}
 	} finally {
 		if (tmpHome) rmSync(tmpHome, { recursive: true, force: true })
 	}
 }
 
-// Fetches the browser verification link via `agy -p /quota` when `agy acp`
-// reports a bare 403 "Verify your account" without logging a validation_url.
-async function verifyUrl(account: AgyAccount, signal?: AbortSignal): Promise<string | undefined> {
-	try {
-		await agyQuota.fetch(account, signal)
-		return undefined
-	} catch (e) {
-		return agyQuota.verifyUrlFrom(e instanceof Error ? e.message : String(e))
-	}
-}
+const verifyUrl = (a: AgyAccount) =>
+	agyQuota.fetch(a).then(
+		() => undefined,
+		(e) => agyQuota.verifyUrlFrom(String(e)),
+	)
 
 export const agyQuota = {
 	timeoutMs: 15_000,
