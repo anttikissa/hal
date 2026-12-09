@@ -1,5 +1,5 @@
 {
-	version: 84,
+	version: 85,
 	changes: [
 		{
 			version: 2,
@@ -1644,6 +1644,16 @@
 					target: 'host/login',
 					description: 'Replaced setup/validName with interactive start, finish, cancel, cancelSession, and command',
 					port: 'Use login.start()/finish() for interactive Claude sign-in; login.save() and login.claudeBinary() remain'
+				}
+			]
+		},
+		{
+			version: 85,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'host/agy-quota.agyQuota',
+					description: 'Adds verifyUrl and verifyUrlFrom helpers for 403 verification links'
 				}
 			]
 		}

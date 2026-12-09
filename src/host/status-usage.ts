@@ -300,10 +300,13 @@ async function rows(sessionId: string, model: string): Promise<UsageRow[]> {
 						limits.set(limits.key('agy', account.name), at)
 					}
 				} catch (e) {
+					let msg = e instanceof Error ? e.message : String(e)
+					let verifyUrl = agyQuota.verifyUrlFrom(msg)
+					if (verifyUrl) agyAccounts.needsVerification(account.name, 'Verify your account to continue.', verifyUrl)
 					let failure = statusUsage.problem(e)
-					refreshError = statusUsage.redact(e instanceof Error ? e.message : String(e), account.entry)
-					error = failure.text
-					loginRequired = failure.login
+					refreshError = statusUsage.redact(msg, account.entry)
+					error = verifyUrl ? undefined : failure.text
+					loginRequired = verifyUrl ? false : failure.login
 				}
 				return {
 					provider: 'agy',

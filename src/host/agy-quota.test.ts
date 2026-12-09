@@ -114,6 +114,38 @@ test('parse converts remaining_fraction to used percent, drops epoch-zero resets
 	expect(w['7d_3p']).toEqual({ used: 0, observed: '2026-11-26T11:30:00.000Z' })
 	expect(() => agyQuota.parse('not json')).toThrow('invalid JSON')
 	expect(() => agyQuota.parse(JSON.stringify({ status: 'ERROR', response: 'boom' }))).toThrow('boom')
+	expect(() => agyQuota.parse(JSON.stringify({ status: 'ERROR', response: '', error: 'Verify your account' }))).toThrow(
+		'Verify your account',
+	)
+})
+
+test('agy /quota verification failure extracts verify URL and populates /status', async () => {
+	let url = 'https://accounts.google.com/v3/signin/continue?plt=TOKEN_Q&continue=https://example.com&authuser'
+	expect(
+		agyQuota.verifyUrlFrom(
+			`{"status":"ERROR","error":"Please verify your account in your browser to continue:\\n${url.replace(/&/g, '\\u0026')}"}`,
+		),
+	).toBe(url)
+
+	let fakeAgy = `${home}/fake-verify.ts`
+	writeFileSync(
+		fakeAgy,
+		`process.stderr.write('error: Eligibility check failed: Verify your account to continue.\\n\\nPlease verify your account in your browser to continue:\\n' + ${JSON.stringify(url)} + '\\n')
+process.exit(1)
+`,
+	)
+	agy.command = () => [process.execPath, fakeAgy]
+	writeFileSync(paths.authFile(), ason.stringify({ agy: { email: 'verify@example.com', keychain: true } }) + '\n', {
+		mode: 0o600,
+	})
+
+	expect(
+		await agyQuota.verifyUrl({ name: 'verify@example.com', email: 'verify@example.com', keychain: true, entry: {} }),
+	).toBe(url)
+	let shown = await statusUsage.show('s1', 'agy/gemini-4-neon')
+	expect(shown).toContain('Verification required — [Verify account](' + url + ')')
+	expect(shown).toContain('Verify verify@example.com: ' + url)
+	expect(shown).not.toContain('refresh failed')
 })
 
 test('fetch isolates geminiDir via temp HOME/.gemini + file token storage, cleans up, and feeds /status + INSPECT', async () => {

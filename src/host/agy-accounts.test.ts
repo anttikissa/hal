@@ -222,6 +222,10 @@ E1124 16:35:48.133288 409 errorreport.go:282] agent executor error: generating a
 	writeFileSync(
 		fakeAgy,
 		`import { appendFileSync, mkdirSync } from 'fs'
+if (process.argv.includes('/quota')) {
+	process.stderr.write('Please verify your account in your browser to continue:\\nhttps://accounts.google.com/v3/signin/continue?plt=FROM_QUOTA&authuser\\n')
+	process.exit(1)
+}
 let dir = process.argv[process.argv.indexOf('--gemini-dir') + 1] ?? ''
 let logPath = dir + '/antigravity-cli/log/acp-server-20261124_163545-' + process.pid + '.log'
 mkdirSync(dir + '/antigravity-cli/log', { recursive: true })
@@ -240,7 +244,11 @@ for await (let chunk of Bun.stdin.stream()) {
 		else if (m.method === 'session/set_model') send({ id: m.id, result: {} })
 		else if (m.method === 'session/prompt') {
 			let text = (m.params.prompt ?? []).map((p: any) => p.text ?? '').join('\\n')
-			if (dir.endsWith('/one/gemini') && !text.includes('verified-now')) {
+			if (dir.endsWith('/one/gemini') && text.includes('bare-403')) {
+				appendFileSync(logPath, 'E1209 18:44:47.612745 2227 errorreport.go:282] agent executor error: generating and executing: transport error (PermissionDenied, HTTP 403): Verify your account to continue.\\n')
+				send({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '\\n⚠ Verification Required\\n' } } } })
+				send({ id: m.id, result: { stopReason: 'end_turn' } })
+			} else if (dir.endsWith('/one/gemini') && !text.includes('verified-now')) {
 				appendFileSync(logPath, ${JSON.stringify(sampleLog)} + '\\n')
 				send({ method: 'session/update', params: { sessionId: 'acp-1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: '\\n⚠ Verification Required\\n' } } } })
 				send({ id: m.id, result: { stopReason: 'end_turn' } })
@@ -324,6 +332,17 @@ for await (let chunk of Bun.stdin.stream()) {
 	expect(e5[0]).toMatchObject({ type: 'error', status: 403 })
 	expect((e5[0] as any).failure).toBeUndefined()
 	expect((e5[0] as any).message).toContain('https://accounts.google.com/v3/signin/continue?plt=TOKEN123')
+
+	// Bare 403 without validation_url in the ACP log fetches the verify link via agy /quota.
+	let e6 = await collect('bare-403')
+	expect(e6).toHaveLength(1)
+	expect(e6[0]).toMatchObject({ type: 'error', status: 403 })
+	expect((e6[0] as any).message).toContain(
+		'Verify: https://accounts.google.com/v3/signin/continue?plt=FROM_QUOTA&authuser',
+	)
+	expect(agyAccounts.verifyOf('one@example.com')?.url).toBe(
+		'https://accounts.google.com/v3/signin/continue?plt=FROM_QUOTA&authuser',
+	)
 })
 
 // Invariant: bare /account never re-picks the session's account (it once

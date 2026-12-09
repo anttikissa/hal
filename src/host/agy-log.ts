@@ -9,7 +9,8 @@ import { homedir } from 'os'
 import type { ErrorEvent, Usage } from '../common/blocks.ts'
 import { strings } from '../common/strings.ts'
 import { accountSelect } from './account-select.ts'
-import { agyAccounts } from './agy-accounts.ts'
+import { type AgyAccount, agyAccounts } from './agy-accounts.ts'
+import { agyQuota } from './agy-quota.ts'
 import { clock } from './clock.ts'
 
 export type AgyLogFailure = {
@@ -192,17 +193,26 @@ export const agyLog = {
 
 // Converts an agy "⚠ ..." warning banner into a Hal error event by reading
 // the turn's ACP log slice; returns undefined if it was genuine model text.
-function warningError(
+async function warningError(
 	warning: string,
 	logPath: string | undefined,
 	offset: number,
 	account: string,
 	sessionId: string,
-): ErrorEvent | undefined {
+	accountRef?: AgyAccount,
+	signal?: AbortSignal,
+): Promise<ErrorEvent | undefined> {
 	let parsed = agyLog.parseFailure(agyLog.readFrom(logPath, offset))
-	if (agyLog.isVerification(warning) || parsed?.reason === 'VALIDATION_REQUIRED') {
+	let needsVerify =
+		agyLog.isVerification(warning) ||
+		parsed?.reason === 'VALIDATION_REQUIRED' ||
+		/\bverify your account\b/i.test(parsed?.message ?? '')
+	if (needsVerify) {
+		let url = parsed?.url
+		if (!url && accountRef && !signal?.aborted) url = await agyQuota.verifyUrl(accountRef, signal)
 		let message = parsed?.detail ?? `Verification required${logPath ? ` (see ${logPath})` : ''}`
-		agyAccounts.needsVerification(account, parsed?.message ?? 'Verification required', parsed?.url, sessionId)
+		if (url && !message.includes(url)) message += `\nVerify: ${url}`
+		agyAccounts.needsVerification(account, parsed?.message ?? 'Verification required', url, sessionId)
 		let rotate = accountSelect.rotates('agy') && agyAccounts.hasOther(account)
 		return {
 			type: 'error',
