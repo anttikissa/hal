@@ -110,7 +110,7 @@ function save(entry: Entry, kind: Kind = 'anthropic'): void {
 	let data: Entry = created ? secrets.file(path, {}, { watch: false }) : auth.store()
 	let old = data[kind]
 	let list: Entry[] = old === undefined ? [] : Array.isArray(old) ? old : [old]
-	let id = kind === 'openai' ? 'accountId' : 'email'
+	let id = entry.claudeSdk ? 'claudeSdk' : kind === 'openai' ? 'accountId' : 'email'
 	let same = entry[id] ? list.findIndex((e) => e?.[id] === entry[id]) : -1
 	if (same >= 0) list[same] = { ...list[same], ...entry }
 	else list.push(entry)

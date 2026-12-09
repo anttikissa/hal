@@ -23,6 +23,7 @@ import { clock } from './clock.ts'
 import { diag } from './diag.ts'
 import { host } from './host.ts'
 import { history } from './history.ts'
+import { limits } from './limits.ts'
 import { greetings } from './greetings.ts'
 import { prompts } from './prompts.ts'
 import { scheduler } from './scheduler.ts'
@@ -30,7 +31,6 @@ import { sessions } from './sessions.ts'
 import { status } from './status.ts'
 import { tabs } from './tabs.ts'
 import { models } from './models.ts'
-import { auth } from './auth.ts'
 import { tools } from './tools.ts'
 
 export type Spawn = {
@@ -74,7 +74,7 @@ function spawn(parent: string, s: Spawn): string {
 	let meta = sessions.open(parent)
 	let zone = scheduler.owned(parent)?.timezone ?? clients.timezone(parent)
 	let selected = models.selection(s.model ?? models.qualified(meta.model, meta.effort))
-	let limited = auth.limitedUntil(selected.id)
+	let limited = limits.modelUntil(selected.id)
 	if (limited)
 		throw new Error(
 			`${selected.id} is rate limited until ${usageWindows.reset(new Date(limited).toISOString(), clock.now(), zone)} on every ${selected.id.split('/')[0]} account`,

@@ -72,9 +72,8 @@ function store(): Record<string, Record<string, Windows>> {
 	return usage.state.store
 }
 
-// Records what a response of `provider` for `account` reported.
-function observe(provider: string, account: string | undefined, headers: Headers): void {
-	let windows = usage.parse(headers)
+// Records windows reported for `account` (from HTTP headers or SDK events).
+function record(provider: string, account: string | undefined, windows: Windows): void {
 	if (!account || !Object.keys(windows).length) return
 	let data = usage.store()
 	data[provider] ??= {}
@@ -84,6 +83,11 @@ function observe(provider: string, account: string | undefined, headers: Headers
 		...Object.fromEntries(Object.entries(windows).map(([name, w]) => [name, { ...w, observed }])),
 	}
 	usage.publish(provider, account)
+}
+
+// Records what a response of `provider` for `account` reported.
+function observe(provider: string, account: string | undefined, headers: Headers): void {
+	usage.record(provider, account, usage.parse(headers))
 }
 
 // The account's windows still running (a window past its reset counts
@@ -178,6 +182,7 @@ export const usage = {
 	parse,
 	span,
 	store,
+	record,
 	observe,
 	windows,
 	tightest,

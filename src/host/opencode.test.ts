@@ -161,7 +161,7 @@ test('opencode-go keys are accounts that rotate on limits', async () => {
 		limits.set(limits.key('opencode-go', first.account), Date.now() + 3600_000)
 		let second = await auth.pick('opencode-go', 'm')
 		expect(second.value).toBe('k2')
-		expect(auth.limitedUntil('opencode-go/m')).toBe(0)
+		expect(limits.modelUntil('opencode-go/m')).toBe(0)
 		// 23 Oct 2026: removing a key shifted positions, moving its limit onto another key.
 		writeFileSync(file(), ason.stringify({ 'opencode-go': [{ apiKey: 'k2' }] }), { mode: 0o600 })
 		auth.close()

@@ -25,9 +25,11 @@ function accounts(): { names: string[]; providers: string[]; stored: number } {
 		for (let entry of entries)
 			if (
 				(typeof entry?.accessToken === 'string' && entry.accessToken.length > 0) ||
+				(typeof entry?.claudeSdk === 'string' && entry.claudeSdk.length > 0) ||
 				(typeof entry?.apiKey === 'string' && entry.apiKey.length > 0)
 			) {
-				names.push(`${label}${entry.email ? ` (${entry.email})` : ''}`)
+				let labelName = entry.email || entry.claudeSdk
+				names.push(`${label}${labelName ? ` (${labelName})` : ''}`)
 				providers.push(kind)
 				stored++
 			}

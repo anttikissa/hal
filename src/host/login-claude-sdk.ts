@@ -1,0 +1,61 @@
+// /login claude-sdk <name>: creates an owner-only Claude Code login
+// folder under <home>/secrets/claude-sdk/<name>/ and registers it in
+// auth.ason, so Hal never collects, reads or stores claude.ai tokens.
+
+import { chmodSync, existsSync, mkdirSync } from 'fs'
+import { join } from 'path'
+import { auth } from './auth.ts'
+import { login } from './login.ts'
+import { paths } from './paths.ts'
+
+const NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/
+
+function validName(name: string): boolean {
+	return NAME_RE.test(name)
+}
+
+// Path to the bundled Claude Code CLI binary shipped by the Agent SDK's
+// platform optional dependency, or 'claude' if not found locally.
+function claudeBinary(): string {
+	let base = join(paths.repoRoot(), 'node_modules', '@anthropic-ai')
+	let plat = process.platform
+	let arch = process.arch
+	let ext = plat === 'win32' ? '.exe' : ''
+	for (let suffix of [`${plat}-${arch}`, `${plat}-${arch}-musl`]) {
+		let candidate = join(base, `claude-agent-sdk-${suffix}`, `claude${ext}`)
+		if (existsSync(candidate)) return candidate
+	}
+	return 'claude'
+}
+
+// Quotes a path for POSIX shells only when needed.
+function shellQuote(value: string): string {
+	return /^[\w./:@%+=,-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`
+}
+
+// Creates the login folder (0700), records the account in auth.ason,
+// clears any stale broken mark, and returns the exact sign-in command.
+function setup(rawName: string): { name: string; dir: string; command: string } {
+	let name = rawName.trim()
+	if (!validName(name))
+		throw new Error(
+			`invalid claude-sdk account name ${JSON.stringify(name)}: use 1-64 letters, digits, '.', '_' or '-' starting with a letter or digit`,
+		)
+	paths.init()
+	let parent = paths.claudeSdkDir()
+	mkdirSync(parent, { recursive: true, mode: 0o700 })
+	chmodSync(parent, 0o700)
+	let dir = paths.claudeSdkDir(name)
+	mkdirSync(dir, { recursive: true, mode: 0o700 })
+	chmodSync(dir, 0o700)
+	let entry = { claudeSdk: name }
+	login.save(entry, 'anthropic')
+	let fp = auth.fingerprint(entry)
+	auth.state.broken.delete(fp)
+	for (let key of auth.state.told) if (key.endsWith(` ${fp}`)) auth.state.told.delete(key)
+	auth.state.logins++
+	let command = `CLAUDE_CONFIG_DIR=${shellQuote(dir)} ${shellQuote(loginClaudeSdk.claudeBinary())} auth login`
+	return { name, dir, command }
+}
+
+export const loginClaudeSdk = { validName, claudeBinary, setup }

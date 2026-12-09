@@ -101,6 +101,16 @@ function authFile(): string {
 	return `${paths.secretsDir()}/auth.ason`
 }
 
+// Per-account Claude Code login folders for Agent SDK subscriptions
+// (CLAUDE_CONFIG_DIR, task qh5). Each folder is owner-only (0700).
+function claudeSdkDir(name?: string): string {
+	let base = `${paths.secretsDir()}/claude-sdk`
+	if (name === undefined) return base
+	if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(name))
+		throw new Error(`invalid claude-sdk account name: ${JSON.stringify(name)}`)
+	return `${base}/${name}`
+}
+
 // Common settings, user-edited like a dotfile (src/host/config.ts).
 function configFile(): string {
 	return `${paths.home()}/config.ason`
@@ -144,6 +154,7 @@ export const paths = {
 	stateDir,
 	secretsDir,
 	authFile,
+	claudeSdkDir,
 	configFile,
 	init,
 	display,

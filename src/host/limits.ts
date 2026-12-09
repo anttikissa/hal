@@ -3,9 +3,11 @@
 // remembers them across restarts; access refusals and verification holds
 // never appear as quota deadlines.
 
+import { auth, type Kind } from './auth.ts'
 import { liveFiles } from './live-file.ts'
 import { paths } from './paths.ts'
 import { clock } from './clock.ts'
+import { usage } from './usage.ts'
 
 export type VerifyHold = { verify: string; url?: string }
 type Limit = string | { until: string; refusal: string } | VerifyHold
@@ -98,6 +100,34 @@ function forget(kind: string, account: string, refusals = true): boolean {
 	return keys.length > 0
 }
 
+// Until when (epoch ms) every account that could run `modelId` is rate
+// limited; 0 if one is free now. Tells spawn and inspect which models
+// would only wait. A provider without accounts has one key per model.
+function modelUntil(modelId: string): number {
+	let kind = modelId.split('/')[0]!
+	let names: string[] = []
+	if (kind === 'anthropic' || kind === 'openai' || kind === 'opencode-go') {
+		try {
+			names = auth.all(kind as Kind).list.map((a) => a.name)
+		} catch {} // no login: the turn reports that
+	} else if (kind === 'agy') {
+		try {
+			let { agyAccounts } = require('./agy-accounts.ts') as typeof import('./agy-accounts.ts')
+			names = agyAccounts.list().map((a) => a.name)
+		} catch {}
+	}
+	// An account is out until its recorded 429 ends or, when a usage
+	// window it shares across models is spent, until that window resets.
+	let spent = (n: string) => {
+		let t = usage.tightest(kind, n)
+		return t.used >= 100 && Number.isFinite(t.resets) ? t.resets : 0
+	}
+	let untils = names.length
+		? names.map((n) => Math.max(limits.on(modelId, n), spent(n)))
+		: [limits.until(limits.key(modelId))]
+	return untils.includes(0) ? 0 : Math.min(...untils)
+}
+
 function close(): void {
 	let s = limits.state.store
 	limits.state.store = null
@@ -110,6 +140,7 @@ export const limits = {
 	store,
 	until,
 	on,
+	modelUntil,
 	refusal,
 	verify,
 	setVerify,

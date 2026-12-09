@@ -1,5 +1,5 @@
 {
-	version: 78,
+	version: 79,
 	changes: [
 		{
 			version: 2,
@@ -1500,6 +1500,41 @@
 					target: 'host/commits.check',
 					description: 'Takes CommitWatch entries and session id instead of HistoryRecord[]',
 					port: 'Pass CommitWatch entries and the claimed session id instead of history records'
+				}
+			]
+		},
+		{
+			version: 79,
+			changes: [
+				{
+					kind: 'rename',
+					from: 'host/auth.auth.limitedUntil',
+					to: 'host/limits.limits.modelUntil'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/paths.paths.claudeSdkDir',
+					description: 'Returns the secrets/claude-sdk directory or one account folder'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/auth.Credential',
+					description: "Adds 'sdk' credential type for Claude Code login folders"
+				},
+				{
+					kind: 'compatible',
+					target: 'host/auth.auth.isSubscription',
+					description: 'Reports whether an auth entry is a subscription'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/auth.auth.fingerprint',
+					description: 'Exposes credential entry fingerprint helper'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/usage.usage.record',
+					description: 'Records parsed usage windows directly without HTTP headers'
 				}
 			]
 		}

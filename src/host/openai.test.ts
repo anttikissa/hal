@@ -273,7 +273,7 @@ test('model refusals rotate accounts then end with the access error, without a q
 	expect(end.failure).toBeUndefined()
 	expect(end.retryAt).toBeUndefined()
 	expect(fake.seen).toHaveLength(2)
-	expect(auth.limitedUntil('openai/gpt-5.5')).toBe(0)
+	expect(limits.modelUntil('openai/gpt-5.5')).toBe(0)
 	expect(limits.on('openai/gpt-5.5', 'a@x')).toBe(0)
 	fake.reply = () => sse(completed())
 	expect((await run(hi, {}, 'openai/gpt-6-luna')).at(-1)).toMatchObject({ type: 'done' })

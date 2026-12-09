@@ -52,7 +52,7 @@ function plan(id: string, model: string): Plan | undefined {
 	if (kind !== 'anthropic' && kind !== 'openai') return undefined
 	try {
 		let { list } = auth.all(kind as Kind)
-		let subs = list.filter((a) => auth.usable(a.entry.accessToken))
+		let subs = list.filter((a) => auth.isSubscription(a.entry))
 		let next = auth.next(kind as Kind, parsed!.model, { session: id }, list)
 		if (!next || !subs.includes(next)) return undefined
 		return {

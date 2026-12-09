@@ -41,7 +41,7 @@ function save(name: string, key: string): void {
 		} else if (name === 'anthropic' || name === 'openai') {
 			// A provider may have subscription accounts: adding its API key must
 			// not discard their refresh tokens. Re-entering the key replaces it.
-			let existing = entries.findIndex((entry: any) => entry?.apiKey && !entry?.accessToken)
+			let existing = entries.findIndex((entry: any) => entry?.apiKey && !entry?.accessToken && !entry?.claudeSdk)
 			if (existing < 0) entries.push({ apiKey: key })
 			else entries[existing] = { ...entries[existing], apiKey: key }
 			data[name] = entries

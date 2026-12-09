@@ -36,8 +36,9 @@ import { authRefresh } from './auth-refresh.ts'
 import { usageWindows } from '../common/usage-windows.ts'
 
 // `accountId`: the ChatGPT account an OpenAI entry was saved with.
+// `type: 'sdk'` carries a Claude Code login folder path (CLAUDE_CONFIG_DIR).
 export type Credential = {
-	type: 'token' | 'api-key'
+	type: 'token' | 'api-key' | 'sdk'
 	value: string
 	email?: string
 	account: string
@@ -144,12 +145,13 @@ function accounts(data: Entry, kind: Kind = 'anthropic'): Account[] {
 	for (let i = 0; i < list.length; i++) {
 		let entry = list[i]
 		if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue
-		if (!usable(entry.accessToken) && !usable(entry.apiKey)) continue
+		if (!usable(entry.accessToken) && !usable(entry.apiKey) && !(kind === 'anthropic' && usable(entry.claudeSdk)))
+			continue
 		let replace = Array.isArray(raw) ? (next: Entry) => (raw[i] = next) : (next: Entry) => (data[kind] = next)
 		let name = auth.accountName(kind, entry, i)
 		out.push({ entry, name, replace })
 	}
-	if (!out.length) throw fail(`${kind} entry has no accessToken or apiKey`)
+	if (!out.length) throw fail(`${kind} entry has no accessToken, claudeSdk or apiKey`)
 	return out
 }
 
@@ -158,6 +160,7 @@ function accounts(data: Entry, kind: Kind = 'anthropic'): Account[] {
 // cannot move its limits onto another (positions shift).
 function accountName(kind: string, entry: Entry, i: number): string {
 	if (usable(entry.email)) return entry.email
+	if (kind === 'anthropic' && usable(entry.claudeSdk)) return entry.claudeSdk
 	if (kind === 'opencode-go' && usable(entry.apiKey) && !usable(entry.accessToken))
 		return `key ${Bun.hash(entry.apiKey).toString(16).padStart(16, '0').slice(-6)}`
 	return `account ${i + 1}`
@@ -167,9 +170,17 @@ function usable(value: unknown): value is string {
 	return typeof value === 'string' && value.length > 0
 }
 
+function isSubscription(entry: Entry | undefined): boolean {
+	return usable(entry?.accessToken) || usable(entry?.claudeSdk)
+}
+
 // Identifies an entry's credentials without keeping them.
 function fingerprint(entry: Entry): string {
-	return String(Bun.hash(`${entry.refreshToken ?? ''}\n${entry.accessToken ?? ''}\n${entry.apiKey ?? ''}`))
+	return String(
+		Bun.hash(
+			`${entry.refreshToken ?? ''}\n${entry.accessToken ?? ''}\n${entry.apiKey ?? ''}\n${entry.claudeSdk ?? ''}`,
+		),
+	)
 }
 
 // Whom a request is for: a session stays on the account it used last
@@ -180,7 +191,7 @@ function fingerprint(entry: Entry): string {
 export type For = { session?: string }
 
 // A subscription login, as opposed to a pay-per-token API key.
-const subscription = (a: Account): boolean => usable(a.entry.accessToken)
+const subscription = (a: Account): boolean => isSubscription(a.entry)
 
 // One replaceable account chooser for local.ts. Its default ranks the
 // subscriptions by usage.order(), the session's own first while
@@ -312,34 +323,6 @@ function tellBroken(kind: Kind, account: Account, why: string, who: For): void {
 	} catch {}
 }
 
-// Until when (epoch ms) every account that could run `modelId` is rate
-// limited; 0 if one is free now. Tells spawn and inspect which models
-// would only wait. A provider without accounts has one key per model.
-function limitedUntil(modelId: string): number {
-	let kind = modelId.split('/')[0]!
-	let names: string[] = []
-	if (kind === 'anthropic' || kind === 'openai' || kind === 'opencode-go') {
-		try {
-			names = auth.all(kind).list.map((a) => a.name)
-		} catch {} // no login: the turn reports that
-	} else if (kind === 'agy') {
-		try {
-			let { agyAccounts } = require('./agy-accounts.ts') as typeof import('./agy-accounts.ts')
-			names = agyAccounts.list().map((a) => a.name)
-		} catch {}
-	}
-	// An account is out until its recorded 429 ends or, when a usage
-	// window it shares across models is spent, until that window resets.
-	let spent = (n: string) => {
-		let t = usage.tightest(kind, n)
-		return t.used >= 100 && Number.isFinite(t.resets) ? t.resets : 0
-	}
-	let until = names.length
-		? names.map((n) => Math.max(limits.on(modelId, n), spent(n)))
-		: [limits.until(limits.key(modelId))]
-	return until.includes(0) ? 0 : Math.min(...until)
-}
-
 async function credential(
 	data: Entry,
 	{ entry, name, replace }: Account,
@@ -347,6 +330,8 @@ async function credential(
 ): Promise<Credential> {
 	let email = typeof entry.email === 'string' ? entry.email : undefined
 	let base = { email, account: name, ...(usable(entry.accountId) && { accountId: entry.accountId }) }
+	if (kind === 'anthropic' && usable(entry.claudeSdk))
+		return { type: 'sdk', value: paths.claudeSdkDir(entry.claudeSdk), ...base }
 	if (!usable(entry.accessToken)) return { type: 'api-key', value: entry.apiKey, ...base }
 	if (entry.expires !== undefined && typeof entry.expires !== 'number') throw fail(`${kind} expires is not a number`)
 	let stale = auth.state.stale.has(fingerprint(entry))
@@ -372,6 +357,16 @@ function rejected(name: string, kind: Kind = 'anthropic'): void {
 	let fp = fingerprint(account.entry)
 	let key = `${kind}:${name}`
 	let last = auth.state.retried.get(key)
+	if (usable(account.entry.claudeSdk)) {
+		let dir = paths.display(paths.claudeSdkDir(account.entry.claudeSdk))
+		auth.state.broken.set(
+			fp,
+			fail(
+				`claude-sdk login for ${name} is not signed in or was rejected; run /login claude-sdk ${account.entry.claudeSdk} (folder ${dir})`,
+			).message,
+		)
+		return
+	}
 	if (usable(account.entry.refreshToken) && (last === undefined || clock.now() - last > auth.retryRejectedMs)) {
 		auth.state.retried.set(key, clock.now())
 		auth.state.stale.add(fp)
@@ -421,6 +416,8 @@ function close(): void {
 export const auth = {
 	tokenUrl,
 	usable,
+	isSubscription,
+	fingerprint,
 	refreshMarginMs,
 	refreshTimeoutMs,
 	// How often a session blocked on login looks at the credentials file.
@@ -441,7 +438,6 @@ export const auth = {
 	slot: (kind: Kind | 'agy', i: number): string =>
 		`${{ anthropic: 'a', openai: 'o', 'opencode-go': 'g', agy: 'y' }[kind]}${i + 1}`,
 	next,
-	limitedUntil,
 	pick,
 	anthropic: (model?: string, who?: For) => auth.pick('anthropic', model, who),
 	openai: (model?: string, who?: For) => auth.pick('openai', model, who),

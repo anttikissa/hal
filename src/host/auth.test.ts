@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'os'
 import { ason } from '../common/ason.ts'
 import { auth } from './auth.ts'
+import { limits } from './limits.ts'
 import { paths } from './paths.ts'
 
 // Fake credentials only. The Hal home and HOME point at temp dirs, so neither
@@ -504,10 +505,10 @@ test('a model counts as limited while every account has spent a window all model
 		usage.observe('openai', 'a@x', spent(now() + 3_600_000))
 		usage.observe('openai', 'b@x', spent(now() + 7_200_000, '0.9'))
 		// One account still has room: any OpenAI model can run.
-		expect(auth.limitedUntil('openai/gpt-x')).toBe(0)
+		expect(limits.modelUntil('openai/gpt-x')).toBe(0)
 		usage.observe('openai', 'b@x', spent(now() + 7_200_000))
 		// Every account spent: limited until the first window resets, for every model.
-		let until = auth.limitedUntil('openai/gpt-y')
+		let until = limits.modelUntil('openai/gpt-y')
 		expect(Math.abs(until - (now() + 3_600_000))).toBeLessThan(2000)
 	} finally {
 		usage.close()

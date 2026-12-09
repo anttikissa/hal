@@ -82,7 +82,7 @@ const syntax: SyntaxSpec = {
 
 // A model id, with until when it is rate limited on every account.
 function withLimit(id: string, timeZone?: string): string {
-	let until = auth.limitedUntil(id)
+	let until = limits.modelUntil(id)
 	return until
 		? `${id} (rate limited until ${usageWindows.reset(new Date(until).toISOString(), clock.now(), timeZone)})`
 		: id
@@ -194,7 +194,7 @@ function logins(timeZone?: string): string {
 			let until = statusUsage.limitedUntil(provider, account)
 			return [
 				provider,
-				e?.apiKey && !e?.accessToken ? 'API key' : 'subscription',
+				e?.claudeSdk ? 'claude-sdk' : e?.apiKey && !e?.accessToken ? 'API key' : 'subscription',
 				account,
 				until ? `until ${usageWindows.iso(until, timeZone)}` : 'none',
 			]

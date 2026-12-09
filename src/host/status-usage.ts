@@ -267,7 +267,7 @@ async function rows(sessionId: string, model: string): Promise<UsageRow[]> {
 			? (auth.state.chosen.get(`${kind} ${sessionId}`) ?? auth.pickAccount(kind, list, { session: sessionId })[0]?.name)
 			: undefined
 		for (let [i, account] of list.entries()) {
-			let apiKey = !auth.usable(account.entry.accessToken)
+			let apiKey = !auth.isSubscription(account.entry)
 			let error: string | undefined
 			let refreshError: string | undefined
 			let loginRequired = false
