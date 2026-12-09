@@ -51,7 +51,7 @@ browserTest(
 				await input('draft')
 				if (touch)
 					await b.waitFor(
-						"document.querySelector('.actions').classList.contains('tucked') && document.querySelector('.toggle').getAnimations().length === 0",
+						"document.querySelector('.actions').classList.contains('tucked') && document.querySelector('.actions').getAnimations({ subtree: true }).length === 0",
 					)
 				let after = await geometry()
 				expect(after).toMatchObject({ same: true, focused: true, cursor: 1, disabled: true })
