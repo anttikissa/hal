@@ -1,5 +1,5 @@
 {
-	version: 79,
+	version: 80,
 	changes: [
 		{
 			version: 2,
@@ -1539,7 +1539,7 @@
 			]
 		},
 		{
-			version: 79,
+			version: 80,
 			changes: [
 				{
 					kind: 'compatible',
