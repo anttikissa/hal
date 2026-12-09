@@ -6,7 +6,8 @@
 		'Running as root rejects --dangerously-skip-permissions (bypassPermissions); pass tools: [] plus allowedTools: ["mcp__hal__tool"] instead.',
 		'Claude Agent SDK 0.3.337 bundles MCP and Zod internally; registering tools/list and tools/call directly on createSdkMcpServer().instance.server lets Hal set peer = false in bunfig.toml and avoid installing 100 peer packages.',
 		'Resuming a SessionStore that ends on an unmatched tool_use makes Claude Code synthesize a Tool call interrupted error and drop stdin tool_results; buildSeed places trailing tool_result blocks inside SessionStore right after their tool_use.',
-		'Measured ~3x 5h subscription quota burn on Stockroom 66-run benchmark (Opus 5.5 medium): Hal + Agent SDK was 31% faster (16.5s vs 23.9s) and 56% cheaper in API-equivalent tokens ($0.069 vs $0.158/task) than interactive Claude Code, yet burned 56% more 5h quota (14% vs 9% over 22 tasks). Controlled attribution isolation proved the sdk-ts attribution accounts for ~3x quota per API dollar (9.44 vs 3.02 pp/$1, -68%). Documented in README.md and /login claude.'
+		'Measured ~3x 5h subscription quota burn on Stockroom 66-run benchmark (Opus 5.5 medium): Hal + Agent SDK was 31% faster (16.5s vs 23.9s) and 56% cheaper in API-equivalent tokens ($0.069 vs $0.158/task) than interactive Claude Code, yet burned 56% more 5h quota (14% vs 9% over 22 tasks). Controlled attribution isolation proved the sdk-ts attribution accounts for ~3x quota per API dollar (9.44 vs 3.02 pp/$1, -68%). Documented in README.md and /login claude.',
+		'Hal sends trailing <hal-note> notices as separate consecutive user messages after each prompt; matchLive() and buildSeed() collect all trailing user messages after the last assistant message so warm multi-turn sessions stay in one live Claude process and keep their prompt cache.'
 	],
 	needs: ['61', 'wf', 'nd', '29', '2yf']
 }

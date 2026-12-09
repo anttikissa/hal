@@ -144,14 +144,16 @@ function mcpToolResult(b: ToolResultBlock, req: ProviderRequest): McpResult {
 // Trailing tool_result blocks go inside SessionStore right after their
 // tool_use so Claude Code never synthesizes "[Tool call interrupted]".
 function buildSeed(req: ProviderRequest, seedId: string, cwd: string) {
-	let last = req.messages.at(-1)
-	if (!last || last.role !== 'user')
+	let split = req.messages.length
+	while (split > 0 && req.messages[split - 1]!.role === 'user') split--
+	if (split === req.messages.length)
 		throw new Error('Claude Agent SDK requires the conversation to end with a user message')
-	let trailingResults = last.blocks.filter((b): b is ToolResultBlock => b.type === 'tool_result')
-	let trailingUser = last.blocks.filter((b) => b.type !== 'tool_result')
+	let tailBlocks = req.messages.slice(split).flatMap((m) => (m.role === 'user' ? m.blocks : []))
+	let trailingResults = tailBlocks.filter((b): b is ToolResultBlock => b.type === 'tool_result')
+	let trailingUser = tailBlocks.filter((b) => b.type !== 'tool_result')
 	let seedMessages = trailingResults.length
-		? [...req.messages.slice(0, -1), { role: 'user' as const, blocks: trailingResults }]
-		: req.messages.slice(0, -1)
+		? [...req.messages.slice(0, split), { role: 'user' as const, blocks: trailingResults }]
+		: req.messages.slice(0, split)
 
 	let entries: SessionStoreEntry[] = []
 	let parentUuid: string | null = null
@@ -247,24 +249,25 @@ function armIdle(agent: Agent): void {
 	agent.idleTimer.unref?.()
 }
 
-// Whether the live process's transcript matches req up to the new trailing user message.
+// Whether the live process's transcript matches req up to the trailing user message(s).
 function matchLive(agent: Agent | undefined, req: ProviderRequest, configKey: string) {
-	if (!agent || agent.closed || agent.configKey !== configKey || req.messages.length !== agent.userMsgCount + 2) return
+	if (!agent || agent.closed || agent.configKey !== configKey || req.messages.length < agent.userMsgCount + 2) return
 	let assistant = req.messages[agent.userMsgCount]
-	let last = req.messages[agent.userMsgCount + 1]
-	if (assistant?.role !== 'assistant' || last?.role !== 'user') return
+	let tail = req.messages.slice(agent.userMsgCount + 1)
+	if (assistant?.role !== 'assistant' || tail.some((m) => m.role !== 'user')) return
 	if (messagesKey(req.messages.slice(0, agent.userMsgCount)) !== agent.userPrefixKey) return
+	let tailBlocks = tail.flatMap((m) => (m.role === 'user' ? m.blocks : []))
 	if (agent.expectedToolIds.length) {
-		if (!last.blocks.length || last.blocks.some((b) => b.type !== 'tool_result')) return
-		let results = last.blocks as ToolResultBlock[]
+		if (!tailBlocks.length || tailBlocks.some((b) => b.type !== 'tool_result')) return
+		let results = tailBlocks as ToolResultBlock[]
 		let got = new Set(results.map((r) => r.id))
 		if (got.size === agent.expectedToolIds.length && agent.expectedToolIds.every((id) => got.has(id)))
 			return { kind: 'tools' as const, results }
 		return
 	}
-	if (last.blocks.some((b) => b.type === 'tool_result')) return
+	if (!tailBlocks.length || tailBlocks.some((b) => b.type === 'tool_result')) return
 	let text = assistant.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('')
-	if (textKey(text) === agent.lastTextKey) return { kind: 'turn' as const, last }
+	if (textKey(text) === agent.lastTextKey) return { kind: 'turn' as const, blocks: tailBlocks }
 }
 
 async function startAgent(
@@ -457,7 +460,7 @@ async function open(
 			type: 'user',
 			session_id: agent.sdkSessionId,
 			parent_tool_use_id: null,
-			message: { role: 'user', content: live.last.blocks.map((b) => anthropic.userBlock(b as any, req)) as any },
+			message: { role: 'user', content: live.blocks.map((b) => anthropic.userBlock(b as any, req)) as any },
 		})
 	} else {
 		if (agent) closeAgent(agent)

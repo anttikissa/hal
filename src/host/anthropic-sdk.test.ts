@@ -182,8 +182,11 @@ describe('anthropic-sdk transport', () => {
 		let tools = [nativeTool.def()]
 		let system = 'You are Hal test prompt.'
 
-		// Round 1: user prompt -> two parallel mcp__hal__tool calls stripped back to 'tool'.
-		let m1: Message[] = [{ role: 'user', blocks: [{ type: 'text', text: 'Read a.ts and b.ts' }] }]
+		// Turn 1: user prompt + trailing <hal-note> user message -> two parallel mcp__hal__tool calls stripped back to 'tool'.
+		let m1: Message[] = [
+			{ role: 'user', blocks: [{ type: 'text', text: 'Read a.ts and b.ts' }] },
+			{ role: 'user', blocks: [{ type: 'text', text: '<hal-note>Current session name: "SDK test".</hal-note>' }] },
+		]
 		let ev1 = await collect(provider.stream('anthropic/claude-opus-5-5', { sessionId, system, tools, messages: m1 }))
 		let calls = ev1.filter((e) => e.type === 'tool_call')
 		expect(calls).toEqual([
@@ -226,14 +229,17 @@ describe('anthropic-sdk transport', () => {
 		).toBe('Read both files.')
 		expect(ev2.at(-1)).toEqual({ type: 'done', reason: 'end' })
 
-		// Turn 2: follow-up user prompt -> still the exact same live process.
+		// Turn 2: follow-up user prompt + trailing <hal-note> user message -> still the exact same live process.
 		let m3: Message[] = [
 			...m2,
 			{ role: 'assistant', blocks: [{ type: 'text', text: 'Read both files.' }] },
 			{ role: 'user', blocks: [{ type: 'text', text: 'Now summarize.' }] },
+			{ role: 'user', blocks: [{ type: 'text', text: '<hal-note>Current session name: "SDK test".</hal-note>' }] },
 		]
 		let ev3 = await collect(provider.stream('anthropic/claude-opus-5-5', { sessionId, system, tools, messages: m3 }))
 		expect(anthropicSdk.state.agents.get(sessionId)).toBe(agentBefore)
+		expect(JSON.stringify(seenBodies[2].messages.at(-1))).toContain('Now summarize.')
+		expect(JSON.stringify(seenBodies[2].messages.at(-1))).toContain('Current session name')
 		expect(
 			ev3
 				.filter((e) => e.type === 'text')
