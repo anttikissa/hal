@@ -1,5 +1,5 @@
 {
-	version: 82,
+	version: 83,
 	changes: [
 		{
 			version: 2,
@@ -1600,6 +1600,39 @@
 					target: 'host/status-usage',
 					description: 'Removed Anthropic /api/oauth/usage and /api/oauth/profile HTTP refresh and payload parsing',
 					port: 'Anthropic SDK windows arrive via SDKRateLimitEvent and usage.record()'
+				}
+			]
+		},
+		{
+			version: 83,
+			changes: [
+				{
+					kind: 'breaking',
+					target: 'host/anthropic-sdk-seed',
+					description: 'Removed helper module; merged into host/anthropic-sdk',
+					port: 'Use host/anthropic.userBlock and host/anthropic.assistantBlock directly'
+				},
+				{
+					kind: 'breaking',
+					target: 'host/anthropic-sdk-stream',
+					description: 'Removed helper module; SDK now forwards SSE frames to host/anthropic.parse',
+					port: 'Stream SDK frames through host/anthropic.parse'
+				},
+				{
+					kind: 'breaking',
+					target: 'host/anthropic-sdk.parse',
+					description: 'Removed duplicate SSE parser; host/anthropic.parse parses SDK streams directly',
+					port: 'Use host/anthropic.parse'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/anthropic.userBlock',
+					description: 'Exported block mapper for reuse by Agent SDK transport'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/anthropic.assistantBlock',
+					description: 'Exported block mapper for reuse by Agent SDK transport'
 				}
 			]
 		}

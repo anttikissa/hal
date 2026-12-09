@@ -153,16 +153,7 @@ async function headers(
 
 async function request(req: ProviderRequest) {
 	let { headers, account, sdkDir } = await anthropic.headers(req.model, req)
-	if (sdkDir) {
-		let { anthropicSdk } = require('./anthropic-sdk.ts') as typeof import('./anthropic-sdk.ts')
-		return {
-			url: 'claude-sdk://',
-			headers: {},
-			body: { configDir: sdkDir },
-			account,
-			parse: anthropicSdk.parse,
-		}
-	}
+	if (sdkDir) return { url: 'claude-sdk://', headers: {}, body: { configDir: sdkDir }, account }
 	// The Messages API takes gzip bodies (zstd is refused with a 400).
 	return {
 		url: anthropic.apiUrl,
@@ -235,6 +226,10 @@ async function* parse(messages: AsyncIterable<SseMessage>): AsyncGenerator<Strea
 	// lost. A cut-off round runs none of its calls (turn-policy.ts).
 	let broken: { id: string; name: string; json: string }[] = []
 	for await (let m of messages) {
+		if (m.event === 'sdk_error') {
+			yield JSON.parse(m.data)
+			return
+		}
 		let ev = JSON.parse(m.data)
 		switch (ev.type) {
 			case 'message_start': {
@@ -346,6 +341,8 @@ export const anthropic = {
 	// Current Claude models allow at least 64k output: big file writes.
 	maxTokens: 64_000,
 	thinkingBudget: 10_000,
+	userBlock,
+	assistantBlock,
 	toMessages,
 	body,
 	headers,
