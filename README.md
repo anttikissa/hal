@@ -39,13 +39,14 @@ some rough edges.
 
 # Claude subscriptions (Agent SDK)
 
-`/login claude <name>` connects a Claude subscription through
-Anthropic's official `@anthropic-ai/claude-agent-sdk`. Each account
-gets its own login folder (`CLAUDE_CONFIG_DIR`) under
-`<home>/secrets/claude-sdk/<name>/` and signs in with Claude Code's
-own `auth login`, so Hal never collects, reads or stores claude.ai
-tokens. You can add several folders for account rotation and `/account`
-switching.
+`/login claude` connects a Claude subscription through Anthropic's
+official `@anthropic-ai/claude-agent-sdk`. Each account gets its own
+owner-only login folder (`CLAUDE_CONFIG_DIR`) under
+`<home>/secrets/claude-sdk/<id>/` and signs in through Claude Code's
+own `claude auth login` (Hal shows the `claude.ai` link and forwards
+the pasted code directly to `claude`, so Hal never collects, reads or
+stores claude.ai tokens). You can add several accounts for rotation
+and `/account` switching.
 
 **Quota warning (~3x 5-hour burn):** Anthropic meters Claude Agent SDK
 traffic at roughly 3x the 5-hour subscription quota per API-equivalent

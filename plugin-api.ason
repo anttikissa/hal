@@ -1,5 +1,5 @@
 {
-	version: 83,
+	version: 84,
 	changes: [
 		{
 			version: 2,
@@ -1633,6 +1633,17 @@
 					kind: 'compatible',
 					target: 'host/anthropic.assistantBlock',
 					description: 'Exported block mapper for reuse by Agent SDK transport'
+				}
+			]
+		},
+		{
+			version: 84,
+			changes: [
+				{
+					kind: 'breaking',
+					target: 'host/login',
+					description: 'Replaced setup/validName with interactive start, finish, cancel, cancelSession, and command',
+					port: 'Use login.start()/finish() for interactive Claude sign-in; login.save() and login.claudeBinary() remain'
 				}
 			]
 		}

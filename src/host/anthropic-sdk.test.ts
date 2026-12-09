@@ -5,7 +5,7 @@
 // rate-limit usage observation, and 429 account rotation.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { mkdtempSync, rmSync } from 'fs'
+import { mkdirSync, mkdtempSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import type { Message, StreamEvent } from '../common/blocks.ts'
@@ -18,6 +18,12 @@ import { paths } from './paths.ts'
 import { provider } from './provider.ts'
 import { providers } from './providers.ts'
 import { usage } from './usage.ts'
+
+function addSdkAccount(name: string): void {
+	paths.init()
+	mkdirSync(paths.claudeSdkDir(name), { recursive: true, mode: 0o700 })
+	login.save({ claudeSdk: name }, 'anthropic')
+}
 
 function sse(events: [string, unknown][]): string {
 	return events.map(([ev, data]) => `event: ${ev}\ndata: ${JSON.stringify(data)}\n\n`).join('')
@@ -166,7 +172,7 @@ describe('anthropic-sdk transport', () => {
 			},
 		})
 
-		login.setup('personal')
+		addSdkAccount('personal')
 		anthropicSdk.extraEnv = () => ({
 			ANTHROPIC_BASE_URL: `http://127.0.0.1:${server!.port}`,
 			ANTHROPIC_API_KEY: 'sk-ant-test-fake',
@@ -311,8 +317,8 @@ describe('anthropic-sdk transport', () => {
 			},
 		})
 
-		login.setup('first')
-		login.setup('second')
+		addSdkAccount('first')
+		addSdkAccount('second')
 		anthropicSdk.extraEnv = () => ({
 			ANTHROPIC_BASE_URL: `http://127.0.0.1:${server!.port}`,
 			ANTHROPIC_API_KEY: 'sk-ant-test-fake',
@@ -384,7 +390,7 @@ describe('anthropic-sdk transport', () => {
 			},
 		})
 
-		login.setup('personal')
+		addSdkAccount('personal')
 		anthropicSdk.extraEnv = () => ({
 			ANTHROPIC_BASE_URL: `http://127.0.0.1:${server!.port}`,
 			ANTHROPIC_API_KEY: 'sk-ant-test-fake',

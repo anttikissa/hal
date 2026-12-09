@@ -1,7 +1,8 @@
-// /login claude [name]: set up a Claude subscription login folder for
-// the official Claude Agent SDK (login.ts), so Hal never collects,
-// reads or stores claude.ai tokens. Users subscribe to Claude, not to
-// "Anthropic", so claude is the name; anthropic is an alias.
+// /login claude: runs Claude Code's own `claude auth login` in an
+// owner-only folder (login.ts) so Hal runs Claude subscriptions through
+// the official Agent SDK and never collects, reads or stores claude.ai
+// tokens. Users subscribe to Claude, not to "Anthropic", so claude is
+// the name; anthropic is an alias.
 // Likewise chatgpt, with openai as its alias: a device-code login
 // (login-chatgpt.ts) that shows a URL and code, then waits.
 // /login opencode stores an OpenCode Go API key (api-keys.ts): the key
@@ -12,7 +13,6 @@ import { apiKeys } from '../api-keys.ts'
 import { login } from '../login.ts'
 import { loginAgy } from '../login-agy.ts'
 import { chatgptLogin } from '../login-chatgpt.ts'
-import { paths } from '../paths.ts'
 
 const ALIASES: Record<string, string> = {
 	claude: 'claude',
@@ -104,18 +104,19 @@ export const command: SlashCommand = {
 			apiKeys.save(provider, key)
 			return { say: `logged in to ${provider === 'opencode-go' ? 'OpenCode Go' : provider} with an API key` }
 		}
-		let name = rest.trim() || answers?.name?.trim() || ''
-		if (!name)
+		if (!answers || answers.method !== undefined) {
+			let { id, url } = await login.start(ctx.sessionId)
 			return {
 				ask: {
-					text: 'Choose a short folder name for this Claude subscription (for example: personal or work). Hal runs Claude subscriptions through the official Agent SDK (note: Anthropic meters Agent SDK at ~3x the 5-hour quota per dollar compared to interactive Claude Code).',
-					fields: [{ type: 'text', name: 'name', label: 'Account name' }],
+					text: `Open this URL to log in to Claude (Agent SDK — note: Anthropic meters Agent SDK at ~3x the 5-hour quota per dollar compared to interactive Claude Code):\n\n${url}\n\nThen paste the code shown by Claude.`,
+					fields: [{ type: 'secret', name: 'code', label: 'Code' }],
 				},
-				askArgs: 'claude',
+				askArgs: `claude ${id}`,
 			}
-		let { dir, command } = login.setup(name)
+		}
+		let account = await login.finish(rest, answers.code ?? '')
 		return {
-			say: `Created Claude login folder ${paths.display(dir)} and added account ${name}.\n\nSign in with Claude Code's own login:\n\n  ${command}\n\nNote: Anthropic meters Claude Agent SDK at ~3x the 5-hour subscription quota per dollar compared to interactive Claude Code.`,
+			say: `logged in to Claude (Agent SDK) as ${account}\n\nNote: Anthropic meters Claude Agent SDK at ~3x the 5-hour subscription quota per dollar compared to interactive Claude Code.`,
 		}
 	},
 }

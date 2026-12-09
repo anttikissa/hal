@@ -152,12 +152,6 @@ function accounts(data: Entry, kind: Kind = 'anthropic'): Account[] {
 		let name = auth.accountName(kind, entry, i)
 		out.push({ entry, name, replace })
 	}
-	if (!out.length)
-		throw fail(
-			kind === 'anthropic'
-				? `anthropic entry has no claudeSdk or apiKey; ${LOG_INS.anthropic}`
-				: `${kind} entry has no accessToken or apiKey`,
-		)
 	return out
 }
 

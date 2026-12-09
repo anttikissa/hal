@@ -502,6 +502,7 @@ export const anthropicSdk = {
 	},
 	stopAll: () => {
 		for (let a of anthropicSdk.state.agents.values()) closeAgent(a)
+		login.cancel()
 	},
 	idleMs: 10 * 60_000,
 	loadSdk: (): Promise<Sdk> => (cachedSdk ??= import('@anthropic-ai/claude-agent-sdk')),

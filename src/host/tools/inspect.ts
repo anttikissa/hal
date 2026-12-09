@@ -192,12 +192,17 @@ function logins(timeZone?: string): string {
 		[value].flat().map((e: any, i: number) => {
 			let account = auth.accountName(provider, e ?? {}, i)
 			let until = statusUsage.limitedUntil(provider, account)
-			return [
-				provider,
-				e?.claudeSdk ? 'subscription' : e?.apiKey && !e?.accessToken ? 'API key' : 'subscription',
-				account,
-				until ? `until ${usageWindows.iso(until, timeZone)}` : 'none',
-			]
+			let type =
+				provider === 'anthropic'
+					? e?.claudeSdk
+						? 'subscription'
+						: e?.apiKey
+							? 'API key'
+							: 'legacy OAuth (unused)'
+					: e?.apiKey && !e?.accessToken
+						? 'API key'
+						: 'subscription'
+			return [provider, type, account, until ? `until ${usageWindows.iso(until, timeZone)}` : 'none']
 		}),
 	)
 	return rows.length ? table(['provider', 'type', 'account', 'rate limit'], rows) : 'No stored logins.'
