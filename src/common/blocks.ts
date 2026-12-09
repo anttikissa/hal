@@ -79,10 +79,12 @@ export type ImageBlock = { type: 'image'; blob: string; mediaType: string; bytes
 // Delivery records a busy message's scheduling tier, not an idle prompt.
 // `summary`: one line for the user, heading the message folded.
 // queuedAt: original inbox receipt time, retained after queue delivery.
+// afterQuestion: a human's queued text delivered while a <question> was open.
 // call: the model's tool call that ran a command (rebase keeps it open).
 export type Sender = {
 	interactive?: boolean
 	queuedAt?: string
+	afterQuestion?: true
 	from?: string
 	label?: string
 	advisory?: true

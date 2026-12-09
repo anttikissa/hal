@@ -29,6 +29,7 @@ import { history } from './history.ts'
 import { historyTail } from './history-tail.ts'
 import { amendHistory } from './amend-history.ts'
 import { naming } from './naming.ts'
+import { notify } from './notify.ts'
 import { tools } from './tools.ts'
 import { host } from './host.ts'
 import { jobs } from './jobs.ts'
@@ -265,7 +266,14 @@ function deliver(
 	let hold = queueEdits.held(id)
 	if (hold !== undefined && items.some((m) => m.id === hold))
 		throw new Error(`queued message ${hold} is being edited; it cannot be delivered`)
-	let parts = items.map((m) => ({ ...m, ...inbox.provenance(m) }))
+	let asked = notify.asked(id)
+	let parts = items.map((m) => ({
+		...m,
+		...inbox.provenance(m),
+		...(asked && m.delivery === 'after-turn' && m.from === undefined && m.origin !== 'model'
+			? { afterQuestion: true as const }
+			: {}),
+	}))
 	let blocks = prompts.blocks(id, extra ? [...parts, extra] : parts)
 	let record: Omit<HistoryRecord & { type: 'user' }, 'ts'> = { type: 'user', blocks, inbox: items.map((m) => m.id) }
 	if (command !== undefined) record.command = command

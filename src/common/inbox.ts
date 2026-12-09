@@ -41,6 +41,7 @@ function sender(s: Sender): Sender {
 	let out: Sender = {}
 	if (s.interactive !== undefined) out.interactive = s.interactive
 	if (s.queuedAt !== undefined) out.queuedAt = s.queuedAt
+	if (s.afterQuestion) out.afterQuestion = true
 	if (s.origin !== undefined) out.origin = s.origin
 	if (s.generatingCommand !== undefined) out.generatingCommand = s.generatingCommand
 	if (s.from !== undefined) out.from = s.from

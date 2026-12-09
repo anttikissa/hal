@@ -53,7 +53,7 @@ function asking(m: Marks, r: HistoryRecord, offset: number): void {
 	if (r.type !== 'user' || m.asking === undefined) return
 	for (let b of r.blocks)
 		if (b.type !== 'text') continue
-		else if (b.from === undefined && b.origin !== 'model' && b.delivery !== 'after-turn') return void delete m.asking
+		else if (b.from === undefined && b.origin !== 'model') return void delete m.asking
 		else if (b.from !== undefined && !m.answeredBy?.includes(b.from)) (m.answeredBy ??= []).push(b.from)
 }
 

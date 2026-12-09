@@ -33,7 +33,7 @@ function framed(b: UserText, timeZone?: string): string {
 	let text =
 		b.queuedAt === undefined
 			? b.text
-			: `<hal-note>Message was queued at ${timeZone ? usageWindows.iso(b.queuedAt, timeZone) : b.queuedAt}, take that into account when reading it.</hal-note>\n${b.text}`
+			: `<hal-note>Message was queued at ${timeZone ? usageWindows.iso(b.queuedAt, timeZone) : b.queuedAt}, ${b.afterQuestion ? 'before your question. Take it as the answer if it fits; ask again only if it leaves the choice open.' : 'take that into account when reading it.'}</hal-note>\n${b.text}`
 	return b.advisory ? `${replayText.nextRoundNotice}\n${text}` : text
 }
 

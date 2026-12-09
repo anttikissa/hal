@@ -90,16 +90,18 @@ function badge(count: number): string | undefined {
 // Resting look of the button after any arrival pulse settles: mirrors Hal's
 // tab-bar semantics (error red, security/approval yellow, question green,
 // working in the active card's color, regular done in the regular color).
+// Work outranks a <question> that later messages left open, as in tabMark.
 function resting(rows: Row[], state: SessionState | undefined, form: Form | undefined, tab: Tab | undefined): Resting {
 	if (tab?.question === 'approval' || isApproval(form))
 		return { kind: 'approval', classes: '', label: 'waiting for approval' }
 	let last = rows.at(-1)
 	if (state?.type === 'error' || isRowError(last)) return { kind: 'error', classes: '', label: 'error' }
-	if (form || tab?.question === 'ordinary' || (state?.type === 'blocked' && state.reason === 'question'))
-		return { kind: 'question', classes: '', label: 'waiting for an answer' }
+	let question = { kind: 'question', classes: '', label: 'waiting for an answer' } as const
+	if (form || (state?.type === 'blocked' && state.reason === 'question')) return question
 	if (state?.type === 'blocked') return { kind: 'warning', classes: '', label: state.reason }
 	if (state?.type === 'retrying') return { kind: 'warning', classes: '', label: 'waiting to retry' }
 	if (state?.type === 'running') return { kind: 'working', classes: rowClasses(last) || 'assistant', label: 'working' }
+	if (tab?.question === 'ordinary') return question
 	if (state?.type === 'paused') return { kind: 'paused', classes: '', label: 'paused' }
 	return { kind: 'idle', classes: '', label: '' }
 }

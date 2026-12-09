@@ -72,6 +72,9 @@ test('resting state distinguishes error, approval, question, working, paused, an
 		kind: 'question',
 	})
 	expect(
+		toBottom.resting([text('1')], { type: 'running', phase: 'requesting' }, undefined, tab({ question: 'ordinary' })),
+	).toMatchObject({ kind: 'working' })
+	expect(
 		toBottom.resting([bash('3')], { type: 'running', phase: 'tools', call: 'c-3' }, undefined, tab()),
 	).toMatchObject({ kind: 'working', classes: 'tool tool-bash' })
 	expect(toBottom.resting([text('1')], { type: 'paused' }, undefined, tab())).toMatchObject({ kind: 'paused' })

@@ -184,9 +184,9 @@ test('a queued message waits for the turn to end, then runs as the next turn', a
 	})
 })
 
-// Task 6q5: after a <question>, queued and agent messages still run; the
-// question stays open, also across a restart, until the human answers.
-test('messages run after an asking turn and the question stays open until the human answers', async () => {
+// Task 6q5: after a <question>, queued and agent messages still run. A
+// queued human text answers it; an agent's does not, also across a restart.
+test('a queued human text answers an open question and an agent message does not', async () => {
 	let a = client()
 	let id = created(a)
 	a.conn.send({ type: 'submit', sessionId: id, text: 'go' })
@@ -194,8 +194,9 @@ test('messages run after an asking turn and the question stays open until the hu
 	a.conn.send({ type: 'submit', sessionId: id, text: 'later', queue: true })
 	calls[0]!.push({ type: 'text', text: 'Which one?\n<question>A or B?</question>' }, { type: 'done', reason: 'end' })
 	await until(() => calls.length === 2)
-	expect(texts(calls[1]!.input.messages.at(-1))).toEqual([expect.stringContaining('later')])
-	calls[1]!.push({ type: 'text', text: '<summary>Noted.</summary>' }, { type: 'done', reason: 'end' })
+	expect(texts(calls[1]!.input.messages.at(-1))).toEqual([expect.stringMatching(/before your question[^]*later$/)])
+	expect(notify.asked(id)).toBe(false)
+	calls[1]!.push({ type: 'text', text: '<question>Still: A or B?</question>' }, { type: 'done', reason: 'end' })
 	await until(() => a.of('turn-end').length === 2)
 	prompts.submit(id, 'agent report', undefined, 'soft-steer', { from: 'other', advisory: true })
 	await until(() => calls.length === 3)

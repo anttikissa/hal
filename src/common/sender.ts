@@ -13,7 +13,7 @@ function invalid(value: unknown): string | undefined {
 	if (s.origin !== undefined && s.origin !== 'model') return 'invalid sender origin'
 	if (s.generatingCommand !== undefined && s.generatingCommand !== 'clear' && s.generatingCommand !== 'compact')
 		return 'invalid generating command'
-	for (let k of ['advisory']) if (s[k] !== undefined && s[k] !== true) return `invalid sender ${k}`
+	for (let k of ['advisory', 'afterQuestion']) if (s[k] !== undefined && s[k] !== true) return `invalid sender ${k}`
 }
 
 export const sender = { invalid }
