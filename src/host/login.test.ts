@@ -116,7 +116,7 @@ async function error(run: () => unknown): Promise<Error> {
 async function runClaudeLogin(code: string) {
 	let ask = await command.run('claude', undefined, ctx)
 	expect(ask.ask?.text).toContain('https://claude.ai/oauth/authorize?z-fake-state')
-	expect(ask.ask?.text).toContain('3x')
+	expect(ask.ask?.text).not.toContain('3x')
 	expect(ask.ask?.fields[0]).toMatchObject({ type: 'secret', name: 'code' })
 	return await command.run(ask.askArgs!, { code }, ctx)
 }
@@ -146,7 +146,7 @@ test('/login claude runs claude auth login, replaces legacy OAuth entry, and red
 	// Successful login creates 0700 folder, replaces legacy OAuth entry by email, and drops legacy tokens.
 	let done = await runClaudeLogin('alice@example.com')
 	expect(done.say).toContain('alice@example.com')
-	expect(done.say).toContain('3x')
+	expect(done.say).not.toContain('3x')
 	expect(statSync(file()).mode & 0o777).toBe(0o600)
 	expect(disk().anthropic).toMatchObject({ email: 'alice@example.com', plan: 'max' })
 	expect(disk().anthropic.accessToken).toBeUndefined()

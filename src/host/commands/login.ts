@@ -108,7 +108,7 @@ export const command: SlashCommand = {
 			let { id, url } = await login.start(ctx.sessionId)
 			return {
 				ask: {
-					text: `Open this URL to log in to Claude (Agent SDK — note: Anthropic meters Agent SDK at ~3x the 5-hour quota per dollar compared to interactive Claude Code):\n\n${url}\n\nThen paste the code shown by Claude.`,
+					text: `Open this URL to log in to Claude:\n\n${url}\n\nThen paste the code shown by Claude.`,
 					fields: [{ type: 'secret', name: 'code', label: 'Code' }],
 				},
 				askArgs: `claude ${id}`,
@@ -116,7 +116,7 @@ export const command: SlashCommand = {
 		}
 		let account = await login.finish(rest, answers.code ?? '')
 		return {
-			say: `logged in to Claude (Agent SDK) as ${account}\n\nNote: Anthropic meters Claude Agent SDK at ~3x the 5-hour subscription quota per dollar compared to interactive Claude Code.`,
+			say: `logged in to Claude (Agent SDK) as ${account}`,
 		}
 	},
 }
