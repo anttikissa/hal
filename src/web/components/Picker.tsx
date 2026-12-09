@@ -367,10 +367,13 @@ export function Picker(props: { modal: ModalState | undefined }) {
 									>
 										<input
 											ref={(e) => (edit = e)}
-											class="value input"
+											class={['value input', props.modal?.edit?.form.form.fields[0]?.type === 'secret' ? 'secret' : '']}
 											autocomplete="off"
+											autocapitalize={props.modal?.edit?.form.form.fields[0]?.type === 'secret' ? 'none' : undefined}
+											autocorrect={props.modal?.edit?.form.form.fields[0]?.type === 'secret' ? 'off' : undefined}
+											spellcheck={props.modal?.edit?.form.form.fields[0]?.type === 'secret' ? 'false' : undefined}
 											aria-label={`${item}: value`}
-											type={props.modal?.edit?.form.form.fields[0]?.type === 'secret' ? 'password' : 'text'}
+											type="text"
 											inputmode={
 												settings.table.find((s) => s.name === props.modal?.settings?.names[i()])?.type.kind ===
 												'integer'

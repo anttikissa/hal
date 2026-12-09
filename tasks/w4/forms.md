@@ -61,6 +61,11 @@ synthetic models and commands may ask directly. Model questions never request se
 
 Secrets are not encrypted: HTTPS covers the web, and locally the same
 data is in files anyway. History records only that a secret was given.
+On the web, secret fields render as plain text inputs masked with CSS
+`-webkit-text-security: disc` (`autocomplete="off"`, `autocapitalize="none"`,
+`autocorrect="off"`, `spellcheck="false"`), never `type="password"`, so
+browser password managers never autofill saved site passwords or offer
+to overwrite them on submit.
 
 ## Commands
 

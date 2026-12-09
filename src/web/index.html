@@ -2513,6 +2513,11 @@
 			input:focus {
 				border-color: var(--accent);
 			}
+			/* Secret fields stay plain text inputs so browser password managers
+			   never autofill or offer to overwrite saved site passwords. */
+			input.secret {
+				-webkit-text-security: disc;
+			}
 			.input textarea {
 				caret-color: var(--cursor);
 			}

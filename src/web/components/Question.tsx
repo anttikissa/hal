@@ -1,7 +1,7 @@
 /// <reference lib="dom" />
 // The open question as a form: its text, the quote (a command to
-// approve) with marked parts highlighted, a text or password input per
-// text field and a button per option. Values and focus follow the
+// approve) with marked parts highlighted, a text input per
+// text or secret field and a button per option. Values and focus follow the
 // shared form state; keys go through keys.key (forms.step). A choice
 // is one Tab stop: focus sits on its chosen option and follows it, so
 // focus and choice never part. ✕
@@ -167,11 +167,14 @@ export function Question(props: {
 							{field.help ? <span>{field.help}</span> : null}
 							<input
 								ref={(el) => (fields[untrack(i)] = el)}
-								class="input"
-								type={field.type === 'secret' ? 'password' : 'text'}
+								class={['input', field.type === 'secret' ? 'secret' : '']}
+								type="text"
 								inputmode={field.type === 'integer' ? 'numeric' : undefined}
 								aria-label={field.label ?? form().text}
 								autocomplete="off"
+								autocapitalize={field.type === 'secret' ? 'none' : undefined}
+								autocorrect={field.type === 'secret' ? 'off' : undefined}
+								spellcheck={field.type === 'secret' ? 'false' : undefined}
 								placeholder={
 									field.type === 'text' ? forms.example(props.form, i(), now()).text || undefined : undefined
 								}

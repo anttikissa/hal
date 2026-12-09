@@ -378,3 +378,38 @@ browserTest(
 	},
 	10000,
 )
+
+browserTest(
+	'secret questions use dot-masked plain text inputs so browsers never offer saved passwords',
+	async () => {
+		let id = sessions.create({ cwd: '/tmp', model: 'example/model' }).id
+		history.append(id, {
+			type: 'question',
+			id: 'secret-code',
+			form: { text: 'Paste code', fields: [{ type: 'secret', name: 'code', label: 'Code' }] },
+			from: { command: 'login', args: 'claude' },
+		})
+		let b = await browser()
+		try {
+			await server.serve()
+			web.start()
+			await b.call('Page.navigate', { url: `${base()}/${id}?auth=${webAuth.issue()}` })
+			await b.waitFor(`!!document.querySelector('.Question input')`)
+			expect(
+				await b.evaluate(
+					`(() => { let i = document.querySelector('.Question input'); return { type: i.type, autocomplete: i.getAttribute('autocomplete'), autocapitalize: i.getAttribute('autocapitalize'), autocorrect: i.getAttribute('autocorrect'), spellcheck: i.spellcheck, security: getComputedStyle(i).webkitTextSecurity } })()`,
+				),
+			).toEqual({
+				type: 'text',
+				autocomplete: 'off',
+				autocapitalize: 'none',
+				autocorrect: 'off',
+				spellcheck: false,
+				security: 'disc',
+			})
+		} finally {
+			await b.close()
+		}
+	},
+	10000,
+)

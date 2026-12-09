@@ -17,7 +17,8 @@
 		'User 2026-10-14: the in-block hint row (Enter: answer · Escape: skip) starts at column 0, aligned with the question text; fields keep their 2-column indent.',
 		'The open question renders as the last history block, above the tab bar, in both clients (transcript.shown), even while a turn goes on below a command question the model raised (user, 2026-10-30); once answered it returns to its history position. Task 9am moved questions between the tab bar and the composer; the user rejected that (2026-10-26) and it was reverted: nothing renders between the tab bar and the prompt box.',
 		'Bug fix invariant: a choice field whose initial is out of range starts on its first option instead of crashing the terminal.',
-		'Bug fix invariant: a question body (forms.details) starts at its first non-blank line; the card header already separates it from the title, so blank lines after the title in the form text (e.g. /login claude) showed as a double gap.'
+		'Bug fix invariant: a question body (forms.details) starts at its first non-blank line; the card header already separates it from the title, so blank lines after the title in the form text (e.g. /login claude) showed as a double gap.',
+		'Bug fix invariant: web secret inputs (Question.tsx, Picker.tsx) never use type="password"; they render as plain text inputs masked via CSS -webkit-text-security: disc with autocomplete/autocorrect/autocapitalize/spellcheck off so browser password managers never autofill saved domain passwords or offer to overwrite them on /login.'
 	],
 	needs: ['j1']
 }
