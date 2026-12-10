@@ -333,11 +333,7 @@ export function Chat() {
 			<Tabs firstCard={firstCard} tabs={tabs()} shown={shown()} />
 			<div
 				class="jump"
-				style={
-					shownTab()?.hal || shownTab()?.color === undefined
-						? undefined
-						: { '--project': `var(--p${shownTab()!.color})` }
-				}
+				style={shownTab()?.color === undefined ? undefined : { '--project': `var(--p${shownTab()!.color})` }}
 			>
 				<div role="status" class={{ on: jumping() }}>
 					<span aria-hidden={jumping() ? undefined : 'true'}>Loading earlier messages…</span>

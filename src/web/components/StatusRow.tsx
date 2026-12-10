@@ -113,7 +113,7 @@ export function StatusRow(props: {
 	let found = () => dirs().filter((d) => home.short(d.cwd).includes(query()))
 	let openDirs = () => {
 		let seen = new Map<string, number | undefined>()
-		for (let t of app.state.tabs) if (!seen.has(t.cwd)) seen.set(t.cwd, t.hal ? undefined : t.color)
+		for (let t of app.state.tabs) if (!seen.has(t.cwd)) seen.set(t.cwd, t.color)
 		setDirs([...seen].map(([cwd, color]) => ({ cwd, color })))
 		setQuery('')
 		setOpen('cwd')
@@ -129,7 +129,7 @@ export function StatusRow(props: {
 					type="button"
 					ref={(e) => (chip.cwd = e)}
 					class={['chip', 'box', 'cwd', props.hal && 'hal-home']}
-					style={props.hal || props.color === undefined ? undefined : { '--project': `var(--p${props.color})` }}
+					style={props.color === undefined ? undefined : { '--project': `var(--p${props.color})` }}
 					aria-label={`Directory ${cwd()}`}
 					aria-haspopup="dialog"
 					aria-expanded={expanded('cwd')}
