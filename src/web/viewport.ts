@@ -46,7 +46,7 @@ function sync(source: Source | undefined, style: Pick<CSSStyleDeclaration, 'setP
 }
 
 function hasOverlay(): boolean {
-	return !!document.querySelector?.('dialog[open], .Panel:popover-open')
+	return !!document.querySelector?.('dialog[open], .Panel.open')
 }
 
 // Keeps --app-* updated for overlays and composer max-height without

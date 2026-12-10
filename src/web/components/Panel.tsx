@@ -4,8 +4,10 @@
 // its draft stay in view and usable. A sheet across the app on touch
 // screens, docked over its chip with a pointer. Its height holds while it
 // is open, so filtering never moves the rows under a finger. Chips open
-// it with popovertarget, which also closes it on a second tap.
-import { createEffect, untrack } from 'solid-js'
+// it with popovertarget, which also closes it on a second tap. iOS 16
+// has no popover: there the panel shows and hides itself (class open),
+// and its scrim, Escape and a second chip tap close it.
+import { createEffect, onCleanup, untrack } from 'solid-js'
 import type { JSX } from '@solidjs/web'
 
 export function Panel(props: {
@@ -26,12 +28,13 @@ export function Panel(props: {
 	createEffect(
 		() => props.open,
 		(open) => {
-			if (!open && box.matches(':popover-open')) untrack(() => box.hidePopover())
+			if (!open && box.classList.contains('open')) untrack(() => box.hidePopover())
 		},
 	)
 	// --y: how far the chip's row sits above the app's foot, which the
 	// keyboard moves; the CSS adds the app's own place (--app-top).
-	let before = (e: ToggleEvent) => {
+	let before = (e: { newState: string }) => {
+		box.classList.toggle('open', e.newState === 'open')
 		if (e.newState === 'closed') return props.onClose()
 		let a = props.anchor!.getBoundingClientRect()
 		let row = props.anchor!.parentElement!.getBoundingClientRect()
@@ -45,18 +48,52 @@ export function Panel(props: {
 	}
 	// Focus moves in, so Escape closes the panel and never reaches the
 	// session (keys.ts pauses it); a pointer starts in the panel's field.
-	let shown = (e: ToggleEvent) => {
+	let shown = (e: { newState: string }) => {
 		if (e.newState !== 'open') return
 		box.style.minHeight = `${box.offsetHeight}px`
 		;((matchMedia('(pointer: fine)').matches && box.querySelector('input')) || box).focus()
 	}
+	let native = 'popover' in HTMLElement.prototype
+	let show = () => {
+		if (box.classList.contains('open')) return
+		for (let other of document.querySelectorAll<HTMLElement>('.Panel.open')) other.hidePopover()
+		before({ newState: 'open' })
+		shown({ newState: 'open' })
+	}
+	let hide = () => {
+		if (!box.classList.contains('open')) return
+		before({ newState: 'closed' })
+		props.anchor?.focus()
+	}
+	if (!native) {
+		let chip = (e: MouseEvent) => {
+			if (!(e.target as Element).closest?.(`[popovertarget="${props.id}"]`)) return
+			if (box.classList.contains('open')) hide()
+			else show()
+		}
+		document.addEventListener('click', chip)
+		onCleanup(() => document.removeEventListener('click', chip))
+	}
 	return (
 		<>
-			<div ref={(e) => (scrim = e)} class={['Scrim', props.open && 'open']} aria-hidden="true" />
 			<div
-				ref={(e) => (box = e)}
+				ref={(e) => (scrim = e)}
+				class={['Scrim', props.open && 'open']}
+				aria-hidden="true"
+				onClick={() => native || hide()}
+			/>
+			<div
+				ref={(e) => {
+					box = e
+					if (!native)
+						Object.assign(e, {
+							showPopover: show,
+							hidePopover: hide,
+							togglePopover: () => (e.classList.contains('open') ? hide() : show()),
+						})
+				}}
 				id={props.id}
-				popover="auto"
+				popover={native ? 'auto' : undefined}
 				role="dialog"
 				tabindex="-1"
 				class="Panel plain"
@@ -65,7 +102,9 @@ export function Panel(props: {
 				onToggle={shown}
 				onKeyDown={(e) => {
 					e.stopPropagation()
-					if (e.key === 'Escape') props.onCancel?.()
+					if (e.key !== 'Escape') return
+					props.onCancel?.()
+					if (!native) hide()
 				}}
 			>
 				{props.children}

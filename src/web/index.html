@@ -1781,7 +1781,16 @@
 				font-size: 15px;
 				white-space: normal;
 			}
-			.Panel:popover-open {
+			/* .open, not :popover-open: iOS 16 drops a rule naming it. There the
+   panel is no popover (Panel.tsx), so it hides and stacks itself. */
+			.Panel:not([popover]) {
+				z-index: 11;
+				background-color: Canvas;
+			}
+			.Panel:not([popover], .open) {
+				display: none;
+			}
+			.Panel.open {
 				display: flex;
 				flex-direction: column;
 				overflow: auto;
@@ -3301,7 +3310,7 @@
 					display 160ms allow-discrete;
 			}
 			:is(.Changes, .Picker, .StatusDetails):not([open]),
-			.Panel:not(:popover-open) {
+			.Panel:not(.open) {
 				opacity: 0;
 			}
 			:is(.Changes, .Picker, .StatusDetails):not([open])::backdrop {
@@ -3309,7 +3318,7 @@
 			}
 			@starting-style {
 				:is(.Changes, .Picker, .StatusDetails)[open],
-				.Panel:popover-open {
+				.Panel.open {
 					opacity: 0;
 				}
 				:is(.Changes, .Picker, .StatusDetails)[open]::backdrop {

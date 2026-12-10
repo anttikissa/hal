@@ -1,0 +1,10 @@
+{
+	title: 'Web client runs on iOS 16.4 Safari',
+	spec: 'The web client loads and works in iOS 16.4 Safari (iPhone 8, the oldest supported phone). Code that uses a newer browser API first tests for it and keeps the feature working, or skips only that feature: chip panels show and hide themselves without popover support (class open; the chip toggles, the scrim, Escape and opening another panel close; closing refocuses the chip); Find escapes query words itself (no RegExp.escape) and skips match marks without CSS.highlights. CSS and selectors never name :popover-open; panels use the class open.',
+	status: 'done',
+	notes: [
+		'Bug fix (iPhone 8 showed a blank page): iOS 16 Safari throws a SyntaxError for :popover-open in matches()/querySelector() and drops whole CSS rules naming it; viewport.hasOverlay() threw on startup. Restored invariant: the page never throws on iOS 16.4.',
+		'Verified in Chrome with popover, AbortSignal.any, RegExp.escape and CSS.highlights deleted and :popover-open selectors made to throw: the old code hangs, the new code opens and closes panels without exceptions. Not yet checked on a real iPhone 8. A scan of the built page found no other unguarded post-16.4 API (scrollend is already feature-tested; @starting-style and field-sizing are CSS that old Safari ignores).'
+	],
+	needs: ['4cx', '6m']
+}

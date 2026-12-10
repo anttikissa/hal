@@ -294,7 +294,7 @@ export function StatusRow(props: {
 					class="field step"
 					onSubmit={(e) => {
 						e.preventDefault()
-						e.currentTarget.closest<HTMLElement>('[popover]')!.hidePopover()
+						e.currentTarget.closest<HTMLElement>('.Panel')!.hidePopover()
 					}}
 				>
 					<label class="input">

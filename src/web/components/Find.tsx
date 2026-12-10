@@ -146,6 +146,7 @@ function Preview(props: {
 		() => [rows(), props.query] as const,
 		([, query]) => {
 			let ranges: Range[] = []
+			// Match marks need Safari 17.2; older ones show the preview unmarked.
 			let walk = document.createTreeWalker(pane!, NodeFilter.SHOW_TEXT)
 			for (let n = walk.nextNode(); n; n = walk.nextNode())
 				for (let [a, b] of findDialog.marks(n.textContent ?? '', findDialog.words(query))) {
@@ -154,10 +155,10 @@ function Preview(props: {
 					r.setEnd(n, b)
 					ranges.push(r)
 				}
-			CSS.highlights.set('find', new Highlight(...ranges))
+			if ('highlights' in CSS) CSS.highlights.set('find', new Highlight(...ranges))
 		},
 	)
-	onCleanup(() => CSS.highlights.delete('find'))
+	onCleanup(() => CSS.highlights?.delete('find'))
 	return (
 		<div
 			class="preview"

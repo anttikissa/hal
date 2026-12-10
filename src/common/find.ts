@@ -141,7 +141,13 @@ function match(
 		quality = 0,
 		at = -1
 	for (let phrase of phrases) {
-		let re = new RegExp(phrase.split(' ').map(RegExp.escape).join('\\s+'), 'g'),
+		let re = new RegExp(
+				phrase
+					.split(' ')
+					.map((w) => w.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&'))
+					.join('\\s+'),
+				'g',
+			),
 			pos = -1
 		for (let m of lower.matchAll(re))
 			if (findQuery.bounded(lower, m.index, m[0].length) === 3) {
