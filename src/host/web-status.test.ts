@@ -55,7 +55,7 @@ browserTest(
 			host.broadcast(meta.id, { type: 'meta', sessionId: meta.id, meta, stats: stats.of(meta.id) })
 			status.transition(meta.id, { type: 'submit' })
 			await b.waitFor(
-				"document.querySelector('.StatusRow .context.heat-85')?.textContent === '85%' && document.querySelector('.activity')?.textContent.includes('processing')",
+				"document.querySelector('.StatusRow .context.heat-85')?.textContent === '85k' && document.querySelector('.activity')?.textContent.includes('processing')",
 			)
 			await b.evaluate(
 				"let draft = document.querySelector('textarea'); draft.value = 'draft survives details'; draft.dispatchEvent(new Event('input', { bubbles: true }))",
