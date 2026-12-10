@@ -2083,10 +2083,11 @@
 			html.kb .Composer {
 				padding-bottom: 0.5lh;
 			}
-			/* iOS already leaves an ~11px gap above its floating keyboard bar. */
+			/* iOS swallows taps in the band just above its floating keyboard bar
+			   (tasks s37, fjr): keep the composer 28px clear while the keyboard is up. */
 			@supports (-webkit-touch-callout: none) {
 				html.kb .Composer {
-					padding-bottom: 0;
+					padding-bottom: 28px;
 				}
 			}
 			.Composer > #notice:empty {
