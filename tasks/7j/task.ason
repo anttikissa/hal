@@ -21,7 +21,8 @@ The rule is measured, not assumed: perf.watch (common/perf.ts) runs a timer ever
 		'A forced paint stands in the history tail laid out with the real layout (folds, a call with its results) until it fills the screen, so the canonical repaint after the slices moves nothing on screen. Counting rows with bare itemRows counted every card open and painted a short tail with blank rows below it.',
 		'Invariant: slicing always finishes. A slice never stops between a call and its results, and the kept prefix remembers the item after it (History.next); otherwise the next slice laid out the last call again, forever when one call outlasted a slice.',
 		'tabs.list on a real home with 275 open tabs took 130 ms (server CPU, measured, JSC profile): 64% was includes() per tab on the tabs live-file proxy arrays, quadratic in tab count, and every session state event publishes it. It now copies open and attention into plain Sets and checks project trust once per cwd: 14 ms (estimated by repeating its per-tab work in the host).',
-		"Closing a tab built the full tab list three times (before, publish, notice). The close notice and update notices need only each tab's id and color: tabs.places reads cwd per tab and paints colors, so a close builds the full list once."
+		"Closing a tab built the full tab list three times (before, publish, notice). The close notice and update notices need only each tab's id and color: tabs.places reads cwd per tab and paints colors, so a close builds the full list once.",
+		'Before adding work to a per-item callback, calculate the cold cost for the full input, including work hidden in callees. A cache bounds repeat cost, not first-use cost. Separate selection from expensive preparation; a synchronous lookup must not trigger conversion.'
 	],
 	needs: ['te']
 }

@@ -3,15 +3,12 @@
 // each native tool call expanded into Hal's tool calls. Compaction sends
 // the same request with its messages rewritten, so the cache still hits.
 import type { Message, StreamEvent } from '../common/blocks.ts'
-import { tokenEstimates } from '../common/token-estimates.ts'
-import { blobs } from './blobs.ts'
 import { clock } from './clock.ts'
 import { historyInput } from './history-input.ts'
 import { imageFit } from './image-fit.ts'
 import { models } from './models.ts'
 import { nativeTool } from './native-tool.ts'
 import { promptCache } from './prompt-cache.ts'
-import { pruning } from './pruning.ts'
 import { sessions } from './sessions.ts'
 import { turns } from './turns.ts'
 import { bash } from './tools/bash.ts'
@@ -38,9 +35,6 @@ async function* stream(
 	})
 	if (rewrite) messages = rewrite(messages)
 	if (signal.aborted) return
-	let byteLimit = running.fitBytes ?? pruning.maxBytes(model)
-	let fit = running.fitBytes !== undefined || pruning.estimateBytes(id, messages, overhead, model) > byteLimit
-	let cap = fit ? imageFit.perImageCap(messages, byteLimit, tokenEstimates.characters(messages, overhead)) : undefined
 	for await (let event of turns.stream(
 		model,
 		{
@@ -48,11 +42,7 @@ async function* stream(
 			effort: running.effort,
 			messages,
 			tools: defs,
-			image: (blob, maxEdge, opts) =>
-				blobs.image(id, blob, maxEdge, {
-					...opts,
-					...(fit && { fit: true, maxBytes: opts?.maxBytes ? Math.min(opts.maxBytes, cap!) : cap }),
-				}),
+			image: await imageFit.prepare(id, model, messages, overhead, running.fitBytes, signal),
 			sessionId: id,
 			cacheId,
 		},

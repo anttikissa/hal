@@ -152,7 +152,7 @@ function estimateBytes(id: string, messages: Message[], overhead = 0, model?: st
 		for (let b of m.blocks) {
 			let list = b.type === 'image' ? [b] : b.type === 'tool_result' ? conversationBlocks.resultImages(b) : []
 			for (let image of list) {
-				let raw = imageFit.wireBytes(id, image.blob, model) || image.bytes || 0
+				let raw = image.bytes ?? imageFit.wireBytes(id, image.blob, model)
 				images += Math.ceil(raw / 3) * 4
 			}
 		}

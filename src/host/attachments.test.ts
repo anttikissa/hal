@@ -1,6 +1,8 @@
 // Attachments end to end on the host (task 2a): attach, the marker in a
 // prompt, history, provider bodies, and what clients see.
 
+import { imageFit } from './image-fit.ts'
+import { imageDimensions } from '../common/image-dimensions.ts'
 import { expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { attachments } from '../common/attachments.ts'
@@ -79,10 +81,13 @@ test('a png wider than 2576 px reaches Anthropic shrunk; the blob stays', async 
 		messages: [
 			{ role: 'user' as const, blocks: [{ type: 'image' as const, blob: stored.blob, mediaType: 'image/png' }] },
 		],
-		image: (blob: string, maxEdge?: number) => blobs.image(id, blob, maxEdge),
 	}
-	let sent = Buffer.from(anthropic.toMessages(req).at(-1).content[0].source.data, 'base64')
-	expect(sent.readUInt32BE(16)).toBe(2576)
+	let sent = Buffer.from(
+		anthropic.toMessages({ ...req, image: await imageFit.prepare(id, 'anthropic/test', req.messages, 0) }).at(-1)
+			.content[0].source.data,
+		'base64',
+	)
+	expect(imageDimensions.read(sent, 'image/webp')?.width).toBe(2576)
 	expect(blobs.read(id, stored.blob)!.bytes).toEqual(wide)
 })
 

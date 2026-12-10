@@ -31,7 +31,6 @@ import {
 } from 'fs'
 import { attachments, type Marker } from '../common/attachments.ts'
 import type { ImageBlock, UserBlock } from '../common/blocks.ts'
-import { imageFit, type ImageOptions } from './image-fit.ts'
 import { paths } from './paths.ts'
 
 export type Stored = { blob: string; mediaType: string; bytes: number; marker: string }
@@ -266,15 +265,9 @@ function text(sessionId: string, blob: string): string {
 	return found.bytes.toString('utf8')
 }
 
-// An image as a provider request sends it (image-fit.ts), cached in
-// sessions/<id>/shrunk/ so every request sends identical bytes.
-function image(
-	sessionId: string,
-	blob: string,
-	maxEdge = Infinity,
-	opts?: ImageOptions,
-): { mediaType: string; data: string } | undefined {
-	return imageFit.encode(sessionId, blob, maxEdge, opts)
+function image(id: string, blob: string) {
+	let found = blobs.read(id, blob)
+	return found && { mediaType: found.mediaType, data: found.bytes.toString('base64') }
 }
 
 // The blob a marker names, if it is this session's and of its kind. A

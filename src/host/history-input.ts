@@ -4,7 +4,6 @@ import { blocks, type DoneEvent, type ErrorEvent, type StreamEvent, type Thinkin
 import { modelNotices } from '../common/model-notices.ts'
 import { replay } from '../common/replay.ts'
 import { cacheMarker } from '../common/cache-marker.ts'
-import { tokenEstimates } from '../common/token-estimates.ts'
 import { blobs } from './blobs.ts'
 import { clients } from './clients.ts'
 import { config } from './config.ts'
@@ -84,17 +83,10 @@ async function* turn(
 		window: models.contextWindow(modelId),
 		model: modelId,
 	})
-	let byteLimit = pruning.maxBytes(modelId)
-	let fit = pruning.estimateBytes(id, messages, overhead, modelId) > byteLimit
-	let cap = fit ? imageFit.perImageCap(messages, byteLimit, tokenEstimates.characters(messages, overhead)) : undefined
 	let input = {
 		...opts,
 		messages,
-		image: (blob: string, maxEdge?: number, imageOpts?: Parameters<typeof blobs.image>[3]) =>
-			blobs.image(id, blob, maxEdge, {
-				...imageOpts,
-				...(fit && { fit: true, maxBytes: imageOpts?.maxBytes ? Math.min(imageOpts.maxBytes, cap!) : cap }),
-			}),
+		image: await imageFit.prepare(id, modelId, messages, overhead, undefined, signal),
 	}
 	let providerName = blocks.parseModelId(modelId)?.provider ?? modelId
 	let last: DoneEvent | ErrorEvent | undefined

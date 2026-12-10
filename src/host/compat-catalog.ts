@@ -36,6 +36,7 @@ function create(name: string): Provider {
 		))
 	let ep = compatCatalog.endpoints()[name]
 	let p: Provider = {
+		...(ep?.images === false && { imageProtocol: false as const }),
 		...(ep?.rotateAccounts !== undefined && { rotateAccounts: ep.rotateAccounts }),
 		request: (req) => load().request(req),
 		parse: (messages) => load().parse(messages),

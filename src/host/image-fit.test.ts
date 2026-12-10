@@ -1,5 +1,4 @@
-// Wire image fitting: lossless WebP for large PNGs on WebP-capable providers,
-// JPEG fallback for OpenAI-compatible servers, and tight byte-budget fitting.
+// Verify request image limits without changing the original files.
 
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'fs'
@@ -12,7 +11,6 @@ import { sessions } from './sessions.ts'
 
 let home = ''
 let priorHome = paths.state.home
-let priorMin = imageFit.losslessMinBytes
 
 function makePng(width: number, height: number, noisy = false): Buffer {
 	let chunk = (type: string, data: Buffer) => {
@@ -50,41 +48,21 @@ beforeEach(() => {
 
 afterEach(() => {
 	sessions.closeAll()
-	imageFit.losslessMinBytes = priorMin
 	if (priorHome === undefined) paths.state.home = undefined
 	else paths.state.home = priorHome
 	rmSync(home, { recursive: true, force: true })
 })
 
-test('large PNG encodes once as lossless WebP on WebP providers, keeps PNG on non-WebP, and fits to JPEG/WebP under cap', () => {
-	imageFit.losslessMinBytes = 10_000
+test('only a binding limit converts an original image', async () => {
 	let id = sessions.create({ cwd: home, model: 'anthropic/test' }).id
 	let png = makePng(240, 180, true)
-	expect(png.length).toBeGreaterThan(100_000)
-	let stored = blobs.store(id, 'image/png', png.toString('base64'))
-
-	// WebP-capable provider: lossless VP8L, smaller than original PNG, cached deterministically.
-	let first = blobs.image(id, stored.blob, 2576, { format: 'webp', maxBytes: imageFit.anthropicMaxBytes })!
-	expect(first.mediaType).toBe('image/webp')
-	let firstBytes = Buffer.from(first.data, 'base64')
-	expect(firstBytes.toString('ascii', 12, 16)).toBe('VP8L')
-	expect(firstBytes.length).toBeLessThan(png.length)
-	expect(blobs.image(id, stored.blob, 2576, { format: 'webp', maxBytes: imageFit.anthropicMaxBytes })).toEqual(first)
-	expect(imageFit.wireBytes(id, stored.blob, 'anthropic/test')).toBe(firstBytes.length)
-	// Original blob on disk is untouched.
-	expect(blobs.read(id, stored.blob)!.bytes).toEqual(png)
-
-	// Non-WebP provider (normal turn): keeps original PNG untouched.
-	let compat = blobs.image(id, stored.blob, Infinity, { format: 'jpeg' })!
-	expect(compat.mediaType).toBe('image/png')
-	expect(Buffer.from(compat.data, 'base64').equals(png)).toBe(true)
-
-	// Tight fit cap: WebP steps down to lossy WebP, non-WebP falls back to JPEG under the cap.
-	let tightWebp = blobs.image(id, stored.blob, 2576, { format: 'webp', fit: true, maxBytes: 15_000 })!
-	expect(tightWebp.mediaType).toBe('image/webp')
-	expect(Buffer.from(tightWebp.data, 'base64').length).toBeLessThanOrEqual(15_000)
-
-	let tightJpeg = blobs.image(id, stored.blob, Infinity, { format: 'jpeg', fit: true, maxBytes: 15_000 })!
-	expect(tightJpeg.mediaType).toBe('image/jpeg')
-	expect(Buffer.from(tightJpeg.data, 'base64').length).toBeLessThanOrEqual(15_000)
+	let { blob } = blobs.store(id, 'image/png', png.toString('base64'))
+	expect(await imageFit.prepareOne(id, blob, 2576, 3750000, 'webp')).toEqual(blobs.image(id, blob))
+	for (let format of ['webp', 'jpeg'] as const) {
+		let image = await imageFit.prepareOne(id, blob, Infinity, 15000, format)
+		expect(image?.mediaType).toBe('image/' + format)
+		expect(Buffer.from(image!.data, 'base64').length).toBeLessThanOrEqual(15000)
+		expect(await imageFit.prepareOne(id, blob, Infinity, 15000, format)).toEqual(image)
+	}
+	expect(blobs.read(id, blob)!.bytes).toEqual(png)
 })

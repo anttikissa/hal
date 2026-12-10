@@ -1,5 +1,5 @@
 {
-	version: 85,
+	version: 86,
 	changes: [
 		{
 			version: 2,
@@ -1654,6 +1654,29 @@
 					kind: 'compatible',
 					target: 'host/agy-quota.agyQuota',
 					description: 'Adds verifyUrl and verifyUrlFrom helpers for 403 verification links'
+				}
+			]
+		},
+		{
+			version: 86,
+			changes: [
+				{
+					kind: 'breaking',
+					target: 'host/provider.ProviderRequest.image',
+					description: 'Reads prepared data without sizing arguments',
+					port: 'Pass only the blob ID; declare the provider imageProtocol'
+				},
+				{
+					kind: 'breaking',
+					target: 'host/blobs.image',
+					description: 'Returns the original without conversion',
+					port: 'Await imageFit.prepareOne for an explicit edge or byte limit'
+				},
+				{
+					kind: 'breaking',
+					target: 'host/image-fit',
+					description: 'Replaces synchronous encode and fitting helpers',
+					port: 'Await prepare for a request or prepareOne for an individual blob'
 				}
 			]
 		}
