@@ -1,0 +1,12 @@
+{
+	title: 'IMAGE tool makes images for any model, with backend fallback',
+	spec: "The native tool has IMAGE { out?, size? } with the prompt in a block. Any model (Anthropic, OpenAI, agy, others) can call it; it is hidden from the prompt (inPrompt false) and listed by HELP. size is square (1024x1024), landscape (1536x1024) or portrait (1024x1536), default square; out defaults to /tmp/hal-image-<ms>.png, ~/ expands and relative paths resolve against the session cwd. On success it writes the file and returns 'Saved <out> (WxH) by <backend (account)>' with the image attached. Backends run in order, each skipping rate-limited accounts: (1) OpenAI Responses with the hosted image_generation tool and tool_choice, driven by gpt-6-luna through openai.request, so a ChatGPT sign-in uses the Codex endpoint and an API key uses the API; a 429 or rate/usage-limit failure records the openai account limit shared with chat; (2) Antigravity: a throwaway agy acp process per account (--gemini-dir for file logins) asked to save the image to a temp path, else the newest image in its brain/<sessionId>/ dir; quota text (agy banner or the subagent's RESOURCE_EXHAUSTED 'reset after 1h2m3s') records an image-only limit keyed 'agy/image <account>'. When every backend fails, the tool returns one error listing each backend's reason and the earliest known reset in the session's timezone. No configuration through environment variables. Files: src/host/tools/image.ts, src/host/tools/image.test.ts.",
+	status: 'done',
+	notes: [
+		'Live: the Codex endpoint accepts the hosted image_generation tool with gpt-6-luna on a ChatGPT sign-in; a call took 35-45 s. The item reports quality low. It once ignored size landscape (gave 1086x1448), so the prompt also names the size.',
+		"agy delegates images to its image-generator subagent; quota arrives as text ('Individual quota reached ... Resets in', or RESOURCE_EXHAUSTED 'reset after 1h56m57s'). agy -p lacks --gemini-dir, so the tool uses ACP. The ACP session id names the brain dir where images land. The agy path is verified only with a fake agyRun: every account was out of image quota on 2026-12-10.",
+		'The API-key path is verified only against the fake server; no OpenAI API key was available.',
+		'Live fallback error seen: OpenAI HTTP 500 overloaded, then each agy account rate limited, with First reset 17:33.'
+	],
+	needs: ['xbp', 'wf']
+}

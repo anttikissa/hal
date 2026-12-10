@@ -3,7 +3,6 @@
 // refreshes the stored subscription data without a model turn.
 import { agyAccounts } from './agy-accounts.ts'
 import { agyQuota } from './agy-quota.ts'
-import { anthropicSdkUsage } from './anthropic-sdk-usage.ts'
 import { auth, jwtClaims, type Kind } from './auth.ts'
 import { clients } from './clients.ts'
 import { clock } from './clock.ts'
@@ -153,6 +152,8 @@ async function refresh(kind: Kind, account: Account): Promise<string | undefined
 	let email: string | undefined
 	let plan: string | undefined
 	if (kind === 'anthropic') {
+		// Loaded on use: the SDK module pulls in the Anthropic adapter.
+		let { anthropicSdkUsage } = await import('./anthropic-sdk-usage.ts')
 		let res = await anthropicSdkUsage.fetchUsage(paths.claudeSdkDir(account.entry.claudeSdk))
 		windows = res.windows
 		plan = res.plan
