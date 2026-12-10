@@ -6,7 +6,8 @@
 		'Live: the Codex endpoint accepts the hosted image_generation tool with gpt-6-luna on a ChatGPT sign-in; a call took 35-45 s. The item reports quality low. It once ignored size landscape (gave 1086x1448), so the prompt also names the size.',
 		"agy delegates images to its image-generator subagent; quota arrives as text ('Individual quota reached ... Resets in', or RESOURCE_EXHAUSTED 'reset after 1h56m57s'). agy -p lacks --gemini-dir, so the tool uses ACP. The ACP session id names the brain dir where images land. The agy path is verified only with a fake agyRun: every account was out of image quota on 2026-12-10.",
 		'The API-key path is verified only against the fake server; no OpenAI API key was available.',
-		'Live fallback error seen: OpenAI HTTP 500 overloaded, then each agy account rate limited, with First reset 17:33.'
+		'Live fallback error seen: OpenAI HTTP 500 overloaded, then each agy account rate limited, with First reset 17:33.',
+		"Live 2026-12-10: an OpenAI API key made a landscape image at exactly 1536x1024 through api.openai.com in 39 s, so the API path honors size; the earlier note's 'API-key path untested' no longer holds."
 	],
 	needs: ['xbp', 'wf']
 }
