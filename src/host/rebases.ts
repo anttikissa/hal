@@ -26,7 +26,13 @@ function apply(
 	id: string,
 	plan: RebasePlan,
 	expectedBase = plan.base,
-	options: { boundary?: boolean; transition?: string; continuing?: boolean; quiet?: boolean } = {},
+	options: {
+		boundary?: boolean
+		transition?: string
+		continuing?: boolean
+		quiet?: boolean
+		unfinished?: boolean
+	} = {},
 ): HistoryRecord {
 	let raw = history.readSync(id)
 	if ((!options.boundary && (states.busy(status.stateOf(id)) || history.state.running.has(id))) || forms.open(raw))
@@ -61,7 +67,9 @@ function apply(
 	let pausing =
 		!options.continuing &&
 		!history.state.running.has(id) &&
-		(state.type === 'running' || state.type === 'blocked' || (state.type === 'idle' && unanswered))
+		(state.type === 'running' ||
+			state.type === 'blocked' ||
+			(state.type === 'idle' && (unanswered || options.unfinished)))
 	let pause = pausing ? history.append(id, { type: 'turn_end', status: 'paused', usage: {} }) : undefined
 	if (pause && projected) projected.records.push(pause)
 	if (!history.state.running.has(id)) status.state.states.delete(id)

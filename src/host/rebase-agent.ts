@@ -133,12 +133,7 @@ function continuation(
 	return 'unfinished'
 }
 
-function continuePrompt(
-	id: string,
-	paused = false,
-	reason = rebaseAgent.continuation(history.readSync(id), undefined, paused),
-): void {
-	if (paused || turns.state.running.has(id) || !reason) return
+function continuePrompt(id: string): void {
 	let refused = prompts.resume(id)
 	if (refused) throw new Error(refused)
 }

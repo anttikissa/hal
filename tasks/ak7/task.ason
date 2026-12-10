@@ -1,0 +1,10 @@
+{
+	title: 'Keep rebase success separate from resume',
+	spec: 'Web and terminal editor Apply acknowledge a saved history rewrite even if automatic continuation fails; show the full continuation error separately in the transcript. A retained completion marker for a removed final reply must not keep an exposed unfinished turn idle. Persist a pause before committing an editor rewrite that exposes such a turn, then resume normally unless paused or new prompts are queued.',
+	status: 'done',
+	notes: [
+		'Reproduced through rebase-apply: removing the final reply but keeping earlier commentary and the completed turn_end wrote the new history, then prompts.resume rejected the idle state. Use the same planned continuation for the pause marker, report and resume decision.'
+	],
+	needs: ['svt'],
+	foldInto: ['svt']
+}

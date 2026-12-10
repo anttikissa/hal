@@ -172,6 +172,25 @@ test('waiting cross-session messages can be dropped from the todo and stay gone 
 	expect(b.views.get(id)?.inbox).toMatchObject([{ text: 'waiting message', from: 'other-session' }])
 })
 
+test('editor Apply succeeds and resumes when dropping the final reply exposes unfinished commentary', async () => {
+	let a = client(),
+		id = created(a)
+	history.submit(id, 'task')
+	history.append(id, { type: 'assistant', block: { type: 'text', text: 'commentary' } })
+	let reply = history.append(id, { type: 'assistant', block: { type: 'text', text: 'final reply' } })
+	history.append(id, { type: 'turn_end', status: 'completed', usage: {} })
+	a.conn.send({ type: 'submit', sessionId: id, text: '/rebase' })
+	await until(() => a.of('rebase-plan').length)
+	let { base } = a.of('rebase-plan')[0].snapshot
+	a.conn.send({ type: 'rebase-apply', sessionId: id, base, plan: { base, drop: [reply.n], edit: [] } })
+	expect(a.of('rebase-result').at(-1)).toMatchObject({ ok: true, text: 'History rewritten.' })
+	await until(() => calls.length === 1)
+	expect(JSON.stringify(calls[0]!.input.messages)).toContain('commentary')
+	expect(JSON.stringify(calls[0]!.input.messages)).not.toContain('final reply')
+	calls[0]!.push({ type: 'done', reason: 'end' })
+	await until(() => a.of('turn-end').length)
+})
+
 test('paused rebase leaving an unanswered prompt clears cached idle state and Enter can resume after restart', async () => {
 	let a = client(),
 		id = created(a)

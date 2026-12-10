@@ -71,16 +71,18 @@ function apply(c: Command & { type: 'rebase-apply' }): string {
 		throw new Error('Rebase queue lines must be prompts, not slash commands.')
 	plan = { ...plan, edit: plan.edit.filter((e) => snapshot.rows.find((row) => row.editN === e.n)?.text !== e.text) }
 	let sums = rebaseRows.totals(snapshot, plan)
-	let continuation = agent.continuation(history.readSync(c.sessionId), plan, c.paused)
+	let continuation = agent.continuation(history.readSync(c.sessionId), plan)
 	if (plan.drop.length || plan.edit.length) {
 		// Generate before writing: a diff failure must not partially apply the rebase.
 		let report = (require('./rebase-report.ts') as typeof import('./rebase-report.ts')).rebaseReport.text(
 			snapshot,
 			plan,
 			c.paused,
-			continuation,
+			c.paused || queue.length ? undefined : continuation,
 		)
-		rebases.apply(c.sessionId, { ...plan, base: current.base }, current.base)
+		rebases.apply(c.sessionId, { ...plan, base: current.base }, current.base, {
+			unfinished: continuation === 'unfinished',
+		})
 		rebasePlans.broadcast(c.sessionId, sums.cacheFrom ?? c.base)
 		slash.output(c.sessionId, report)
 	}
@@ -88,7 +90,17 @@ function apply(c: Command & { type: 'rebase-apply' }): string {
 		let refused = prompts.submit(c.sessionId, text, undefined, i > 0 ? 'queue' : 'steer')
 		if (refused) throw new Error(refused)
 	}
-	if (!queue.length && (plan.drop.length || plan.edit.length)) agent.continuePrompt(c.sessionId, c.paused, continuation)
+	if (!queue.length && !c.paused && continuation && (plan.drop.length || plan.edit.length)) {
+		try {
+			agent.continuePrompt(c.sessionId)
+		} catch (error) {
+			slash.output(
+				c.sessionId,
+				`Rebase applied; could not continue: ${error instanceof Error ? error.message : String(error)}`,
+				true,
+			)
+		}
+	}
 	return plan.drop.length || plan.edit.length
 		? `History rewritten.${queue.length ? ` Queued ${queue.length} prompts.` : ''}`
 		: queue.length
