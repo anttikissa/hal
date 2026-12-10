@@ -111,10 +111,14 @@ export const look: Look = {
 		jobsFg: [colors.fgL, colors.fgC, 320],
 	}),
 	// Project colors (task 22), CSS --p0..--p7: one L and C, hues spread
-	// with a single cyan; the display clips what is out of its gamut.
+	// with a single cyan; p3 matches Hal's reply amber, and the display
+	// clips what is out of its gamut.
 	project: (): Style =>
 		Object.fromEntries(
-			[327.5, 7.5, 47.5, 87.5, 127.5, 195, 247.5, 287.5].map((h, i) => [`p${i}`, [0.778, 0.225, h] as Oklch]),
+			[327.5, 7.5, 47.5, null, 127.5, 195, 247.5, 287.5].map((h, i) => [
+				`p${i}`,
+				h === null ? colors.halHome().fg! : ([0.778, 0.225, h] as Oklch),
+			]),
 		),
 	// Dim tints of the project colors for a notice's background (task
 	// qm): p0Bg..p7Bg, each the hue of its p0..p7.
