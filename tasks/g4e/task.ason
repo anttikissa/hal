@@ -1,0 +1,12 @@
+{
+	title: 'Show actual sync changes and only reversible exclusions',
+	spec: `In the remote terminal sync review, each choice for two existing copies previews the actual change from the receiving computer’s current copy to the outcome. A merge previews each computer that changes, under its name. A manual merge previews sending the current local snapshot; answering still reads the local file at that time. A shared line is not marked as changed merely because the files lack a common version. The merge algorithm and the one-sided copy/delete prompts stay unchanged. Supersedes the combined preview of changes since the shared version in b81.
+
+Only an explicit local .syncignore entry can trigger a Sync again choice. A plugin that is unavailable or has not loaded yet is not a user decision and must not trigger that choice. Portability checks still apply to transfers. Browser support is unchanged.`,
+	status: 'done',
+	notes: [
+		'A copy writes the file and records its history before the plugin watcher has loaded it. The immediate comparison can therefore report a portability exclusion. Use the explicit ignore list for reversible review choices and leave the transfer gate intact.'
+	],
+	needs: ['b81', 'w0h'],
+	foldInto: ['b81']
+}

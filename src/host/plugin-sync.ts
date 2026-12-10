@@ -55,10 +55,14 @@ function dir(): string {
 	return st.dir
 }
 
+function explicitlyIgnored(): string[] {
+	let path = join(pluginSync.dir(), '.syncignore')
+	return existsSync(path) ? [...new Set(pluginSyncWire.ignoreList(readFileSync(path, 'utf8')))] : []
+}
+
 // Names in plugins/.syncignore and nonportable plugins; none if absent.
 function ignored(): string[] {
-	let path = join(pluginSync.dir(), '.syncignore')
-	let ignored = existsSync(path) ? pluginSyncWire.ignoreList(readFileSync(path, 'utf8')) : []
+	let ignored = pluginSync.explicitlyIgnored()
 	for (let file of pluginHistory.state.heads.keys()) {
 		if (!pluginSyncWire.isPlugin(file)) continue
 		if (file.startsWith('personal/') && !pluginHistory.state.personal) {
@@ -209,6 +213,7 @@ export const pluginSync = {
 	sha,
 	home,
 	dir,
+	explicitlyIgnored,
 	ignored,
 	portable,
 	headOf,

@@ -164,7 +164,7 @@ test('startup shows a count and one notice, never focus; Never sync drops a file
 	expect(readFileSync(join(client.dir, '.syncignore'), 'utf8')).toBe('keys.ts\n')
 	expect(read(server, 'keys.ts')).toBeUndefined()
 	expect(shown.at(-1)).toBe('Files differ (1) — /sync')
-	expect(next.ask.fields[0].outcomes.join('\n')).toContain('```combined-diff\n')
+	expect(next.ask.fields[0].outcomes.join('\n')).toContain('```diff\n')
 	expect(next.ask.text).toBe('Sync theme.ts?')
 
 	// Escape (no answer) is Not now: the file waits for the next /sync,
@@ -177,26 +177,41 @@ test('startup shows a count and one notice, never focus; Never sync drops a file
 	expect(again.ask.text).toBe('Sync keys.ts?')
 })
 
+test('copying a portable plugin does not offer to resume sync before the loader sees it', async () => {
+	let text = 'export const portable = true\n'
+	put(server, 'keys.ts', text)
+	let first = await step()
+	expect(first.ask.text).toBe('Sync keys.ts?')
+
+	let done = await step({ choice: 'Copy here' })
+	expect(read(client, 'keys.ts')).toBe(text)
+	expect(client.files.has(join(client.dir, 'keys.ts'))).toBe(false)
+	expect(pluginSyncClient.state.excluded).toEqual([{ file: 'keys.ts', by: 'client' }])
+	expect(done.ask).toBeUndefined()
+})
+
 test('a stale answer writes nothing and asks about the revised versions', async () => {
-	put(server, 'theme.ts', 'export const portable = true // light')
-	put(client, 'theme.ts', 'export const portable = true // dark')
+	let shared = 'Unchanged setting\nOther shared lines\nexport const portable = true\n'
+	put(server, 'theme.ts', shared + 'light\n')
+	put(client, 'theme.ts', shared + 'dark\n')
 	await pluginSyncClient.compare()
 	await step()
-	put(server, 'theme.ts', 'export const portable = true // solarized')
+	put(server, 'theme.ts', shared + 'solarized\n')
 	let again = await step({ choice: "Use example.com's copy" })
 	expect(again.say).toContain('changed on the server since it was compared; nothing was written')
-	expect(read(server, 'theme.ts')).toBe('export const portable = true // solarized')
-	// Taking the server's copy previews its changes and this computer's
-	// discarded ones as deleted rows, under a legend of only the marks shown.
+	expect(read(server, 'theme.ts')).toBe(shared + 'solarized\n')
 	let field = again.ask.fields[0]
 	let preview = field.outcomes[field.options.indexOf("Use example.com's copy")]
-	expect(preview).toContain("'s changes are discarded.")
-	expect(preview).toContain("'s addition, discarded\n + example.com added\n\n")
-	expect(preview).toContain('\n- export const portable = true // dark\n +export const portable = true // solarized')
+	expect(preview).toContain('\n export const portable = true\n-dark\n+solarized\n')
+	expect(preview).not.toContain('Unchanged setting')
+	expect(preview).not.toContain('Changes on **example.com**:')
+	let manual = field.outcomes[field.options.indexOf('I merged it myself')]
+	expect(manual).toContain('Changes on **example.com**:')
+	expect(manual).toContain('\n-solarized\n+dark\n')
 
 	let done = await step({ choice: "Use example.com's copy" })
 	expect(done.say).toContain('for theme.ts:')
-	expect(read(client, 'theme.ts')).toBe('export const portable = true // solarized')
+	expect(read(client, 'theme.ts')).toBe(shared + 'solarized\n')
 	expect(done.say).toContain('Synced files match example.com.')
 	expect(done.ask).toBeUndefined()
 	expect(shown.at(-1)).toBeUndefined()
@@ -212,6 +227,11 @@ test('changes on both sides merge, or wait beside the file to be merged by hand'
 	expect(q.say).toContain('Both have changes to **notes.ts**; they merge cleanly.')
 	expect(q.ask.fields[0].options[0]).toBe('Use both changes')
 	expect(q.ask.fields[0].initial).toBe(0)
+	let [here, there] = q.ask.fields[0].outcomes[0].split('Changes on **example.com**:')
+	expect(here).toContain('\n-e\n+E\n')
+	expect(here).not.toContain('\n+A\n')
+	expect(there).toContain('\n-a\n+A\n')
+	expect(there).not.toContain('\n+E\n')
 	await step({ choice: q.ask.fields[0].options[0] })
 	expect(read(client, 'notes.ts')).toBe('A\nb\nc\nd\nE\n')
 	expect(read(server, 'notes.ts')).toBe('A\nb\nc\nd\nE\n')

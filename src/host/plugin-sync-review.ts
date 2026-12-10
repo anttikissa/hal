@@ -164,44 +164,17 @@ function describe(d: Discrepancy, texts: Texts): { say: string; ask: Form; asked
 		let { client = '', server = '', base } = texts
 		let m = (merged =
 			file === 'config.ason' ? configSync.combine(base, client, server) : textDiff.merge(base ?? '', client, server))
-		// Each computer's changes since the version both share: git diff -c
-		// of the base against both copies, its signs flipped so + is what
-		// that computer added. Column 0 is this computer, column 1 the host.
-		let flip = (row: string) => row.replace(/^[-+ ]{2}/, (m) => m.replace(/[-+]/g, (c) => (c === '+' ? '-' : '+')))
-		let rows = textDiff
-			.combined(base ?? '', client, server)
-			.split('\n')
-			.map(flip)
-		// Taking one copy undoes the other computer's changes: its column's
-		// marks flip, so a line it added shows as deleted. Lines both made
-		// stay as they are.
-		let undo = (col: number) =>
-			rows.map((r) =>
-				r === '…' || r[col] === ' ' || r[col] === r[1 - col]
-					? r
-					: Object.assign([...r], { [col]: r[col] === '+' ? '-' : '+' }).join(''),
-			)
-		// A choice's preview under a legend of the marks shown, each in the
-		// colors of the computer that made the change.
-		let preview = (shown: string[], undone?: number) => {
-			let legend = [me(), host()].flatMap((name, col) =>
-				(['+', '-'] as const).flatMap((mark) => {
-					let text =
-						col !== undone
-							? `${name} ${mark === '+' ? 'added' : 'deleted'}`
-							: `${name}'s ${mark === '+' ? 'deletion, undone' : 'addition, discarded'}`
-					return shown.some((r) => r[col] === mark) ? [`${' '.repeat(col)}${mark}${' '.repeat(2 - col)}${text}`] : []
-				}),
-			)
-			return legend.length ? `\n\n${diffs.fence([...legend, '', ...shown].join('\n'), 'combined-diff')}` : ''
+		let preview = (name: string, before: string, after: string) => {
+			let changes = textDiff.text(before, after)
+			return changes ? `\n\nChanges on **${name}**:\n\n${diffs.fence(changes)}` : ''
 		}
-		let discards = (col: number, name: string) =>
-			rows.some((r) => r !== '…' && r[col] !== ' ') ? ` **${name}**'s changes are discarded.` : ''
+		let toClient = preview(me(), client, server)
+		let toServer = preview(host(), server, client)
 		if (m.conflicts)
 			options.push([
 				'I merged it myself',
 				'mine',
-				`${where(file)} on **${me()}**, as it is when you answer, goes to **${host()}**. ${kept}${preview(rows)}`,
+				`${where(file)} on **${me()}**, as it is when you answer, goes to **${host()}**. ${kept}${toServer}`,
 			])
 		else {
 			let ff: Action = m.text === server ? 'server' : m.text === client ? 'client' : 'merge'
@@ -211,20 +184,18 @@ function describe(d: Discrepancy, texts: Texts): { say: string; ask: Form; asked
 					: ff === 'server'
 						? [`Use ${host()}'s changes`, `**${me()}** gets the changes on **${host()}**.`]
 						: [`Use ${me()}'s changes`, `**${host()}** gets the changes on **${me()}**.`]
-			options.push([label, ff, `${outcome} ${kept}${preview(rows)}`])
+			let changes =
+				ff === 'merge'
+					? preview(me(), client, m.text) + preview(host(), server, m.text)
+					: ff === 'server'
+						? toClient
+						: toServer
+			options.push([label, ff, `${outcome} ${kept}${changes}`])
 		}
 		if (m.conflicts || m.text !== server)
-			options.push([
-				`Use ${host()}'s copy`,
-				'server',
-				`**${me()}** gets the copy on **${host()}**.${discards(0, me())} ${kept}${preview(undo(0), 0)}`,
-			])
+			options.push([`Use ${host()}'s copy`, 'server', `**${me()}** gets the copy on **${host()}**. ${kept}${toClient}`])
 		if (m.conflicts || m.text !== client)
-			options.push([
-				`Use ${me()}'s copy`,
-				'client',
-				`**${host()}** gets the copy on **${me()}**.${discards(1, host())} ${kept}${preview(undo(1), 1)}`,
-			])
+			options.push([`Use ${me()}'s copy`, 'client', `**${host()}** gets the copy on **${me()}**. ${kept}${toServer}`])
 		say = [intro(d, texts, m), [shared(texts), side(d, 'client', texts), side(d, 'server', texts)].join('\n')].join(
 			'\n\n',
 		)
@@ -268,7 +239,7 @@ function resume(files: string[]): { ask: Form; asked: Asked } {
 	let options = files.map((f) => `Sync ${f} again`)
 	return {
 		ask: {
-			text: `**${me()}** never syncs ${files.join(', ')}. Sync one again?`,
+			text: `Sync an excluded file on ${me()} again?`,
 			fields: [{ type: 'choice', name: 'choice', options: [...options, DONE], initial: options.length }],
 			skip: true,
 		},
@@ -357,8 +328,8 @@ async function review(session: string, answers?: Answers): Promise<void> {
 				skipped.length ? `Skipped for now: ${skipped.join(', ')}. /sync asks again.` : `Synced files match ${host()}.`,
 			)
 			let theirs = st.excluded.filter((x) => x.by !== 'client').map((x) => x.file)
-			if (theirs.length) said.push(`**${host()}** never syncs ${theirs.join(', ')}.`)
-			let mine = st.excluded.filter((x) => x.by !== 'server').map((x) => x.file)
+			if (theirs.length) said.push(`Excluded from sync on **${host()}**: ${theirs.join(', ')}.`)
+			let mine = st.same ? [] : pluginSync.explicitlyIgnored()
 			if (mine.length && asked?.skip !== DONE) {
 				let q = resume(mine)
 				ask = q.ask
