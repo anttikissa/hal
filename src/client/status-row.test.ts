@@ -70,6 +70,47 @@ test('the context is a heat-colored percentage of the window', () => {
 	).toBe('0/200k (0%)')
 })
 
+test('narrowing drops files and context, then shortens the name, never showing a bare id for a named session', () => {
+	let rich: StatusInfo = {
+		...info,
+		id: '29-hup',
+		name: 'HELLO: Crumb seed README',
+		cwd: '/Users/me/sync/app-boilerplate',
+		stats: { ...info.stats, files: 27 },
+	}
+	// 1 column narrower than the full left side: drops files, keeps full name and context.
+	let withFiles =
+		'29-hup: HELLO: Crumb seed README · ~/sync/app-boilerplate · Opus 5.5 high ⣄ · 27 files · 87k/1000k (9%)'
+	let noFiles = text(rich, strings.visLen(withFiles) - 1)
+	expect(noFiles).toContain('29-hup: HELLO: Crumb seed README')
+	expect(noFiles).toContain('87k/1000k (9%)')
+	expect(noFiles).not.toContain('27 files')
+
+	// Narrower than name + cwd + model + context: drops context, keeps full name.
+	let noContext = text(rich, 80)
+	expect(noContext).toContain('29-hup: HELLO: Crumb seed README')
+	expect(noContext).not.toContain('87k/1000k')
+
+	// Narrower than full name + cwd + model: shortens name with ellipsis instead of hiding it.
+	let clipped = text(rich, 68)
+	expect(clipped).toContain('29-hup: HELLO:')
+	expect(clipped).toContain('…')
+	expect(strings.visLen(clipped)).toBeLessThanOrEqual(68)
+
+	// Long cwd crowds out name: splits space between shortened name and start-truncated cwd.
+	let longCwd = text({ ...rich, cwd: '/Users/me/sync/very-long-workspace-folder-name/packages/web' }, 78)
+	expect(longCwd).toContain('HELLO:')
+	expect(longCwd).toContain('/packages/web')
+	expect(strings.visLen(longCwd)).toBeLessThanOrEqual(78)
+
+	// At no width does a named session render a bare id without its name.
+	for (let cols = 140; cols > 10; cols--) {
+		let row = text(rich, cols)
+		expect(strings.visLen(row)).toBeLessThanOrEqual(cols)
+		if (row.includes('29-hup')) expect(row).toContain('29-hup: ')
+	}
+})
+
 test('the painted row fits the terminal and ends its color', () => {
 	let row = statusRow.row(info, 60)
 	expect(strings.visLen(row)).toBeLessThanOrEqual(60)

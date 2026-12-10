@@ -3,8 +3,10 @@
 // session id (and its name), the cwd, the model and the context used.
 // Right-aligned: this process's role (or the remote host) and the
 // subscription account's usage windows, after any differing portable
-// plugins (task b81). When the row is too narrow, the right parts go
-// from the end, then cwd and model share the space. Pure.
+// plugins (task b81). When the row is too narrow, right parts drop from
+// the end, then files, context and untrusted drop before shortening the
+// session name (never showing a bare id for a named session), then cwd
+// and model share the remaining space. Pure.
 
 import { settings } from '../common/settings.ts'
 import { titles } from '../common/titles.ts'
@@ -126,9 +128,28 @@ function clip(parts: Part[], max: number): Part[] {
 	return out
 }
 
+// The last `max` columns of `part`, with a leading '…' when cut.
+function startClip(part: Part, max: number): Part {
+	let w = width([part])
+	return w <= max ? part : { ...part, text: '…' + strings.sliceVisual(part.text, w - max + 1, w) }
+}
+
+// A named session clipped to `max` columns, with or without its id prefix.
+function clipName(info: StatusInfo, namePart: Part, max: number, withId: boolean): Part[] | undefined {
+	let prefix = withId ? `${info.id}: ` : ''
+	let suffix = info.autoclose ? ' ↧' : ''
+	let room = max - strings.visLen(prefix) - strings.visLen(suffix)
+	let clean = ansi.clean(info.name!)
+	let need = Math.min(strings.visLen(clean), withId ? 6 : 2)
+	if (room < need) return undefined
+	let text = strings.clipVisual(clean, room) + suffix
+	return withId ? [{ text: prefix }, { ...namePart, text }] : [{ ...namePart, text }]
+}
+
 // The row's parts in `cols` columns of content: the left, a gap, and
 // as many right groups as fit beside the whole left, at least one
-// column apart; compact rows retain the cwd, model and budget.
+// column apart; narrower rows shed secondary facts and shorten the
+// session name before compacting cwd and model (preserving budget).
 function fit(info: StatusInfo, cols: number): Part[] {
 	let groups = statusRow.right(info)
 	// The official model name if the whole row fits, else the short one.
@@ -138,20 +159,44 @@ function fit(info: StatusInfo, cols: number): Part[] {
 	if (!groups.length) {
 		if (width(l) <= cols) return l
 		let short = statusRow.left(info, false)
-		let cwd = short[1]![0]!
-		let model = short[2]!
-		let head = join([[{ text: info.id }], [cwd], model])
-		if (width(head) <= cols) return head
-		head = join([[cwd], model])
-		if (width(head) <= cols) return head
+		let [session, cwdGroup, model] = short as [Part[], Part[], Part[]]
+		let hasFiles = Boolean(info.stats?.files)
+		let context = short[hasFiles ? 4 : 3]
+		if (hasFiles && context) {
+			let next = join([session, cwdGroup, model, context])
+			if (width(next) <= cols) return next
+		}
+		if (cwdGroup.length > 1) {
+			let noExtras = join([session, cwdGroup, model])
+			if (width(noExtras) <= cols) return noExtras
+		}
+		let cwd = cwdGroup[0]!
+		let base = join([session, [cwd], model])
+		if (width(base) <= cols) return base
+		let rest = join([[cwd], model])
+		if (info.name) {
+			let room = cols - width(rest) - SEP.length
+			let named = clipName(info, session[1]!, room, true)
+			if (named) return join([named, [cwd], model])
+			let avail = cols - width(model) - SEP.length * 2
+			let pathCap = Math.floor(avail / 2)
+			if (avail >= 16 && width([cwd]) > pathCap) {
+				let shortPath = startClip(cwd, pathCap)
+				let splitRoom = avail - width([shortPath])
+				let splitNamed = clipName(info, session[1]!, splitRoom, true) ?? clipName(info, session[1]!, splitRoom, false)
+				if (splitNamed) return join([splitNamed, [shortPath], model])
+			}
+			let nameOnly = clipName(info, session[1]!, room, false)
+			if (nameOnly) return join([nameOnly, [cwd], model])
+		} else {
+			let head = join([[{ text: info.id }], [cwd], model])
+			if (width(head) <= cols) return head
+		}
+		if (width(rest) <= cols) return rest
 		let budget = model.at(-1)!
 		let room = Math.max(1, cols - width([budget]) - SEP.length)
 		let pathRoom = Math.min(width([cwd]), Math.max(1, Math.floor(room / 2)))
-		let pathWidth = width([cwd])
-		let path = {
-			...cwd,
-			text: pathWidth <= pathRoom ? cwd.text : '…' + strings.sliceVisual(cwd.text, pathWidth - pathRoom + 1, pathWidth),
-		}
+		let path = startClip(cwd, pathRoom)
 		if (cols <= width([budget]) + SEP.length) return clip([path], cols)
 		return join([[path], [...clip([model[0]!], room - pathRoom), budget]])
 	}
