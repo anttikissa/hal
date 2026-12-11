@@ -151,9 +151,9 @@ async function deliver(s: Subscription, message: string): Promise<string | undef
 	return `The push service refused it (${res.status}).`
 }
 
-async function notify(id: string, name: string, line: string): Promise<void> {
+async function notify(id: string, name: string, line: string, block?: string): Promise<void> {
 	if (!settings.push()) return
-	let message = JSON.stringify({ id, title: name.slice(0, 80), body: line.slice(0, 120) })
+	let message = JSON.stringify({ id, block, title: name.slice(0, 80), body: line.slice(0, 120) })
 	let all = push.store().subscriptions.slice(),
 		sent = 0
 	for (let s of all) {

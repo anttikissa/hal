@@ -127,7 +127,7 @@ function deliver(
 	noticeHistory.record({ session: id, name, kind: k, line, ...source })
 	let watching = all.filter(present)
 	if (!watching.length)
-		return void push.notify(id, name, pushText).catch((e: any) => diag.log(`push: ${e?.message ?? e}`))
+		return void push.notify(id, name, pushText, source.block).catch((e: any) => diag.log(`push: ${e?.message ?? e}`))
 	let notice: NoticeEvent = { type: 'notice', session: id, name, kind: k, line }
 	// Mid-turn lines stack, each for its full time; a turn's end or question
 	// replaces only that session's previous end or question.

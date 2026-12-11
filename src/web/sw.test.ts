@@ -51,6 +51,12 @@ test('push validates session ids strictly and rejects non-session paths and cros
 	expect(sw.shown[0]!.opts.body).toBe('done')
 	expect(sw.shown[0]!.opts.data).toEqual({ id: '25-new', url: '/25-new' })
 
+	await sw.dispatch('push', { data: { json: () => ({ id: '25-new', block: '42' }) } })
+	let opts = sw.shown.at(-1)!.opts
+	expect(opts.navigate).toBe('https://example.com/25-new#42')
+	await sw.dispatch('notificationclick', { notification: { data: opts.data, close() {} } })
+	expect(sw.opened).toEqual([opts.navigate])
+
 	for (let bad of ['login', '25-NEW', '../secret', 'https://evil.example/25-new']) {
 		await sw.dispatch('push', { data: { json: () => ({ id: bad }) } })
 		expect(sw.shown.at(-1)!.opts.data).toEqual({ id: '', url: '/' })

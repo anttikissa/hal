@@ -39,6 +39,8 @@ self.addEventListener('push', (event) => {
 		data = event.data?.json() ?? {}
 	} catch {}
 	let id = validId(data.id)
+	let block = typeof data.block === 'string' && /^\d+$/.test(data.block) ? data.block : ''
+	let url = id ? `/${id}${block ? `#${block}` : ''}` : '/'
 	let title = typeof data.title === 'string' ? data.title : 'Hal'
 	let body = typeof data.body === 'string' ? data.body : 'Needs attention'
 	event.waitUntil(
@@ -46,7 +48,8 @@ self.addEventListener('push', (event) => {
 			body,
 			icon: '/icon-192.png',
 			badge: '/icon-192.png',
-			data: { id, url: id ? `/${id}` : '/' },
+			...(id ? { navigate: new URL(url, self.location.origin).href } : {}),
+			data: { id, url },
 		}),
 	)
 })
@@ -55,6 +58,8 @@ self.addEventListener('notificationclick', (event) => {
 	event.notification.close()
 	let id = validId(event.notification.data?.id) || sessionFromUrl(event.notification.data?.url)
 	let target = new URL(id ? `/${id}` : '/', self.location.origin).href
+	let saved = sameOriginUrl(event.notification.data?.url)
+	if (id && saved?.pathname === `/${id}` && /^#\d+$/.test(saved.hash)) target += saved.hash
 	event.waitUntil(
 		(async () => {
 			let windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
