@@ -38,6 +38,9 @@ function select(input: string, ids: string[]): string | undefined {
 }
 
 export const modelAliases = {
-	families: { openai: 'sol', gpt: 'sol', anthropic: 'opus', claude: 'opus', gemini: 'neon' } as Record<string, string>,
+	families: { openai: 'astra', gpt: 'astra', anthropic: 'opus', claude: 'opus', gemini: 'neon' } as Record<
+		string,
+		string
+	>,
 	select,
 }

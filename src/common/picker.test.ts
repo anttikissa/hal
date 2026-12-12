@@ -30,7 +30,7 @@ test('whole words rank above parts of words', () => {
 })
 
 const key = (k: string, text?: string): Key => (text === undefined ? { key: k } : { key: k, text })
-const tree = [...ids, 'openai/gpt-6-terra', 'openai/gpt-6-sol', 'openai/gpt-5.5', 'openrouter/moonshotai/kimi-k2']
+const tree = [...ids, 'openai/gpt-6-terra', 'openai/gpt-6-astra', 'openai/gpt-5.5', 'openrouter/moonshotai/kimi-k2']
 function type(st: ReturnType<typeof picker.open>, s: string) {
 	for (let c of s) st = picker.step(st, key(c, c), tree).state
 	return st
@@ -54,7 +54,7 @@ test('the picker opens as a tree on the current model, its categories open', () 
 	expect(st.title).toContain('anthropic/claude-sonnet-4-5')
 	expect(st.items.map((r) => r.trim().split('  ')[0])).toEqual([
 		'▶ hal',
-		'▶ openai (default: gpt-6-sol)',
+		'▶ openai (default: gpt-6-astra)',
 		'▼ anthropic (default: claude-opus-5-5)',
 		'▶ opus (default: claude-opus-5-5)',
 		'✓ anthropic/claude-sonnet-4-5',
@@ -68,7 +68,7 @@ test('typing a family selects its category, and Enter there picks its default', 
 	let st = picker.open('hal/intro', tree)
 	let gpt = type(st, 'gp')
 	expect(selected(gpt)).toMatch(/^▼ gpt/)
-	expect(enter(gpt)).toBe('/model openai/gpt-6-sol')
+	expect(enter(gpt)).toBe('/model openai/gpt-6-astra')
 	let opus = type(st, 'opus')
 	expect(selected(opus)).toMatch(/^▼ opus/)
 	expect(enter(opus)).toBe('/model anthropic/claude-opus-5-5')
@@ -102,8 +102,8 @@ test('right opens a category, left closes it or moves from a closed category to 
 	st = press(press(st, key('up')), key('right'))
 	expect(st.items.map((r) => r.trim().split('  ')[0])).toEqual([
 		'▶ hal',
-		'▼ openai (default: gpt-6-sol)',
-		'▶ gpt (default: gpt-6-sol)',
+		'▼ openai (default: gpt-6-astra)',
+		'▶ gpt (default: gpt-6-astra)',
 		'▶ anthropic (default: claude-opus-5-5)',
 		'▶ openrouter',
 	])
@@ -135,7 +135,7 @@ test('families go most capable first, and equal matches select an alias model, e
 	let gpt = rows(st)
 		.filter((r) => r.includes('openai/gpt-'))
 		.map((r) => r.split('openai/')[1])
-	expect(gpt).toEqual(['gpt-6-sol', 'gpt-6-terra', 'gpt-6-luna', 'gpt-5.5'])
+	expect(gpt).toEqual(['gpt-6-astra', 'gpt-6-terra', 'gpt-6-luna', 'gpt-5.5'])
 	expect(enter(picker.step(st, key('c', 'clau'), all).state)).toBe('/model anthropic/claude-opus-5-5')
 	expect(enter(picker.step(st, key('s', 'sonnet 5'), all).state)).toBe('/model anthropic/claude-sonnet-5')
 })
@@ -293,11 +293,11 @@ test('effort drafts clamp on leaves, preserve tags and filtering, keep row ident
 // Exercise navigation, not just refilter: Up/Down used to move the
 // cursor without updating the help, title or effort marker (task r7r).
 test('moving rows keeps hints, effort, names and category defaults tied to the highlighted choice', () => {
-	let gpt = 'openai/gpt-6.1-sol',
+	let gpt = 'openai/gpt-6-astra',
 		opus = 'anthropic/claude-opus-5-5',
 		haiku = 'anthropic/claude-haiku-4-5-20251001'
-	let all = [gpt, 'openai/gpt-6-astra', opus, 'anthropic/claude-opus-5', haiku]
-	let names = { [gpt]: 'GPT-6.1 Sol', [opus]: 'Claude Opus 5.5', [haiku]: 'Claude Haiku 4.5' }
+	let all = [gpt, 'openai/gpt-6.1-sol', opus, 'anthropic/claude-opus-5', haiku]
+	let names = { [gpt]: 'GPT-6 Astra', [opus]: 'Claude Opus 5.5', [haiku]: 'Claude Haiku 4.5' }
 	let capabilities: Record<string, EffortCapability> = {
 		[gpt]: { levels: ['low', 'medium', 'high'], default: 'medium' },
 		[opus]: { levels: ['low', 'medium', 'high'], default: 'medium' },
@@ -329,7 +329,7 @@ test('moving rows keeps hints, effort, names and category defaults tied to the h
 	// The closed provider still tells you what Enter picks.
 	while (st.selected > 0) move('up')
 	expect(chosen().path).toBe('openai')
-	expect(st.items[st.selected]).toContain('(default: gpt-6.1-sol)')
+	expect(st.items[st.selected]).toContain('(default: gpt-6-astra)')
 	expect(st.title).toBe(`Model: ${gpt}:high`)
 	expect(st.hint).toContain('enter: pick default')
 	expect(enter(st)).toBe(`/model ${gpt}:high`)

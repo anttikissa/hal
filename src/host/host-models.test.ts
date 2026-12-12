@@ -118,7 +118,7 @@ test('versioned GPT aliases complete and select their own generation', () => {
 			at: Date.now(),
 			ids: ['openai/gpt-6.1-sol', 'openai/gpt-6-astra', 'openai/gpt-6-sol'],
 		})
-		expect(models.resolve('gpt').id).toBe('openai/gpt-6.1-sol')
+		expect(models.resolve('gpt').id).toBe('openai/gpt-6-astra')
 		expect(models.resolve('gpt6.1').id).toBe('openai/gpt-6.1-sol')
 		expect(models.resolve('gpt6').id).toBe('openai/gpt-6-sol')
 		expect(models.resolve('gpt-6.1').id).toBe('openai/gpt-6.1-sol')
@@ -131,13 +131,8 @@ test('versioned GPT aliases complete and select their own generation', () => {
 		expect(c.of('completions').at(-1)).toMatchObject({ items: ['/model astra'], descriptions: ['openai/gpt-6-astra'] })
 		c.conn.send({ type: 'complete', sessionId: id, text: '/model gpt' })
 		let reply = c.of('completions').at(-1)
-		expect(reply.items).toEqual(['/model gpt', '/model gpt-6.1', '/model gpt-6', '/model openai/gpt-6-astra'])
-		expect(reply.descriptions).toEqual([
-			'openai/gpt-6.1-sol',
-			'openai/gpt-6.1-sol',
-			'openai/gpt-6-sol',
-			'openai/gpt-6-astra',
-		])
+		expect(reply.items).toEqual(['/model gpt', '/model gpt-6.1', '/model gpt-6'])
+		expect(reply.descriptions).toEqual(['openai/gpt-6-astra', 'openai/gpt-6.1-sol', 'openai/gpt-6-sol'])
 	} finally {
 		if (saved === undefined) delete process.env.OPENAI_API_KEY
 		else process.env.OPENAI_API_KEY = saved
@@ -174,8 +169,8 @@ test('family aliases and picker defaults advance versions without changing prefe
 		}
 		cache()
 		let targets = {
-			gpt: ids[0]!,
-			openai: ids[0]!,
+			gpt: ids[1]!,
+			openai: ids[1]!,
 			sol: ids[0]!,
 			astra: ids[1]!,
 			luna: ids[2]!,
@@ -197,21 +192,20 @@ test('family aliases and picker defaults advance versions without changing prefe
 		cache()
 		targets = {
 			...targets,
-			gpt: ids.at(-1)!,
-			openai: ids.at(-1)!,
 			sol: ids.at(-1)!,
 			haiku: 'anthropic/claude-haiku-5-5',
 			fable: 'anthropic/claude-fable-5-2',
 		}
 		choices(targets)
 		ids.push(
-			'openai/gpt-6.10-sol',
-			'openai/gpt-7-sol-mini',
+			'openai/gpt-6.10-astra',
+			'openai/gpt-7-astra-mini',
 			'anthropic/claude-haiku-5-5-20261013',
 			'anthropic/claude-fable-6-20261013',
 		)
 		cache()
-		choices({ ...targets, gpt: 'openai/gpt-6.10-sol', openai: 'openai/gpt-6.10-sol', sol: 'openai/gpt-6.10-sol' })
+		let astra = 'openai/gpt-6.10-astra'
+		choices({ ...targets, gpt: astra, openai: astra, astra })
 		expect(models.resolve('gpt-6.1').id).toBe('openai/gpt-6.1-sol')
 		expect(models.resolve('fable5.1').id).toBe('anthropic/claude-fable-5-1')
 		for (let id of ids) expect(models.resolve(id).id).toBe(id)

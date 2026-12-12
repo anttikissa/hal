@@ -19,6 +19,7 @@ test('qualifiers preserve exact colon ids, parse only final effort, snap missing
 		'ollama/qwen3:8b',
 		'openrouter/vendor/model:free',
 		'openai/gpt-6-sol',
+		'openai/gpt-6-astra',
 		'anthropic/claude-opus-5-5',
 		'openrouter/vendor/model:high',
 	]
@@ -27,7 +28,7 @@ test('qualifiers preserve exact colon ids, parse only final effort, snap missing
 		expect(models.selection('openrouter/vendor/model:high')).toEqual({ id: 'openrouter/vendor/model:high' })
 		expect(models.selection('openrouter/vendor/model:free:default')).toEqual({ id: 'openrouter/vendor/model:free' })
 		expect(models.selection('openai/gpt-6-sol:max')).toEqual({ id: 'openai/gpt-6-sol', effort: 'max' })
-		expect(models.selection('gpt:high')).toEqual({ id: 'openai/gpt-6-sol', effort: 'high' })
+		expect(models.selection('gpt:high')).toEqual({ id: 'openai/gpt-6-astra', effort: 'high' })
 		// Nearest by rank, ties rounding up; every snap is said.
 		expect(models.selection('opus:none')).toMatchObject({ effort: 'low', note: expect.stringContaining('none → low') })
 		expect(models.selection('openai/gpt-5.5:max')).toMatchObject({ effort: 'xhigh' })
