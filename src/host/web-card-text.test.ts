@@ -313,12 +313,13 @@ browserTest('foreground and background Bash share header status without losing o
 			let headers = await b.evaluate(
 				`Array.from(document.querySelectorAll('.Card > .CardHeader'), h => ({ status: h.querySelector('.side > .status:not(.line-count)').textContent, beforeLink: h.querySelector('.side > .status ~ .link') !== null, fits: h.closest('.Card').scrollWidth <= h.closest('.Card').clientWidth, exit: h.querySelector('.exit').textContent }))`,
 			)
-			expect(headers.map((h: any) => h.status)).toEqual(['(exit 1, 2.7s)', '(exit 1, 1 line)'])
+			expect(headers.map((h: any) => h.status)).toEqual(['(exit 1, 2.7s)', '(exit 1)'])
 			expect(headers.every((h: any) => h.beforeLink && h.fits && h.exit === 'exit 1')).toBe(true)
 		}
 		await b.evaluate(`document.querySelector('.Card.tool .mark').click()`)
 		expect(await b.evaluate(`document.querySelector('main').textContent`)).not.toContain('[exit 1]')
 		expect(await b.evaluate(`document.querySelector('.result-text').textContent`)).toContain('Foreground output')
+		await b.evaluate(`document.querySelector('.Card.background-result .mark').click()`)
 		expect(await b.evaluate(`document.querySelector('.Card.background-result .content').textContent`)).toBe(
 			'Background output',
 		)
@@ -326,7 +327,7 @@ browserTest('foreground and background Bash share header status without losing o
 			'#t1',
 		)
 		expect(await b.evaluate(`document.querySelector('.Card.background-result .label').textContent`)).toBe(
-			'Output of t1: printf example',
+			'Output of t1',
 		)
 		expect(
 			await b.evaluate(

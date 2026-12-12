@@ -37,7 +37,6 @@ export type Look = {
 	fold?: Verbosity
 	result?: Keyed & { type: 'tool-result' }
 	call?: { key: string; name: string; title?: string; ts?: string }
-	background?: Keyed & { type: 'tool' }
 	wait?: (string | { href: string; text: string })[]
 	streamRows?: number
 	pad?: boolean
@@ -182,11 +181,9 @@ function itemLines(
 		// A prompt card gets its padding rows from frame.itemRows.
 		case 'prompt':
 			if (bashResult.background(item)) {
-				let command = look.background?.input.command
 				let ref = bashResult.background(item)!,
 					href = session && transcript.href(session, ref)
-				let title = typeof command === 'string' ? `${titles.who(item)}: ${command}` : titles.who(item)!
-				let text = titles.stamp(item.ts, ansi.clean(title))
+				let text = titles.stamp(item.ts, ansi.clean(titles.who(item)!))
 				let head = (fold === 'short' ? [strings.clipVisual(text, hw)] : ansi.wrap(text, hw)).map((line) =>
 					ansi.heading(
 						href ? `\x1b]8;;${ansi.webUrl(href)}\x07${line}${ansi.LINK_OFF}` : line,

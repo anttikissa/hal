@@ -54,7 +54,6 @@ function layout(view: View, cols: number, deadline = Infinity, save = true, scre
 	let streaming = items.findLast((item) => item.type !== 'question' || item.id !== view.form?.id)
 	let calls = new Map<string, string>()
 	let toolCalls = new Map<string, NonNullable<Look['call']>>()
-	let backgroundCalls: Map<string, Item & { type: 'tool' }> | undefined
 	let callFolds = new Map<string, Verbosity>()
 	let formCursor: Frame['cursor'] | undefined
 	let tick: Past['tick']
@@ -141,13 +140,6 @@ function layout(view: View, cols: number, deadline = Infinity, save = true, scre
 		} else if (item.type === 'tool-result') {
 			look.call = toolCalls.get(item.id)
 			if (look.call) look.style = itemView.itemStyle(item, look.call.name)
-		}
-		let background = bashResult.background(item)
-		if (background) {
-			backgroundCalls ??= new Map(
-				src.flatMap((i) => (i.type === 'tool' && i.name === 'bash' ? [[i.key, i] as const] : [])),
-			)
-			look.background = backgroundCalls.get(background.replace(/^t/, ''))
 		}
 		if (item.type === 'question' && view.form?.id === item.id) {
 			let { inner, mark } = itemView.place(item, cols, session, itemView.itemStyle(item)) // its id, like every block's

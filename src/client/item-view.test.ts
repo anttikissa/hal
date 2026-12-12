@@ -135,7 +135,7 @@ test('a short result card never exceeds the short rows, title included', () => {
 	settings.state.raw = {}
 })
 
-test('background successes collapse, failures stay open, and thinking and SEND keep their controls', () => {
+test('background results start short, and thinking and SEND keep their controls', () => {
 	for (let label of ['bash #t19', 'bash b123abc']) {
 		let item = {
 			type: 'prompt' as const,
@@ -149,9 +149,9 @@ test('background successes collapse, failures stay open, and thinking and SEND k
 			itemView.itemLines(item, 100, false, undefined, undefined, undefined, [], { fold: 'long' }).join('\n'),
 		).toContain('last')
 		expect(itemView.receipt(item)).toBe('')
-		for (let output of ['[exit 1]\nfirst\n\nlast', '[timed out]\nfirst\n\nlast']) {
-			let failed = { ...item, text: output }
-			expect(itemView.itemLines(failed, 100).map(Bun.stripANSI)).toContain('last')
+		for (let status of ['[exit 1]', '[timed out]']) {
+			let failed = { ...item, text: item.text.replace('[exit 0]', status) }
+			expect(itemView.itemLines(failed, 100).join('\n')).not.toContain('first')
 		}
 		let spaced = { ...item, text: '[exit 0]\nfirst\n\nsecond\n\nthird\nlast' }
 		expect(

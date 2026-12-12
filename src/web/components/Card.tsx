@@ -73,10 +73,6 @@ export function Card(props: {
 	let bash = () =>
 		!!bashResult.background(props.row.item) || (props.row.item.type === 'tool' && props.row.item.name === 'bash')
 	let background = () => !!bashResult.background(props.row.item)
-	let backgroundCommand = () => {
-		let command = props.row.call?.input.command
-		return typeof command === 'string' ? command : undefined
-	}
 	let resultTime = () => (props.row.result ? titles.resultTime(props.row.item.ts, props.row.result.ts) : '')
 	// Short or long (task hyt): as the session starts its kind, until a
 	// click, /toggle or Ctrl-O switches it; a call fails with its result.
@@ -184,8 +180,7 @@ export function Card(props: {
 	let headsWho = () => props.row.item.type === 'prompt' && !props.row.item.summary && expanded()
 	let head = () => {
 		let item = props.row.item
-		if (background())
-			return backgroundCommand() === undefined ? titles.who(item) : `${titles.who(item)}: ${backgroundCommand()}`
+		if (background()) return titles.who(item)
 		if (item.type === 'thinking') {
 			let first = expanded()
 				? ''
@@ -315,14 +310,7 @@ export function Card(props: {
 	)
 	let canToggle = () => blockToggle.toggles(props.row.item) || props.row.note !== undefined || closable()
 	let headerLabel = () => {
-		if (background())
-			return backgroundCommand() === undefined ? (
-				who()
-			) : (
-				<>
-					{who()}: {backgroundCommand()}
-				</>
-			)
+		if (background()) return who()
 		if (isChange()) return unstamp(changes()[0]?.text ?? '')
 		if (props.row.note !== undefined)
 			return (

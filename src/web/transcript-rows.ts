@@ -3,7 +3,6 @@
 // background jobs still running. Transcript.tsx keys cards by them.
 // Tasks: dz, w5, rk, 16.
 
-import { bashResult } from '../common/bash-result.ts'
 import { inbox, type InboxItem } from '../common/inbox.ts'
 import { promptChanges } from '../common/prompt-changes.ts'
 import { transcript, type Item } from '../common/transcript.ts'
@@ -21,7 +20,6 @@ export type Row = {
 	at: number
 	key: string
 	result?: Item & { type: 'tool-result' }
-	call?: Item & { type: 'tool' }
 	pending?: true
 	waiting?: true
 	note?: string
@@ -31,7 +29,6 @@ export type Row = {
 function rows(items: Item[], sent: Record<string, string> = {}, before: Row[] = []): Row[] {
 	let out: Row[] = []
 	let calls = new Map<string, Row>()
-	let keyedCalls = new Map<string, Item & { type: 'tool' }>()
 	items = promptChanges.group(items)
 	for (let [at, item] of items.entries()) {
 		if (item.type === 'turn-end' && item.status === 'completed') continue
@@ -44,21 +41,14 @@ function rows(items: Item[], sent: Record<string, string> = {}, before: Row[] = 
 			continue
 		}
 		let row: Row = { item, at, key: sent[item.key] ?? item.key }
-		let background = bashResult.background(item)
-		if (background) row.call = keyedCalls.get(background.replace(/^t/, ''))
-		if (item.type === 'tool') {
-			calls.set(item.id, row)
-			keyedCalls.set(item.key, item)
-		}
+		if (item.type === 'tool') calls.set(item.id, row)
 		out.push(row)
 	}
 	if (!before.length) return out
 	let previous = new Map(before.map((row) => [row.key, row]))
 	let next = out.map((row) => {
 		let old = previous.get(row.key)
-		return old && old.item === row.item && old.result === row.result && old.call === row.call && old.at === row.at
-			? old
-			: row
+		return old && old.item === row.item && old.result === row.result && old.at === row.at ? old : row
 	})
 	return next.length === before.length && next.every((row, i) => row === before[i]) ? before : next
 }

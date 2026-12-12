@@ -69,8 +69,6 @@ function failed(
 // How `item` starts. A message queued for the turn end is its queue
 // card's one row.
 function initial(item: Shown, blocks?: SessionMeta['blocks'], failed = false): Verbosity {
-	if (item.type === 'prompt' && bashResult.background(item))
-		return bashResult.exit(item.text) === 'exit 0' ? 'short' : 'long'
 	if (item.type === 'prompt' && item.waiting && item.delivery === 'after-turn') return 'short'
 	let k = card.kind(item, failed)
 	return k ? card.verbosity(k, blocks) : 'long'
