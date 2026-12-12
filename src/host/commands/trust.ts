@@ -23,9 +23,9 @@ function overview(cwd: string, own?: string | false): string {
 				: decided === undefined
 					? 'undecided'
 					: decided
-						? Object.hasOwn(projectContext.file().projects, root)
-							? 'trusted'
-							: 'trusted (Hal itself)'
+						? !Object.hasOwn(projectContext.file().projects, root) && projectContext.isHal(root)
+							? 'trusted (Hal itself)'
+							: 'trusted'
 						: 'not trusted'
 	let lines = [`This project: ${root}: ${state}${content.length ? ` (${content.join(', ')})` : ''}`]
 	let remembered = Object.entries(projectContext.file().projects)

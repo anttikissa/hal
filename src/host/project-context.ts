@@ -1,6 +1,6 @@
 // Keeps project instructions and plugins behind one remembered trust decision.
 // A session may override it: hal -p -d trusts its project, --no-trust none.
-import { existsSync, mkdirSync, readdirSync, realpathSync } from 'fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync } from 'fs'
 import { relative, resolve } from 'path'
 import type { Answers, Form } from '../common/forms.ts'
 import { liveFiles } from './live-file.ts'
@@ -45,7 +45,27 @@ function root(cwd: string): string {
 // already change its code. trustAllProjects trusts every root.
 function decision(root: string): boolean | undefined {
 	if (settings.trustAllProjects()) return true
-	return projectContext.file().projects[root] ?? (projectContext.isHal(root) || undefined)
+	let projects = projectContext.file().projects
+	if (Object.hasOwn(projects, root)) return projects[root]
+	if (projectContext.isHal(root)) return true
+	let main = projectContext.worktreeMain(root)
+	if (main && (projects[main] ?? projectContext.isHal(main))) return true
+}
+
+function worktreeMain(root: string): string | undefined {
+	let marker = root + '/.git'
+	if (!lstatSync(marker, { throwIfNoEntry: false })?.isFile()) return
+	try {
+		let link = readFileSync(marker, 'utf8').trimEnd()
+		if (!link.startsWith('gitdir: ')) return
+		let admin = realpathSync(resolve(root, link.slice(8)))
+		let main = /^(.*)\/\.git\/worktrees\/[^/]+$/.exec(admin)?.[1]
+		if (!main) return
+		let back = readFileSync(admin + '/gitdir', 'utf8').trimEnd()
+		if (realpathSync(resolve(admin, back)) === marker) return main
+	} catch {
+		return undefined
+	}
 }
 
 function isHal(root: string): boolean {
@@ -212,6 +232,7 @@ export const projectContext = {
 	root,
 	allowed,
 	decision,
+	worktreeMain,
 	isHal,
 	decide,
 	forget,

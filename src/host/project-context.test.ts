@@ -160,6 +160,29 @@ test("Hal's own source is trusted without asking until the user decides otherwis
 	expect(projectContext.allowed(hal)).toBe(false)
 })
 
+test('only registered worktrees inherit main checkout trust, subject to local decisions', () => {
+	let main = realpathSync(project())
+	let admin = `${main}/.git/worktrees/topic`
+	let work = `${realpathSync(testHome())}/topic`
+	mkdirSync(admin, { recursive: true })
+	mkdirSync(work)
+	writeFileSync(`${work}/AGENTS.md`, 'WORKTREE INSTRUCTION')
+	writeFileSync(`${work}/.git`, `gitdir: ${admin}\n`)
+	writeFileSync(`${admin}/gitdir`, `${work}/.git\n`)
+	expect(projectContext.question(work)).toBeDefined()
+	projectContext.decide(main, true)
+	expect(projectContext.question(work)).toBeUndefined()
+	expect(systemPrompt.agents(work)).toContain('WORKTREE INSTRUCTION')
+	writeFileSync(`${main}/sub/.git`, `gitdir: ${admin}\n`)
+	expect(projectContext.allowed(`${main}/sub`)).toBe(false)
+	projectContext.decide(work, false)
+	expect(projectContext.allowed(work)).toBe(false)
+	projectContext.forget(work)
+	expect(projectContext.allowed(work)).toBe(true)
+	projectContext.decide(main, false)
+	expect(projectContext.allowed(work)).toBe(false)
+})
+
 test('trusted repo ancestors apply to nested cwd, not nested Git projects or unrelated non-Git children', () => {
 	let root = project()
 	projectContext.decide(root, true)
