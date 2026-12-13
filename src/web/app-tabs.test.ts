@@ -11,6 +11,25 @@ import { useApp, alt, fx, message, meta, press, snapOf, snapshot, tab, tabsEvent
 
 useApp()
 
+test('Command arrows navigate only from the empty Mac message box', () => {
+	const original = router.traverse
+	const moves: number[] = []
+	router.traverse = (delta) => moves.push(delta)
+	try {
+		const cmd = { metaKey: true }
+		expect(press('ArrowLeft', message(''), cmd)).toBe(true)
+		expect(press('ArrowRight', message(''), cmd)).toBe(true)
+		expect(press('ArrowLeft', message('draft'), cmd)).toBe(false)
+		expect(press('ArrowRight', message(' '), cmd)).toBe(false)
+		expect(press('ArrowLeft', { kind: 'field' }, cmd)).toBe(false)
+		tabs.mac = () => false
+		expect(press('ArrowLeft', message(''), cmd)).toBe(false)
+		expect(moves).toEqual([-1, 1])
+	} finally {
+		router.traverse = original
+	}
+})
+
 test('a block address resumes even a closed session, retaining its hash and history entry', () => {
 	fx.address = 'http://h/2-bbb#5'
 	fx.history = [fx.address]

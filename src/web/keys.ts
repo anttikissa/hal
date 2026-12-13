@@ -29,6 +29,7 @@ import { attach, type Pasted } from './attach.ts'
 import { editor, type Splice } from './editor.ts'
 import { editPrompt } from './edit-prompt.ts'
 import { tabs } from './tabs.ts'
+import { router } from './router.ts'
 import { view } from './view.ts'
 import { commandList } from '../common/commands/list.ts'
 import { find } from './find.ts'
@@ -267,6 +268,18 @@ function key(e: KeyInput, target: Target): boolean {
 		if (e.key === 'Enter' && target.kind === 'other') return send(e)
 		if (target.kind === 'field' || !typing(e) || (target.kind === 'button' && e.key === ' ')) return false
 		keys.insert(e.key)
+		return true
+	}
+	if (
+		!target.text &&
+		e.metaKey &&
+		!e.shiftKey &&
+		!e.ctrlKey &&
+		!e.altKey &&
+		(e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+		tabs.mac()
+	) {
+		router.traverse(e.key === 'ArrowLeft' ? -1 : 1)
 		return true
 	}
 	let sel =

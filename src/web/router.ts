@@ -94,4 +94,16 @@ function go(id: string, replace: boolean, block?: string): void {
 	router.write(`${router.format(id)}${url.search}${block ? `#${block}` : ''}`, replace)
 }
 
-export const router = { href, write, store, parse, changes, changesHref, isApp, format, pick, go }
+export const router = {
+	href,
+	write,
+	traverse: (delta: number) => history.go(delta),
+	store,
+	parse,
+	changes,
+	changesHref,
+	isApp,
+	format,
+	pick,
+	go,
+}
