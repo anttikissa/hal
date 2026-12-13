@@ -246,16 +246,26 @@ test('a tab wants attention when its turn ends until a client has seen it', asyn
 	calls[0]!.push({ type: 'done', reason: 'end' })
 	await until(() => tab().attention)
 	expect(tab().state.type).toBe('idle')
-	send(b, { type: 'tab-seen', sessionId: x })
-	expect(tabsOf(a)!.find((t) => t.id === x)!.attention).toBeUndefined()
+	expect(typeof tab().attentionAt).toBe('number')
+	let recordedAt = tab().attentionAt!
+	restartHost()
+	let c = client()
+	expect(tabsOf(c)!.find((t) => t.id === x)!.attentionAt).toBe(recordedAt)
+	send(c, { type: 'tab-seen', sessionId: x })
+	expect(tabsOf(c)!.find((t) => t.id === x)!.attention).toBeUndefined()
+	expect(tabsOf(c)!.find((t) => t.id === x)!.attentionAt).toBeUndefined()
 })
 
-test('tab question metadata accepts known kinds and rejects other wire values', () => {
+test('tab question and attentionAt metadata accept valid values and reject invalid wire values', () => {
 	let tab = { id: 'x', name: 'x', cwd: '/' }
 	for (let question of [undefined, 'ordinary', 'approval'])
 		expect(eventCheck.invalidEvent({ type: 'tabs', tabs: [{ ...tab, question }] })).toBeUndefined()
 	for (let question of [true, 'danger', {}])
 		expect(eventCheck.invalidEvent({ type: 'tabs', tabs: [{ ...tab, question }] })).toBe('tabs: invalid question kind')
+	for (let attentionAt of [undefined, 0, Date.now()])
+		expect(eventCheck.invalidEvent({ type: 'tabs', tabs: [{ ...tab, attentionAt }] })).toBeUndefined()
+	for (let attentionAt of [-1, Number.NaN, 'now', true])
+		expect(eventCheck.invalidEvent({ type: 'tabs', tabs: [{ ...tab, attentionAt }] })).toBe('tabs: invalid attentionAt')
 })
 
 test('final questions stay distinct from unread completions through viewing and restart, until answered', async () => {

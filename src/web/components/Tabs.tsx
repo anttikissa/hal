@@ -3,15 +3,17 @@
 // phones and desktop — a card-tinted title header (with new-tab on fine
 // pointers and the list/count button) over a full-width scrollable
 // number rail. Project color is a bottom LED bar on rail tabs and a 3px
-// left bar on the active header and list rows; status is a separate
-// round dot (pulsing while working, hollow while paused) so project and
-// status colors never overlap. The count at the right opens the full
-// list and dots when an offscreen tab waits. Terminal paging stays in
-// common/tab-pages.ts. Tab links retain native Cmd- and middle-click
-// behavior, and native link drags; a drag dropped on the strip
-// reorders the tabs.
+// left bar on the active header and list rows; status uses unified
+// geometric SVG marks anchored beside the tab number (gradual saturated
+// green circle + <1h ripple for finished, pulsating amber for working,
+// hollow gray for paused, blue pie-clock for retrying, and bare bold
+// yellow ?/! and red × for attention/error) with always-on short ages.
+// The count at the right opens the full list and marks when an offscreen
+// tab waits. Terminal paging stays in common/tab-pages.ts. Tab links
+// retain native Cmd- and middle-click behavior, and native link drags;
+// a drag dropped on the strip reorders the tabs.
 
-import { createEffect, createMemo, createSignal, flush, For, onSettled, Show, untrack } from 'solid-js'
+import { createEffect, createMemo, createSignal, flush, For, onCleanup, onSettled, Show, untrack } from 'solid-js'
 import { home } from '../../common/home.ts'
 import { settings } from '../../common/settings.ts'
 import type { Tab } from '../../common/protocol.ts'
@@ -24,77 +26,19 @@ import { diagnostics } from '../diagnostics.ts'
 import { touchDebug } from '../touch-debug.ts'
 import { find } from '../find.ts'
 import { Icon } from './Icon.tsx'
+import { ageInfo, HeadMark, Marker, MarkSvg, sheetStateText, URGENT_KINDS } from './TabMark.tsx'
 
 // A tab's width, for drag autoscroll.
-const CELL = 44
-// Marks that wait for you, most urgent first: they dot the count.
-const WAITS: MarkKind[] = ['failed', 'approval', 'blocked', 'asking', 'done']
+const CELL = 52
+// Marks that wait for you, most urgent first: they mark the count.
+const WAITS: MarkKind[] = ['failed', 'approval', 'blocked', 'asking', 'retrying', 'done']
+type SheetFilter = 'all' | 'recent' | 'attention'
 
 // Project color and matching card tint from the host theme.
 const projectVars = (tab: Tab | undefined) =>
 	tab?.color === undefined
 		? undefined
 		: { '--project': `var(--p${tab.color})`, '--project-bg': `var(--p${tab.color}-bg)` }
-
-// Lock every blinking tab indicator to the same 2s wall-clock phase.
-function syncBlink(el: HTMLElement): number {
-	return requestAnimationFrame(() => {
-		for (let animation of el.getAnimations()) animation.startTime = performance.now() - (Date.now() % 2000)
-	})
-}
-
-// A round status dot: pulsing while working, hollow while paused, solid
-// while waiting for the user.
-function Marker(props: { mark: Mark | undefined }) {
-	let marker!: HTMLSpanElement
-	// A memo: an effect reruns whenever its source does, equal or not,
-	// and the mark is a new object with each tabs event.
-	let blinking = createMemo(() => props.mark?.blinks && props.mark.kind)
-	createEffect(blinking, (blinking) => {
-		if (!blinking) return
-		let frame = syncBlink(marker)
-		return () => cancelAnimationFrame(frame)
-	})
-	return (
-		<span
-			ref={(e) => (marker = e)}
-			class={[
-				'marker',
-				...(props.mark
-					? [props.mark.kind, ...(props.mark.blinks ? ['blink'] : []), ...(props.mark.jobs ? ['with-jobs'] : [])]
-					: []),
-			]}
-			role={props.mark ? 'img' : undefined}
-			aria-label={props.mark?.label}
-		/>
-	)
-}
-
-function HeadMark(props: { mark: Mark }) {
-	let el!: HTMLSpanElement
-	let blinking = createMemo(() => props.mark.blinks && props.mark.kind)
-	createEffect(blinking, (blinking) => {
-		if (!blinking) return
-		let frame = syncBlink(el)
-		return () => cancelAnimationFrame(frame)
-	})
-	return (
-		<span class={['head-mark', props.mark.blinks && 'blinking']} aria-hidden="true">
-			<span
-				ref={(e) => (el = e)}
-				class={[
-					'head-dot',
-					props.mark.kind,
-					...(props.mark.blinks ? ['blink'] : []),
-					...(props.mark.jobs ? ['with-jobs'] : []),
-				]}
-			/>
-			<span class="head-state">
-				{props.mark.jobs && props.mark.kind === 'working' ? 'working + jobs' : props.mark.kind}
-			</span>
-		</span>
-	)
-}
 
 // A plain left click shows the tab here; anything else is the browser's.
 function click(e: MouseEvent, id: string, then?: () => void): void {
@@ -107,6 +51,7 @@ function click(e: MouseEvent, id: string, then?: () => void): void {
 function Link(props: {
 	tab: Tab
 	n: number
+	now: number
 	shown: boolean
 	name: boolean
 	dir?: boolean
@@ -114,7 +59,9 @@ function Link(props: {
 	onPick?: () => void
 	firstCard?: () => void
 }) {
-	let mark = () => tabMark.mark(props.tab)
+	let mark = () => tabMark.mark(props.tab, props.now)
+	let age = () => ageInfo(props.tab, mark(), props.now)
+	let rstate = () => (props.name ? sheetStateText(props.tab, mark(), props.now) : undefined)
 	return (
 		<a
 			href={router.format(props.tab.id)}
@@ -133,12 +80,45 @@ function Link(props: {
 				} else click(e, props.tab.id, props.onPick)
 			}}
 		>
-			<span class="face">
-				<span class="n">{props.n}</span>
-				<Marker mark={mark()} />
-				{props.name && <span class="name">{props.tab.name}</span>}
-				{props.dir && <span class="dir">{home.short(props.tab.cwd)}</span>}
-			</span>
+			<Show
+				when={props.name}
+				fallback={
+					<span class="face">
+						<span class="n-wrap">
+							<span class="n">{props.n}</span>
+							<Marker mark={mark()} ripple />
+						</span>
+						<Show
+							when={age()}
+							fallback={
+								<span class="age empty" aria-hidden="true">
+									.
+								</span>
+							}
+						>
+							{(a) => (
+								<span class="age" style={a().color ? { color: a().color } : undefined}>
+									{a().text}
+								</span>
+							)}
+						</Show>
+					</span>
+				}
+			>
+				<span class="face">
+					<span class="n">{props.n}</span>
+					<Marker mark={mark()} />
+					<span class="name">{props.tab.name}</span>
+					<Show when={rstate()}>
+						{(s) => (
+							<span class="rstate" style={s().color ? { color: s().color } : undefined}>
+								{s().text}
+							</span>
+						)}
+					</Show>
+					{props.dir && <span class="dir">{home.short(props.tab.cwd)}</span>}
+				</span>
+			</Show>
 		</a>
 	)
 }
@@ -147,12 +127,26 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 	let [touchProbe, setTouchProbe] = createSignal(false)
 	let [open, setOpen] = createSignal(false)
 	let [alerts, setAlerts] = createSignal(false)
+	let [sheetFilter, setSheetFilter] = createSignal<SheetFilter>('all')
+	let [now, setNow] = createSignal(Date.now())
+	let timer = setInterval(() => {
+		if (typeof document === 'undefined' || !document.hidden) setNow(Date.now())
+	}, 30_000)
+	let onVis = () => {
+		if (!document.hidden) setNow(Date.now())
+	}
+	document.addEventListener('visibilitychange', onVis)
+	onCleanup(() => {
+		clearInterval(timer)
+		document.removeEventListener('visibilitychange', onVis)
+	})
 	let sheet!: HTMLDialogElement
 	// showModal()/close() move focus, running focus handlers (Composer's
 	// dismissMenu reads state) inside this effect: untracked, as of the event.
 	createEffect(open, (o) =>
 		untrack(() => {
 			if (o && !sheet.open) {
+				setNow(Date.now())
 				sheet.showModal()
 				// The list opens on the shown tab, however far down it is.
 				sheet.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
@@ -162,8 +156,24 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 	)
 	let track!: HTMLElement
 	let byId = createMemo(() => new Map(props.tabs.map((tab) => [tab.id, tab])))
+	let indexById = createMemo(() => new Map(props.tabs.map((tab, i) => [tab.id, i + 1])))
 	let ids = createMemo(() => props.tabs.map((tab) => tab.id), {
 		equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
+	})
+	let sheetIds = createMemo(() => {
+		let f = sheetFilter()
+		if (f === 'all') return ids()
+		let tNow = now()
+		let rows = props.tabs.map((tab) => ({ tab, mark: tabMark.mark(tab, tNow) }))
+		if (f === 'attention') {
+			return rows
+				.filter((r) => r.mark && (URGENT_KINDS.has(r.mark.kind) || r.mark.kind === 'retrying'))
+				.map((r) => r.tab.id)
+		}
+		return rows
+			.filter((r) => r.mark !== undefined)
+			.sort((a, b) => (a.mark!.ageMs ?? Number.MAX_SAFE_INTEGER) - (b.mark!.ageMs ?? Number.MAX_SAFE_INTEGER))
+			.map((r) => r.tab.id)
 	})
 	let [width, setWidth] = createSignal(0)
 	// start..end-1 are fully visible; tabs under 10% visible count as off screen for the count's dot.
@@ -226,10 +236,18 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 	)
 	let waiting = createMemo(() => {
 		let { markStart, markEnd } = visible()
-		let marks = [...props.tabs.slice(0, markStart), ...props.tabs.slice(markEnd)].map(tabMark.mark)
+		let tNow = now()
+		let marks = [...props.tabs.slice(0, markStart), ...props.tabs.slice(markEnd)].map((t) => tabMark.mark(t, tNow))
 		for (let kind of WAITS) {
-			let mark = marks.find((m) => m?.kind === kind)
-			if (mark) return mark
+			if (kind === 'done') {
+				let best = marks
+					.filter((m): m is Mark => m?.kind === 'done')
+					.sort((a, b) => (a.ageMs ?? Number.MAX_SAFE_INTEGER) - (b.ageMs ?? Number.MAX_SAFE_INTEGER))[0]
+				if (best) return best
+			} else {
+				let mark = marks.find((m) => m?.kind === kind)
+				if (mark) return mark
+			}
 		}
 	})
 	let newTab = () => {
@@ -258,9 +276,9 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 		e.dataTransfer!.dropEffect = 'move'
 		// Browsers do not autoscroll the strip; dragover repeats while the pointer
 		// rests. It scrolls 8 cells a second, however often dragover fires.
-		let now = performance.now()
-		let step = (Math.min(100, now - lastOver) * CELL * 8) / 1000
-		lastOver = now
+		let nowMs = performance.now()
+		let step = (Math.min(100, nowMs - lastOver) * CELL * 8) / 1000
+		lastOver = nowMs
 		let { left, right } = track.getBoundingClientRect()
 		if (e.clientX < left + CELL) track.scrollLeft -= step
 		else if (e.clientX > right - CELL) track.scrollLeft += step
@@ -271,7 +289,7 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 		setGap(undefined)
 	}
 	let shownTab = () => (props.shown ? byId().get(props.shown) : undefined)
-	let shownMark = () => (shownTab() ? tabMark.mark(shownTab()!) : undefined)
+	let shownMark = () => (shownTab() ? tabMark.mark(shownTab()!, now()) : undefined)
 	return (
 		<header
 			class="Tabs tab project-tint"
@@ -291,7 +309,7 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 						>
 							<span class="n">{current() + 1}</span>
 							<span class="name">{tab().name}</span>
-							<Show when={shownMark()}>{(m) => <HeadMark mark={m()} />}</Show>
+							<Show when={shownMark()}>{(m) => <HeadMark tab={tab()} mark={m()} now={now()} />}</Show>
 						</button>
 					</div>
 				)}
@@ -319,7 +337,13 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 					<path d="M2 4h14M2 9h14M2 14h14" />
 				</svg>
 				<span class="num">{props.tabs.length}</span>
-				{waiting() && <span class="dot" data-mark={waiting()!.kind} />}
+				<Show when={waiting()}>
+					{(m) => (
+						<span class="dot" data-mark={m().kind}>
+							<MarkSvg mark={m()} size={m().kind === 'done' ? undefined : 10} />
+						</span>
+					)}
+				</Show>
 			</button>
 			<nav
 				class={['strip', ...(gap() === undefined ? [] : ['dragging'])]}
@@ -347,6 +371,7 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 								<Link
 									tab={tab()}
 									n={i() + 1}
+									now={now()}
 									shown={id === props.shown}
 									name={false}
 									drop={drop(i())}
@@ -373,15 +398,47 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 						<Icon name="close" />
 					</button>
 				</div>
+				<div class="sheet-filters" role="group" aria-label="Filter tabs">
+					<button
+						type="button"
+						aria-pressed={sheetFilter() === 'all' ? 'true' : 'false'}
+						onClick={() => setSheetFilter('all')}
+					>
+						All order
+					</button>
+					<button
+						type="button"
+						aria-pressed={sheetFilter() === 'recent' ? 'true' : 'false'}
+						onClick={() => setSheetFilter('recent')}
+					>
+						Recent
+					</button>
+					<button
+						type="button"
+						aria-pressed={sheetFilter() === 'attention' ? 'true' : 'false'}
+						onClick={() => setSheetFilter('attention')}
+					>
+						Needs you
+					</button>
+				</div>
 				<ul tabindex={-1} autofocus>
 					{/* Keyed by id: each tabs event brings new objects, and a row
 					    replaced between touch down and up loses its click. */}
-					<For each={ids()}>
-						{(id, i) => {
+					<For each={sheetIds()}>
+						{(id) => {
 							let tab = () => byId().get(id)!
+							let n = () => indexById().get(id) ?? 0
 							return (
 								<li style={projectVars(tab())}>
-									<Link tab={tab()} n={i() + 1} shown={id === props.shown} name dir onPick={() => setOpen(false)} />
+									<Link
+										tab={tab()}
+										n={n()}
+										now={now()}
+										shown={id === props.shown}
+										name
+										dir
+										onPick={() => setOpen(false)}
+									/>
 									<button
 										type="button"
 										class="close"

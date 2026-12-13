@@ -219,6 +219,15 @@ function invalidEvent(value: unknown): string | undefined {
 		)
 	)
 		return 'tabs: invalid question kind'
+	if (
+		(value.type === 'tabs' || value.type === 'tab') &&
+		(value.type === 'tab' ? [value.tab as Record<string, unknown>] : (value.tabs as Record<string, unknown>[])).some(
+			(t) =>
+				t.attentionAt !== undefined &&
+				(typeof t.attentionAt !== 'number' || !Number.isFinite(t.attentionAt) || t.attentionAt < 0),
+		)
+	)
+		return 'tabs: invalid attentionAt'
 	if (value.type === 'sync') return pluginSyncWire.invalidEvent(value)
 	if (value.type === 'find-preview' && !(value.records as unknown[]).every(isObject))
 		return 'find-preview: invalid record'

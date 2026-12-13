@@ -33,23 +33,24 @@ const indicator = (tab: Tab): Part | undefined => {
 function markPart(m: Mark): Part {
 	let c = colors.tab()
 	let hal = colors.assistant()
+	let done = m.kind === 'done' && m.ageMs !== undefined ? tabMark.doneProfile(m.ageMs, c.doneFg!).dot : c.doneFg!
 	let fg: Oklch = {
-		asking: c.doneFg!,
+		asking: c.warningFg!,
 		approval: c.warningFg!,
 		blocked: c.warningFg!,
-		retrying: c.warningFg!,
+		retrying: c.retryingFg ?? c.warningFg!,
 		working: hal.cursor!,
-		jobs: c.jobsFg!,
+		jobs: c.jobsFg ?? hal.cursor!,
 		failed: c.errorFg!,
 		paused: c.pausedFg!,
-		done: c.doneFg!,
+		done,
 	}[m.kind]
 	if (!m.blinks) return { text: m.glyph, fg }
 	return {
 		text: m.glyph,
 		fg,
 		dim: m.kind === 'working' ? hal.cursorIdle! : colors.blinkDim(fg),
-		...(m.jobs && { alt: c.jobsFg! }),
+		...(m.jobs && { alt: c.jobsFg ?? hal.cursor! }),
 	}
 }
 

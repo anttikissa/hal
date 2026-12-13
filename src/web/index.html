@@ -3585,15 +3585,10 @@
 			}
 			.Tabs .head .head-dot {
 				flex: none;
-				width: 6px;
-				height: 6px;
-				border-radius: 50%;
-				background: currentColor;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
 				color: var(--mark-lit);
-			}
-			.Tabs .head .head-dot.paused {
-				background: transparent;
-				border: 1.5px solid var(--mark-lit);
 			}
 			.Tabs .head .head-state {
 				flex: none;
@@ -3606,7 +3601,7 @@
 				grid-row: 2;
 				display: flex;
 				align-items: stretch;
-				height: 32px;
+				height: 44px;
 				white-space: nowrap;
 				overflow: hidden;
 				container-type: inline-size;
@@ -3646,9 +3641,29 @@
 			}
 			.Tabs .strip .tab {
 				position: relative;
-				min-width: 42px;
-				padding: 0 0.6ch;
+				flex-direction: column;
+				gap: 1px;
+				min-width: 52px;
+				padding: 3px 15px 4px;
 				color: var(--inactive-fg, var(--quiet));
+			}
+			.Tabs .strip .n-wrap {
+				position: relative;
+				display: inline-flex;
+				align-items: center;
+				line-height: 1.15;
+			}
+			.Tabs .strip .age {
+				font-size: 9.5px;
+				line-height: 1;
+				height: 11px;
+				font-weight: 500;
+				letter-spacing: 0.02em;
+				color: var(--mark-lit);
+				white-space: nowrap;
+			}
+			.Tabs .strip .age.empty {
+				visibility: hidden;
 			}
 			/* Project color on rail tabs: a bottom LED bar, separate from numbers and status. */
 			.Tabs .strip .tab::before {
@@ -3694,24 +3709,51 @@
 			.Tabs .strip .tab[data-drop='after']::after {
 				right: 0;
 			}
-			/* Status dot: top-right corner on rail cells, inline in the list sheet.
-   Hollow when paused; pulses in theme colors when working. */
+			/* Status mark: anchored tightly to the upper-right shoulder of the
+   tab number on the rail (uniform gap for 1-, 2-, and 3-digit numbers),
+   inline in the list sheet. Finished <1h ripples without pulsing;
+   working pulsates in theme colors. */
 			.Tabs .marker {
 				position: absolute;
-				top: 5px;
-				right: 5px;
-				width: 6px;
-				height: 6px;
+				left: calc(100% + 2px);
+				top: -3px;
+				width: 13px;
+				height: 13px;
 				border-radius: 50%;
-				background: currentColor;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
 				color: var(--mark-lit);
+				pointer-events: none;
 			}
 			.Tabs .strip .marker:not([aria-label]) {
 				display: none;
 			}
-			.Tabs .marker.paused {
-				background: transparent;
-				border: 1.5px solid var(--mark-lit);
+			.Tabs .ripple-host {
+				position: relative;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+			}
+			.Tabs .ripple-ring {
+				position: absolute;
+				inset: 0;
+				border-radius: 50%;
+				border: 1.5px solid var(--ripple-color);
+				opacity: 0;
+				pointer-events: none;
+				animation: tab-ripple var(--ripple-dur, 2s) cubic-bezier(0.23, 1, 0.32, 1) infinite;
+			}
+			@keyframes tab-ripple {
+				0% {
+					transform: scale(0.95);
+					opacity: var(--ripple-peak, 0.85);
+				}
+				72%,
+				100% {
+					transform: scale(var(--ripple-scale, 2.35));
+					opacity: 0;
+				}
 			}
 			.Tabs .strip :focus-visible,
 			.Tabs .head :focus-visible,
@@ -3722,6 +3764,10 @@
 			.Tabs .marker.blink,
 			.Tabs .head-dot.blink {
 				animation: marker-blink 2s ease-in-out infinite;
+			}
+			.Tabs .marker.working.blink,
+			.Tabs .head-dot.working.blink {
+				animation: marker-working-pulse 2s ease-in-out infinite;
 			}
 			.Tabs .marker.working.with-jobs,
 			.Tabs .head-dot.working.with-jobs {
@@ -3740,12 +3786,39 @@
 					color: var(--mark-alt, var(--mark-lit));
 				}
 			}
+			@keyframes marker-working-pulse {
+				0%,
+				100% {
+					color: var(--mark-lit);
+					transform: scale(1.18);
+				}
+				25%,
+				75% {
+					color: var(--mark-dark);
+					transform: scale(0.84);
+				}
+				50% {
+					color: var(--mark-alt, var(--mark-lit));
+					transform: scale(1.18);
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				.Tabs .ripple-ring {
+					animation: none;
+					opacity: 0;
+				}
+				.Tabs .marker.working.blink,
+				.Tabs .head-dot.working.blink {
+					animation: marker-blink 2s ease-in-out infinite;
+				}
+			}
 			.Chat.stale .cursor-line span,
 			.Chat.stale .Card .cursor,
 			.Chat.stale .CardHeader .spinner.on::after,
 			.Chat.stale .status .dot,
 			.Chat.stale .Tabs .marker.blink,
-			.Chat.stale .Tabs .head-dot.blink {
+			.Chat.stale .Tabs .head-dot.blink,
+			.Chat.stale .Tabs .ripple-ring {
 				animation-play-state: paused;
 			}
 			.Tabs button {
@@ -3789,10 +3862,10 @@
 			}
 			.Tabs .count .dot {
 				flex: none;
-				width: 7px;
-				height: 7px;
-				border-radius: 50%;
-				background: var(--mark-lit);
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				color: var(--mark-lit);
 			}
 			@media (hover: hover) and (pointer: fine) {
 				.Tabs button:hover,
@@ -3813,8 +3886,7 @@
 					gap: 0.75ch;
 					padding: 0 1ch;
 				}
-				.Tabs .head .head-mark.blinking .head-state,
-				.Tabs .head .head-mark:not(.blinking) .head-dot {
+				.Tabs .head .head-mark.blinking .head-state {
 					display: none;
 				}
 				.Tabs .head .head-state {
@@ -3839,17 +3911,13 @@
 					height: 44px;
 				}
 				.Tabs .strip {
-					height: 44px;
+					height: 46px;
 				}
 				.Tabs .strip .tab {
-					min-width: 44px;
+					min-width: 52px;
 				}
 				.Tabs .count {
 					min-height: 44px;
-				}
-				.Tabs .marker {
-					top: 6px;
-					right: 6px;
 				}
 				/* Phones open a new tab from the list. */
 				.Tabs > .new {
@@ -3898,6 +3966,32 @@
 				padding: 0;
 				color: var(--quiet);
 			}
+			.Tabs .sheet-filters {
+				flex: none;
+				display: flex;
+				gap: 6px;
+				padding: 6px 1ch;
+				overflow-x: auto;
+				border-bottom: 1px solid color-mix(in oklab, var(--border) 18%, transparent);
+			}
+			.Tabs .sheet-filters button {
+				font-size: 12px;
+				min-height: 30px;
+				padding: 2px 1ch;
+				white-space: nowrap;
+				color: var(--quiet);
+				border: 1px solid color-mix(in oklab, var(--border) 32%, transparent);
+			}
+			.Tabs .sheet-filters button[aria-pressed='true'] {
+				background: var(--button);
+				color: var(--title-fg, var(--text));
+				border-color: var(--accent, var(--title-fg, var(--text)));
+			}
+			@media (pointer: coarse) {
+				.Tabs .sheet-filters button {
+					min-height: 40px;
+				}
+			}
 			.Tabs .sheet ul {
 				flex: 0 1 auto;
 				min-height: 0;
@@ -3945,7 +4039,7 @@
 				overflow-wrap: anywhere;
 			}
 			/* Each list row carries its project color on the left 3px LED, its
-   status as a dedicated dot column, and its shown state in its own
+   status as a dedicated mark column, and its shown state in its own
    project tint — never clashing with status green. */
 			.Tabs .sheet li {
 				display: flex;
@@ -3983,8 +4077,8 @@
 			.Tabs .sheet .marker {
 				position: static;
 				flex: none;
-				width: 7px;
-				height: 7px;
+				width: 14px;
+				height: 14px;
 			}
 			.Tabs .sheet .marker:not([aria-label]) {
 				visibility: hidden;
@@ -3994,6 +4088,12 @@
 				min-width: 0;
 				line-height: 1.35;
 				overflow-wrap: anywhere;
+			}
+			.Tabs .sheet .rstate {
+				flex: none;
+				font-size: 11.5px;
+				color: var(--mark-lit);
+				white-space: nowrap;
 			}
 			.Tabs .sheet .dir {
 				flex: none;

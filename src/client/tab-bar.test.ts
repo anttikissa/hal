@@ -36,12 +36,27 @@ test('each tab shows at most one indicator for what it needs', () => {
 		{ ...tab('j'), question: 'ordinary' as const },
 		tab('k', { type: 'blocked', reason: 'log in' }),
 	]
-	expect(bar(list, 'h', 200)).toStartWith('  1▪  2▪  3?  4▪  5×  6Ⅱ  7✓ [8] 9?  10?  11! ')
+	expect(bar(list, 'h', 200)).toStartWith('  1▪  2▪  3?  4◷  5×  6Ⅱ  7✓ [8] 9!  10?  11! ')
 	expect(tabBar.indicator(list[0]!)?.fg).toEqual(colors.assistant().cursor)
-	expect(tabBar.indicator(list[2]!)?.fg).toEqual(colors.tab().doneFg)
-	expect(tabBar.indicator(list[3]!)?.fg).toEqual(colors.tab().warningFg)
+	expect(tabBar.indicator(list[2]!)?.fg).toEqual(colors.tab().warningFg)
+	expect(tabBar.indicator(list[3]!)?.fg).toEqual(colors.tab().retryingFg)
 	expect(tabBar.indicator(list[5]!)?.fg).toEqual(colors.log().fg)
 	expect(tabBar.indicator(list[8]!)?.fg).toEqual(colors.tab().warningFg)
+})
+
+test('finished tabs darken in saturated green as they age while staying steady', () => {
+	let now = Date.now()
+	let fresh = { ...tab('a', { type: 'idle' }, true), attentionAt: now - 5 * 60_000 }
+	let mid = { ...tab('b', { type: 'idle' }, true), attentionAt: now - 90 * 60_000 }
+	let old = { ...tab('c', { type: 'idle' }, true), attentionAt: now - 24 * 60 * 60_000 }
+	let f = tabBar.indicator(fresh)!
+	let m = tabBar.indicator(mid)!
+	let o = tabBar.indicator(old)!
+	expect(f.fg![0]).toBeGreaterThan(m.fg![0])
+	expect(m.fg![0]).toBeGreaterThan(o.fg![0])
+	// Stays saturated green, never gray.
+	expect(o.fg![1]).toBeGreaterThan(0.14)
+	expect(tabBar.blinks([fresh, mid, old])).toBe(false)
 })
 
 // A tab's indicator as drawn: its glyph and SGR, lit or dark.

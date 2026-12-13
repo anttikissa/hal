@@ -113,13 +113,15 @@ function css(): string {
 	}
 	let tab = colors.tab(),
 		hal = colors.assistant()
+	let retrying = tab.retryingFg ?? tab.warningFg!
+	let jobs = tab.jobsFg ?? hal.cursor!
 	for (let [kind, fg] of Object.entries({
-		asking: tab.doneFg!,
+		asking: tab.warningFg!,
 		approval: tab.warningFg!,
 		blocked: tab.warningFg!,
-		retrying: tab.warningFg!,
+		retrying,
 		working: hal.cursor!,
-		jobs: tab.jobsFg!,
+		jobs,
 		failed: tab.errorFg!,
 		paused: tab.pausedFg!,
 		done: tab.doneFg!,

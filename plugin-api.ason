@@ -1,5 +1,5 @@
 {
-	version: 86,
+	version: 87,
 	changes: [
 		{
 			version: 2,
@@ -1677,6 +1677,21 @@
 					target: 'host/image-fit',
 					description: 'Replaces synchronous encode and fitting helpers',
 					port: 'Await prepare for a request or prepareOne for an individual blob'
+				}
+			]
+		},
+		{
+			version: 87,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'common/colors.tab',
+					description: 'Adds retryingFg for quota-wait tab indicators'
+				},
+				{
+					kind: 'compatible',
+					target: 'common/protocol.Tab',
+					description: 'Adds optional attentionAt epoch ms timestamp'
 				}
 			]
 		}

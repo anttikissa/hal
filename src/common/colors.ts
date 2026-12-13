@@ -126,6 +126,7 @@ export const colors = {
 		doneFg: colors.green,
 		warningFg: colors.yellow,
 		errorFg: colors.red,
+		retryingFg: [0.76, 0.145, 235],
 		pausedFg: colors.log().fg!,
 		jobsFg: gray(colors.fgL),
 	}),

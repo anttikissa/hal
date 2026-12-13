@@ -32,7 +32,12 @@ import { status } from './status.ts'
 import { projectContext } from './project-context.ts'
 import { promptCache } from './prompt-cache.ts'
 
-type TabsFile = { open: string[]; closed: { id: string; index: number }[]; attention: string[] }
+type TabsFile = {
+	open: string[]
+	closed: { id: string; index: number }[]
+	attention: string[]
+	attentionAt?: Record<string, number>
+}
 export type TabCommand = Extract<Command, { type: `tab-${string}` }>
 // What a tab command did: refused (why), or the tab it created, reopened
 // or picked.
@@ -52,6 +57,9 @@ function file(): TabsFile {
 	// Closed tabs want nothing; older files kept their marks.
 	let open = new Set(data.open)
 	if (data.attention.some((id) => !open.has(id))) data.attention = data.attention.filter((id) => open.has(id))
+	if (data.attentionAt && typeof data.attentionAt === 'object') {
+		for (let id of Object.keys(data.attentionAt)) if (!open.has(id)) delete data.attentionAt[id]
+	}
 	return (tabs.state.file = data)
 }
 
@@ -64,15 +72,21 @@ function list(): Tab[] {
 	let open = [...f.open]
 	let shown = new Set(open)
 	let attention = new Set(f.attention)
+	let attentionAt = f.attentionAt && typeof f.attentionAt === 'object' ? { ...f.attentionAt } : {}
 	let untrusted = new Map<string, boolean>()
-	for (let id of questions.keys()) if (!shown.has(id)) questions.delete(id)
-	let list = open.map((id) => row(id, attention, untrusted))
+	for (let id of facts.keys()) if (!shown.has(id)) facts.delete(id)
+	let list = open.map((id) => row(id, attention, attentionAt, untrusted))
 	projects.paint(list)
 	return list
 }
 
 // One tab without its project color; `untrusted` caches trust per cwd.
-function row(id: string, attention: Set<string>, untrusted: Map<string, boolean>): Tab {
+function row(
+	id: string,
+	attention: Set<string>,
+	attentionAt: Record<string, number>,
+	untrusted: Map<string, boolean>,
+): Tab {
 	let meta: SessionMeta
 	try {
 		meta = sessions.open(id)
@@ -80,15 +94,29 @@ function row(id: string, attention: Set<string>, untrusted: Map<string, boolean>
 		return { id, name: id, cwd: '', model: '', state: { type: 'error', message: String(e?.message ?? e) } }
 	}
 	let tab: Tab = { id, name: meta.name ?? id, cwd: meta.cwd, model: meta.model, state: stateOf(id) }
+	let f: { question: Tab['question']; at?: number } | undefined
 	if (tab.state.type !== 'error') {
 		try {
-			let question = questionOf(id)
-			if (question) tab.question = question
+			f = factsOf(id)
+			if (f.question) tab.question = f.question
 		} catch (e: any) {
 			tab.state = { type: 'error', message: String(e?.message ?? e) }
 		}
 	}
 	if (attention.has(id)) tab.attention = true
+	if (tab.attention || tab.question || tab.state.type === 'error' || tab.state.type === 'blocked') {
+		let at = attentionAt[id]
+		if (at === undefined) {
+			try {
+				at = (f ?? factsOf(id)).at
+			} catch {}
+		}
+		if (at === undefined && meta.createdAt) {
+			let created = Date.parse(meta.createdAt)
+			if (Number.isFinite(created) && created >= 0) at = created
+		}
+		if (typeof at === 'number' && Number.isFinite(at) && at >= 0) tab.attentionAt = at
+	}
 	if (meta.background?.length) tab.jobs = meta.background.length
 	if (meta.cwd.replace(/\/+$/, '') === paths.repoRoot()) tab.hal = true
 	let trust = `${meta.cwd}\0${meta.projectTrust}`
@@ -111,13 +139,14 @@ function places(): { id: string; cwd: string; color?: number }[] {
 	return list
 }
 
-const questions = new Map<string, { size: number; question: Tab['question'] }>()
+const facts = new Map<string, { size: number; question: Tab['question']; at?: number }>()
 
-function questionOf(id: string): Tab['question'] {
+function factsOf(id: string): { question: Tab['question']; at?: number } {
 	let size = pages.marks(id).size
-	let cached = questions.get(id)
-	if (cached?.size === size) return cached.question
-	let open = forms.open(pages.essentials(id))
+	let cached = facts.get(id)
+	if (cached?.size === size) return cached
+	let essentials = pages.essentials(id)
+	let open = forms.open(essentials)
 	let question: Tab['question'] = open
 		? open.call
 			? 'approval'
@@ -125,8 +154,19 @@ function questionOf(id: string): Tab['question'] {
 		: notify.asked(id)
 			? 'ordinary'
 			: undefined
-	questions.set(id, { size, question })
-	return question
+	let at: number | undefined
+	for (let i = essentials.length - 1; i >= 0; i--) {
+		let ts = essentials[i]!.ts
+		if (!ts) continue
+		let parsed = Date.parse(ts)
+		if (Number.isFinite(parsed) && parsed >= 0) {
+			at = parsed
+			break
+		}
+	}
+	let entry = { size, question, at }
+	facts.set(id, entry)
+	return entry
 }
 
 // Sends the tabs, then the model names they show, to a new client
@@ -215,7 +255,8 @@ function update(id: string): void {
 	let f = tabs.file()
 	let before = tabs.state.rows.get(id)
 	if (!before) return tabs.publish()
-	let tab = row(id, new Set(f.attention), new Map())
+	let attentionAt = f.attentionAt && typeof f.attentionAt === 'object' ? { ...f.attentionAt } : {}
+	let tab = row(id, new Set(f.attention), attentionAt, new Map())
 	if (before.color !== undefined) tab.color = before.color
 	if (JSON.stringify(tab) === JSON.stringify(before)) return
 	tabs.state.rows.set(id, tab)
@@ -229,7 +270,8 @@ function update(id: string): void {
 // project can recolor every tab, so then all of them go.
 function place(id: string): void {
 	let f = tabs.file()
-	let tab = row(id, new Set(f.attention), new Map())
+	let attentionAt = f.attentionAt && typeof f.attentionAt === 'object' ? { ...f.attentionAt } : {}
+	let tab = row(id, new Set(f.attention), attentionAt, new Map())
 	let peer = [...tabs.state.rows.values()].find((t) => t.id !== id && t.cwd === tab.cwd)
 	if (!peer) return tabs.publish()
 	if (peer.color !== undefined) tab.color = peer.color
@@ -317,6 +359,7 @@ function close(id: string): string | undefined {
 	closed.push({ id, index })
 	f.closed = closed.slice(-tabs.closedKept)
 	f.attention = f.attention.filter((x) => x !== id)
+	if (f.attentionAt && id in f.attentionAt) delete f.attentionAt[id]
 	projectContext.changed()
 	return undefined
 }
@@ -367,6 +410,13 @@ function act(c: TabCommand, timezone?: string): Outcome {
 		let id = c.sessionId
 		if (!f.attention.includes(id) || notify.asked(id) || tabs.state.kept.has(id)) return {}
 		f.attention = f.attention.filter((x) => x !== id)
+		if (f.attentionAt && id in f.attentionAt && stateOf(id).type !== 'error') {
+			try {
+				if (!factsOf(id).question) delete f.attentionAt[id]
+			} catch {
+				delete f.attentionAt[id]
+			}
+		}
 		tabs.update(id)
 		return {}
 	}
@@ -409,11 +459,16 @@ function observe(id: string, event: Event): void {
 	let wants =
 		event.type === 'question' ||
 		(event.type === 'turn-end' && (event.status === 'completed' || event.status === 'error'))
-	if (wants && !f.attention.includes(id) && promptCache.interactive(id)) f.attention.push(id)
+	if (wants && promptCache.interactive(id)) {
+		if (!f.attention.includes(id)) f.attention.push(id)
+		if (!f.attentionAt || typeof f.attentionAt !== 'object') f.attentionAt = {}
+		f.attentionAt[id] = Date.now()
+	}
 	// The user answered an asking turn: a new turn runs.
 	if (event.type === 'state' && states.busy(event.state)) {
 		tabs.state.kept.delete(id)
 		if (f.attention.includes(id)) f.attention = f.attention.filter((x) => x !== id)
+		if (event.state.type === 'running' && f.attentionAt && id in f.attentionAt) delete f.attentionAt[id]
 	}
 	// A new cwd can recolor other tabs of its project and change its plugins.
 	if (event.type === 'meta' && event.meta.cwd !== tabs.state.rows.get(id)?.cwd) {
@@ -426,7 +481,12 @@ function observe(id: string, event: Event): void {
 // its mark while its client still shows it.
 function unread(ids: string[], shown?: string): void {
 	let f = tabs.file()
-	for (let id of ids) if (!f.attention.includes(id)) f.attention.push(id)
+	let now = Date.now()
+	if (!f.attentionAt || typeof f.attentionAt !== 'object') f.attentionAt = {}
+	for (let id of ids) {
+		if (!f.attention.includes(id)) f.attention.push(id)
+		f.attentionAt[id] = now
+	}
 	if (shown !== undefined && ids.includes(shown)) tabs.state.kept.add(shown)
 	tabs.publish()
 }
@@ -442,7 +502,7 @@ function reset(): void {
 	tabs.state.file = null
 	tabs.state.kept.clear()
 	tabs.state.rows.clear()
-	questions.clear()
+	facts.clear()
 }
 
 export const tabs = {

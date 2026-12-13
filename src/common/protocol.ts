@@ -189,6 +189,7 @@ export type CommandType = Command['type']
 
 // One tab as the tab bar needs it, without opening the session.
 // `attention`: its turn ended, failed or asked since a client showed it.
+// `attentionAt`: epoch ms when the tab last finished, asked, or failed.
 // `hal`: its cwd is the Hal repo (the status row's home color).
 // `color`: the project color index (task 22) when tabs span 2+ projects.
 // `jobs`: background commands still running.
@@ -200,6 +201,7 @@ export type Tab = {
 	model: string
 	state: SessionState
 	attention?: true
+	attentionAt?: number
 	question?: 'ordinary' | 'approval'
 	hal?: true
 	color?: number
