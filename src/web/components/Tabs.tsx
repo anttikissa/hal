@@ -13,15 +13,27 @@
 // retain native Cmd- and middle-click behavior, and native link drags;
 // a drag dropped on the strip reorders the tabs.
 
-import { createEffect, createMemo, createSignal, flush, For, onCleanup, onSettled, Show, untrack } from 'solid-js'
+import {
+	createEffect,
+	createMemo,
+	createProjection,
+	createSignal,
+	flush,
+	For,
+	onCleanup,
+	onSettled,
+	Show,
+	untrack,
+} from 'solid-js'
 import { home } from '../../common/home.ts'
 import { settings } from '../../common/settings.ts'
 import type { Tab } from '../../common/protocol.ts'
-import { tabMark, type Mark, type MarkKind } from '../../common/tab-mark.ts'
+import { tabMark } from '../../common/tab-mark.ts'
 import { tabPages } from '../../common/tab-pages.ts'
 import { router } from '../router.ts'
 import { Notifications } from './Notifications.tsx'
 import { tabs } from '../tabs.ts'
+import { tabStrip } from '../tab-strip.ts'
 import { diagnostics } from '../diagnostics.ts'
 import { touchDebug } from '../touch-debug.ts'
 import { find } from '../find.ts'
@@ -30,8 +42,6 @@ import { ageInfo, HeadMark, Marker, MarkSvg, sheetStateText, URGENT_KINDS } from
 
 // A tab's width, for drag autoscroll.
 const CELL = 52
-// Marks that wait for you, most urgent first: they mark the count.
-const WAITS: MarkKind[] = ['failed', 'approval', 'blocked', 'asking', 'retrying', 'done']
 type SheetFilter = 'all' | 'recent' | 'attention'
 
 // Project color and matching card tint from the host theme.
@@ -51,17 +61,23 @@ function click(e: MouseEvent, id: string, then?: () => void): void {
 function Link(props: {
 	tab: Tab
 	n: number
-	now: number
+	now: () => number
 	shown: boolean
 	name: boolean
+	animate?: boolean
 	dir?: boolean
 	drop?: 'before' | 'after'
 	onPick?: () => void
 	firstCard?: () => void
 }) {
-	let mark = () => tabMark.mark(props.tab, props.now)
-	let age = () => ageInfo(props.tab, mark(), props.now)
-	let rstate = () => (props.name ? sheetStateText(props.tab, mark(), props.now) : undefined)
+	let clock = () => (tabStrip.needsNow(props.tab) ? props.now() : 0)
+	let mark = createMemo(() => tabMark.mark(props.tab, clock()))
+	let age = createMemo(() => ageInfo(props.tab, mark(), clock()))
+	let ageText = createMemo(() => age()?.text ?? '')
+	let ageColor = createMemo(() => age()?.color)
+	let rstate = createMemo(() => (props.name ? sheetStateText(props.tab, mark(), clock()) : undefined))
+	let rstateText = createMemo(() => rstate()?.text ?? '')
+	let rstateColor = createMemo(() => rstate()?.color)
 	return (
 		<a
 			href={router.format(props.tab.id)}
@@ -86,21 +102,19 @@ function Link(props: {
 					<span class="face">
 						<span class="n-wrap">
 							<span class="n">{props.n}</span>
-							<Marker mark={mark()} ripple />
+							<Marker mark={mark()} ripple={props.animate} animate={props.animate} />
 						</span>
 						<Show
-							when={age()}
+							when={ageText()}
 							fallback={
 								<span class="age empty" aria-hidden="true">
 									.
 								</span>
 							}
 						>
-							{(a) => (
-								<span class="age" style={a().color ? { color: a().color } : undefined}>
-									{a().text}
-								</span>
-							)}
+							<span class="age" style={ageColor() ? { color: ageColor() } : undefined}>
+								{ageText()}
+							</span>
 						</Show>
 					</span>
 				}
@@ -109,12 +123,10 @@ function Link(props: {
 					<span class="n">{props.n}</span>
 					<Marker mark={mark()} />
 					<span class="name">{props.tab.name}</span>
-					<Show when={rstate()}>
-						{(s) => (
-							<span class="rstate" style={s().color ? { color: s().color } : undefined}>
-								{s().text}
-							</span>
-						)}
+					<Show when={rstateText()}>
+						<span class="rstate" style={rstateColor() ? { color: rstateColor() } : undefined}>
+							{rstateText()}
+						</span>
 					</Show>
 					{props.dir && <span class="dir">{home.short(props.tab.cwd)}</span>}
 				</span>
@@ -155,12 +167,29 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 		}),
 	)
 	let track!: HTMLElement
-	let byId = createMemo(() => new Map(props.tabs.map((tab) => [tab.id, tab])))
-	let indexById = createMemo(() => new Map(props.tabs.map((tab, i) => [tab.id, i + 1])))
+	// Keyed projections: updating one tab notifies only that tab's Link.
+	let tabStore = createProjection<Record<string, Tab>>((draft) => {
+		let seen = new Set<string>()
+		for (let tab of props.tabs) {
+			seen.add(tab.id)
+			if (!tabStrip.sameTab(draft[tab.id], tab)) draft[tab.id] = tab
+		}
+		for (let id of Object.keys(draft)) if (!seen.has(id)) delete draft[id]
+	}, {})
+	let indexById = createProjection<Record<string, number>>((draft) => {
+		let seen = new Set<string>()
+		for (let i = 0; i < props.tabs.length; i++) {
+			let id = props.tabs[i]!.id
+			seen.add(id)
+			if (draft[id] !== i + 1) draft[id] = i + 1
+		}
+		for (let id of Object.keys(draft)) if (!seen.has(id)) delete draft[id]
+	}, {})
 	let ids = createMemo(() => props.tabs.map((tab) => tab.id), {
 		equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]),
 	})
 	let sheetIds = createMemo(() => {
+		if (!open()) return []
 		let f = sheetFilter()
 		if (f === 'all') return ids()
 		let tNow = now()
@@ -177,40 +206,50 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 	})
 	let [width, setWidth] = createSignal(0)
 	// start..end-1 are fully visible; tabs under 10% visible count as off screen for the count's dot.
-	let [visible, setVisible] = createSignal({ start: 0, end: 0, markStart: 0, markEnd: 0 })
-	let current = () => props.tabs.findIndex((t) => t.id === props.shown)
-	// The shown tab is wider than the others, so ranges come from rendered rects.
+	let [visible, setVisible] = createSignal(
+		{ start: 0, end: 0, markStart: 0, markEnd: 0 },
+		{
+			equals: (a, b) =>
+				a.start === b.start && a.end === b.end && a.markStart === b.markStart && a.markEnd === b.markEnd,
+		},
+	)
+	let current = () => (props.shown ? (indexById[props.shown] ?? 0) - 1 : -1)
+	// Only rail tabs near the viewport animate (ripples/blink), keeping GPU layers O(visible).
+	let animated = createProjection<Record<string, boolean>>((draft) => {
+		let list = ids()
+		let [lo, hi] = tabStrip.animatedBounds(list.length, visible(), current())
+		let keep = new Set<string>()
+		for (let i = lo; i < hi; i++) {
+			let id = list[i]!
+			keep.add(id)
+			if (!draft[id]) draft[id] = true
+		}
+		for (let id of Object.keys(draft)) if (!keep.has(id)) delete draft[id]
+	}, {})
+	let measureFrame = 0
+	onCleanup(() => cancelAnimationFrame(measureFrame))
 	let measureVisible = () => {
 		if (!track) return
-		let { left, right } = track.getBoundingClientRect()
-		let start = -1,
-			end = 0,
-			markStart = -1,
-			markEnd = 0
-		for (let [i, tab] of [...track.children].entries()) {
-			let r = tab.getBoundingClientRect()
-			let seen = Math.min(r.right, right) - Math.max(r.left, left)
-			if (seen >= r.width - 1) {
-				if (start < 0) start = i
-				end = i + 1
-			}
-			if (seen > r.width / 10) {
-				if (markStart < 0) markStart = i
-				markEnd = i + 1
-			}
-		}
-		start = Math.max(0, start)
-		setVisible({ start, end, markStart: Math.max(0, Math.min(start, markStart)), markEnd: Math.max(end, markEnd) })
-		tabs.onScreen(start, end)
+		let children = track.children as HTMLCollectionOf<HTMLElement>
+		if (!children.length || !track.clientWidth) return
+		let range = tabStrip.visibleRange(children, track.scrollLeft, track.clientWidth)
+		setVisible(range)
+		tabs.onScreen(range.start, range.end)
+	}
+	let onTrackScroll = () => {
+		if (measureFrame) return
+		measureFrame = requestAnimationFrame(() => {
+			measureFrame = 0
+			measureVisible()
+		})
 	}
 	// Centers the shown tab on the nearest tab start, where scroll snapping lands anyway.
 	let center = (smooth: boolean) => {
-		let key = track?.children[current()] as HTMLElement | undefined
-		if (!key) return measureVisible()
-		let ideal = key.offsetLeft + key.offsetWidth / 2 - track.clientWidth / 2
-		let target = 0
-		for (let tab of track.children as HTMLCollectionOf<HTMLElement>)
-			if (Math.abs(tab.offsetLeft - ideal) < Math.abs(target - ideal)) target = tab.offsetLeft
+		cancelAnimationFrame(measureFrame)
+		measureFrame = 0
+		let children = track?.children as HTMLCollectionOf<HTMLElement> | undefined
+		let target = children ? tabStrip.centerTarget(children, current(), track.clientWidth) : undefined
+		if (target === undefined) return measureVisible()
 		smooth &&= !matchMedia('(prefers-reduced-motion: reduce)').matches
 		track.scrollTo({ left: target, behavior: smooth ? 'smooth' : 'instant' })
 		measureVisible()
@@ -236,19 +275,7 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 	)
 	let waiting = createMemo(() => {
 		let { markStart, markEnd } = visible()
-		let tNow = now()
-		let marks = [...props.tabs.slice(0, markStart), ...props.tabs.slice(markEnd)].map((t) => tabMark.mark(t, tNow))
-		for (let kind of WAITS) {
-			if (kind === 'done') {
-				let best = marks
-					.filter((m): m is Mark => m?.kind === 'done')
-					.sort((a, b) => (a.ageMs ?? Number.MAX_SAFE_INTEGER) - (b.ageMs ?? Number.MAX_SAFE_INTEGER))[0]
-				if (best) return best
-			} else {
-				let mark = marks.find((m) => m?.kind === kind)
-				if (mark) return mark
-			}
-		}
+		return tabStrip.waitingMark(props.tabs, markStart, markEnd, now())
 	})
 	let newTab = () => {
 		setOpen(false)
@@ -288,8 +315,11 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 		dragged = undefined
 		setGap(undefined)
 	}
-	let shownTab = () => (props.shown ? byId().get(props.shown) : undefined)
-	let shownMark = () => (shownTab() ? tabMark.mark(shownTab()!, now()) : undefined)
+	let shownTab = () => (props.shown ? tabStore[props.shown] : undefined)
+	let shownMark = createMemo(() => {
+		let tab = shownTab()
+		return tab ? tabMark.mark(tab, tabStrip.needsNow(tab) ? now() : 0) : undefined
+	})
 	return (
 		<header
 			class="Tabs tab project-tint"
@@ -363,17 +393,18 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 				}}
 				onDragEnd={endDrag}
 			>
-				<div class="track" ref={(e) => (track = e)} onScroll={measureVisible}>
+				<div class="track" ref={(e) => (track = e)} onScroll={onTrackScroll}>
 					<For each={ids()}>
 						{(id, i) => {
-							let tab = () => byId().get(id)!
+							let tab = () => tabStore[id]!
 							return (
 								<Link
 									tab={tab()}
 									n={i() + 1}
-									now={now()}
+									now={now}
 									shown={id === props.shown}
 									name={false}
+									animate={!!animated[id]}
 									drop={drop(i())}
 									firstCard={props.firstCard}
 									onPick={() => requestAnimationFrame(() => center(true))}
@@ -422,35 +453,37 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 					</button>
 				</div>
 				<ul tabindex={-1} autofocus>
-					{/* Keyed by id: each tabs event brings new objects, and a row
-					    replaced between touch down and up loses its click. */}
-					<For each={sheetIds()}>
-						{(id) => {
-							let tab = () => byId().get(id)!
-							let n = () => indexById().get(id) ?? 0
-							return (
-								<li style={projectVars(tab())}>
-									<Link
-										tab={tab()}
-										n={n()}
-										now={now()}
-										shown={id === props.shown}
-										name
-										dir
-										onPick={() => setOpen(false)}
-									/>
-									<button
-										type="button"
-										class="close"
-										aria-label={`Close ${tab().name}`}
-										onClick={() => tabs.closeTab(id)}
-									>
-										<Icon name="close" />
-									</button>
-								</li>
-							)
-						}}
-					</For>
+					{/* Mounted only while open (362+ tabs otherwise duplicate the whole rail);
+					    keyed by id so a row keeps its DOM across touch down and up. */}
+					<Show when={open()}>
+						<For each={sheetIds()}>
+							{(id) => {
+								let tab = () => tabStore[id]!
+								let n = () => indexById[id] ?? 0
+								return (
+									<li style={projectVars(tab())}>
+										<Link
+											tab={tab()}
+											n={n()}
+											now={now}
+											shown={id === props.shown}
+											name
+											dir
+											onPick={() => setOpen(false)}
+										/>
+										<button
+											type="button"
+											class="close"
+											aria-label={`Close ${tab().name}`}
+											onClick={() => tabs.closeTab(id)}
+										>
+											<Icon name="close" />
+										</button>
+									</li>
+								)
+							}}
+						</For>
+					</Show>
 				</ul>
 				<div class="sheet-actions">
 					<button type="button" class="new" onClick={newTab}>

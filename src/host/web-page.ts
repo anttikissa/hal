@@ -136,6 +136,8 @@ function css(): string {
 	return rules.join('\n')
 }
 
+const themeColor = (): string => oklch.toHex(colors.page().canvas ?? colors.screen)
+
 async function page(): Promise<Response> {
 	webPage.state.page ??= webPage.build()
 	let html: string
@@ -146,7 +148,9 @@ async function page(): Promise<Response> {
 		diag.log(`${e?.message ?? e}: ${e?.errors?.join('\n') ?? ''}`)
 		return new Response('the web client failed to build; see diag.log\n', { status: 500 })
 	}
+	let canvas = webPage.themeColor()
 	html = html
+		.replaceAll('/*THEME_COLOR*/', () => canvas)
 		.replace('/*COLORS*/', () => webPage.css())
 		.replace('/*SETTINGS*/', () => settings.forPage())
 		.replace('/*SEND_KEYS*/', () => sendKeys.forPage())
@@ -196,6 +200,7 @@ export const webPage = {
 		watcher: null as FSWatcher | null,
 	},
 	css,
+	themeColor,
 	compiler,
 	plugin,
 	build,

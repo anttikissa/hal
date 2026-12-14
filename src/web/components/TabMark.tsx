@@ -22,22 +22,18 @@ function syncBlink(el: HTMLElement): number {
 export const webBlinks = (m: Mark | undefined): boolean => !!m && m.blinks && m.kind !== 'done'
 
 export function MarkSvg(props: { mark: Mark; size?: number }) {
-	let m = () => props.mark
-	let done = () => (m().kind === 'done' ? tabMark.doneProfile(m().ageMs) : undefined)
+	let kind = createMemo(() => props.mark.kind)
+	let done = createMemo(() => (kind() === 'done' ? tabMark.doneProfile(props.mark.ageMs) : undefined))
+	let doneSize = createMemo(() => props.size ?? done()?.size ?? 7.5)
+	let doneFill = createMemo(() => (done() ? oklch.toCss(done()!.dot) : 'currentColor'))
 	return (
 		<>
-			<Show when={m().kind === 'done'}>
-				{(() => {
-					let p = done()!
-					let s = props.size ?? p.size
-					return (
-						<svg width={s} height={s} viewBox="0 0 10 10" aria-hidden="true">
-							<circle cx="5" cy="5" r="4.6" fill={oklch.toCss(p.dot)} />
-						</svg>
-					)
-				})()}
+			<Show when={kind() === 'done'}>
+				<svg width={doneSize()} height={doneSize()} viewBox="0 0 10 10" aria-hidden="true">
+					<circle cx="5" cy="5" r="4.6" fill={doneFill()} />
+				</svg>
 			</Show>
-			<Show when={m().kind === 'asking'}>
+			<Show when={kind() === 'asking'}>
 				<svg width={props.size ?? 11} height={props.size ?? 11} viewBox="0 0 16 16" aria-hidden="true">
 					<path
 						d="M4.5 5.4C4.5 3.0 6.0 2.1 8.1 2.1C10.3 2.1 11.5 3.3 11.5 5.0C11.5 6.6 10.3 7.3 9.0 8.1C8.2 8.5 8.0 8.9 8.0 10.2"
@@ -49,13 +45,13 @@ export function MarkSvg(props: { mark: Mark; size?: number }) {
 					<circle cx="8" cy="13.2" r="1.6" fill="currentColor" />
 				</svg>
 			</Show>
-			<Show when={m().kind === 'approval' || m().kind === 'blocked'}>
+			<Show when={kind() === 'approval' || kind() === 'blocked'}>
 				<svg width={props.size ?? 11} height={props.size ?? 11} viewBox="0 0 16 16" aria-hidden="true">
 					<rect x="6.45" y="1.8" width="3.1" height="8.0" rx="0.5" fill="currentColor" />
 					<circle cx="8" cy="13.2" r="1.7" fill="currentColor" />
 				</svg>
 			</Show>
-			<Show when={m().kind === 'failed'}>
+			<Show when={kind() === 'failed'}>
 				<svg width={props.size ?? 11} height={props.size ?? 11} viewBox="0 0 16 16" aria-hidden="true">
 					<path
 						d="M3.8 3.8L12.2 12.2M12.2 3.8L3.8 12.2"
@@ -65,18 +61,18 @@ export function MarkSvg(props: { mark: Mark; size?: number }) {
 					/>
 				</svg>
 			</Show>
-			<Show when={m().kind === 'retrying'}>
+			<Show when={kind() === 'retrying'}>
 				<svg width={props.size ?? 11} height={props.size ?? 11} viewBox="0 0 16 16" aria-hidden="true">
 					<circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="2" />
 					<path d="M8 2.2A5.8 5.8 0 0 1 8 13.8Z" fill="currentColor" />
 				</svg>
 			</Show>
-			<Show when={m().kind === 'working' || m().kind === 'jobs'}>
+			<Show when={kind() === 'working' || kind() === 'jobs'}>
 				<svg width={props.size ?? 7} height={props.size ?? 7} viewBox="0 0 10 10" aria-hidden="true">
 					<circle cx="5" cy="5" r="4.5" fill="currentColor" />
 				</svg>
 			</Show>
-			<Show when={m().kind === 'paused'}>
+			<Show when={kind() === 'paused'}>
 				<svg width={props.size ?? 8} height={props.size ?? 8} viewBox="0 0 10 10" aria-hidden="true">
 					<circle cx="5" cy="5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
 				</svg>
@@ -85,44 +81,70 @@ export function MarkSvg(props: { mark: Mark; size?: number }) {
 	)
 }
 
-export function Marker(props: { mark: Mark | undefined; ripple?: boolean; size?: number }) {
+type RippleStyle = {
+	width: string
+	height: string
+	'--ripple-color': string
+	'--ripple-peak': string
+	'--ripple-scale': string
+	'--ripple-dur': string
+}
+
+const sameRipple = (a: RippleStyle | undefined, b: RippleStyle | undefined): boolean =>
+	a === b ||
+	(!!a &&
+		!!b &&
+		a.width === b.width &&
+		a.height === b.height &&
+		a['--ripple-color'] === b['--ripple-color'] &&
+		a['--ripple-peak'] === b['--ripple-peak'] &&
+		a['--ripple-scale'] === b['--ripple-scale'] &&
+		a['--ripple-dur'] === b['--ripple-dur'])
+
+export function Marker(props: { mark: Mark | undefined; ripple?: boolean; animate?: boolean; size?: number }) {
 	let marker!: HTMLSpanElement
+	let animated = () => props.animate !== false
 	// A memo: an effect reruns whenever its source does, equal or not,
 	// and the mark is a new object with each tabs event.
-	let blinking = createMemo(() => (webBlinks(props.mark) ? props.mark!.kind : false))
+	let blinking = createMemo(() => (animated() && webBlinks(props.mark) ? props.mark!.kind : false))
 	createEffect(blinking, (blinking) => {
 		if (!blinking) return
 		let frame = syncBlink(marker)
 		return () => cancelAnimationFrame(frame)
 	})
-	let done = () => (props.mark?.kind === 'done' ? tabMark.doneProfile(props.mark.ageMs) : undefined)
-	let rippleStyle = () => {
-		let m = props.mark
-		if (!m || !props.ripple) return undefined
-		let p = done()
-		if (p?.ripple) {
-			return {
-				width: `${p.size}px`,
-				height: `${p.size}px`,
-				'--ripple-color': oklch.toCss(p.dot),
-				'--ripple-peak': String(p.peak),
-				'--ripple-scale': '2.45',
-				'--ripple-dur': `${p.dur}s`,
+	let hasMark = createMemo(() => !!props.mark)
+	let rippleStyle = createMemo<RippleStyle | undefined>(
+		() => {
+			let m = props.mark
+			if (!m || !props.ripple || !animated()) return undefined
+			if (m.kind === 'done') {
+				let p = tabMark.doneProfile(m.ageMs)
+				if (!p.ripple) return undefined
+				return {
+					width: `${p.size}px`,
+					height: `${p.size}px`,
+					'--ripple-color': oklch.toCss(p.dot),
+					'--ripple-peak': String(p.peak),
+					'--ripple-scale': '2.45',
+					'--ripple-dur': `${p.dur}s`,
+				}
 			}
-		}
-		if (URGENT_KINDS.has(m.kind)) {
-			let s = props.size ?? 11
-			return {
-				width: `${s}px`,
-				height: `${s}px`,
-				'--ripple-color': 'var(--mark-lit)',
-				'--ripple-peak': '0.8',
-				'--ripple-scale': '2.0',
-				'--ripple-dur': '2.4s',
+			if (URGENT_KINDS.has(m.kind)) {
+				let s = props.size ?? 11
+				return {
+					width: `${s}px`,
+					height: `${s}px`,
+					'--ripple-color': 'var(--mark-lit)',
+					'--ripple-peak': '0.8',
+					'--ripple-scale': '2.0',
+					'--ripple-dur': '2.4s',
+				}
 			}
-		}
-		return undefined
-	}
+			return undefined
+		},
+		{ equals: sameRipple },
+	)
+	let hasRipple = createMemo(() => !!rippleStyle())
 	return (
 		<span
 			ref={(e) => (marker = e)}
@@ -131,26 +153,22 @@ export function Marker(props: { mark: Mark | undefined; ripple?: boolean; size?:
 				...(props.mark
 					? [
 							props.mark.kind,
-							...(webBlinks(props.mark) ? ['blink'] : []),
+							...(blinking() ? ['blink'] : []),
 							...(props.mark.jobs ? ['with-jobs'] : []),
-							...(rippleStyle() ? ['has-ripple'] : []),
+							...(hasRipple() ? ['has-ripple'] : []),
 						]
 					: []),
 			]}
-			role={props.mark ? 'img' : undefined}
+			role={hasMark() ? 'img' : undefined}
 			aria-label={props.mark?.label}
 		>
-			<Show when={props.mark}>
-				{(m) => (
-					<Show when={rippleStyle()} fallback={<MarkSvg mark={m()} size={props.size} />}>
-						{(rs) => (
-							<span class="ripple-host" style={rs()}>
-								<span class="ripple-ring" aria-hidden="true" />
-								<MarkSvg mark={m()} size={props.size} />
-							</span>
-						)}
-					</Show>
-				)}
+			<Show when={hasMark()}>
+				<Show when={hasRipple()} fallback={<MarkSvg mark={props.mark!} size={props.size} />}>
+					<span class="ripple-host" style={rippleStyle()}>
+						<span class="ripple-ring" aria-hidden="true" />
+						<MarkSvg mark={props.mark!} size={props.size} />
+					</span>
+				</Show>
 			</Show>
 		</span>
 	)

@@ -8,9 +8,10 @@ import { render } from '@solidjs/web'
 import { settings } from '../common/settings.ts'
 import { sendKeys } from '../common/send-keys.ts'
 import { connection } from '../common/connection.ts'
-import { createStore, reconcile } from 'solid-js'
+import { createStore, Errored, reconcile } from 'solid-js'
 import { subscriptions, type SubscriptionData } from '../common/subscriptions.ts'
 import { app } from './app.ts'
+import { crash } from './crash.ts'
 import { diagnostics } from './diagnostics.ts'
 import { composerDebug } from './composer-debug.ts'
 import { scrollDebug } from './scroll-debug.ts'
@@ -20,6 +21,7 @@ import { App } from './components/App.tsx'
 
 // The host's settings (config.ason) are read before the first render.
 if (typeof document !== 'undefined') {
+	crash.init()
 	let [usage, setUsage] = createStore<SubscriptionData>({})
 	subscriptions.install(usage, (accounts, replace) =>
 		setUsage((draft) => {
@@ -65,7 +67,19 @@ if (typeof document !== 'undefined') {
 				heap: Math.round((memory.used() ?? 0) / 2 ** 20),
 			}
 		})
-	render(() => <App />, document.body)
+	render(
+		() => (
+			<Errored
+				fallback={(err, reset) => {
+					crash.report('Render crash', err, reset)
+					return null
+				}}
+			>
+				<App />
+			</Errored>
+		),
+		document.body,
+	)
 	if (settings.composerDebug()) composerDebug.init()
 	if (settings.scrollDebug()) scrollDebug.init()
 	memory.init()

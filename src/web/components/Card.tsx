@@ -372,7 +372,13 @@ export function Card(props: {
 							<Show when={props.row.item.type === 'image' && props.row.item} fallback={md() ? markdown() : parts()}>
 								{(img) => (
 									<a href={hrefs.blobUrl(props.session, img().blob)} target="_blank" rel="noopener">
-										<img src={hrefs.blobUrl(props.session, img().blob)} alt={s().text} onError={app.imageFailed} />
+										<img
+											src={hrefs.blobUrl(props.session, img().blob)}
+											alt={s().text}
+											loading="lazy"
+											decoding="async"
+											onError={app.imageFailed}
+										/>
 									</a>
 								)}
 							</Show>

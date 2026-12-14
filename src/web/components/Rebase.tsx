@@ -45,7 +45,7 @@ function Blob(props: { session: string; id: string; size: string }) {
 			</div>
 			<Show when={shown().image}>
 				<a href={url()} target="_blank" rel="noopener">
-					<img src={url()} alt={`blob ${props.id}`} />
+					<img src={url()} alt={`blob ${props.id}`} loading="lazy" decoding="async" />
 				</a>
 			</Show>
 			<Show when={shown().text !== undefined}>
@@ -82,6 +82,8 @@ function Detail(props: { st: RebaseState; row: RebaseRow }) {
 								<img
 									src={hrefs.blobUrl(props.st.sessionId, p.blob)}
 									alt={`image ${p.blob}`}
+									loading="lazy"
+									decoding="async"
 									onError={app.imageFailed}
 								/>
 							</a>

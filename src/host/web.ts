@@ -182,7 +182,8 @@ function fetch(req: Request, srv: Server<Data>): Response | Promise<Response | u
 			'Spawn budget\n\nbN means N spawn slots left in this session. Each spawn, of any kind, fresh or forked, costs one slot from its owner and every owner ancestor. A zero count anywhere in that chain prevents spawning. Slots are not returned.\n\nSPAWN budget sets the child’s budget, at most its owner’s slots left minus one. Promised slots are not paid upfront: siblings compete for their ancestors’ remaining slots.\n\n/budget shows this session’s count. /budget N sets only this count; ancestors still limit spending. Only the user may change it.\n\nNew sessions and model-opened interactive tabs start with config.ason subagentSlots (default 3). /fork copies the current count and starts an independent tree sharing its origin’s history.\n',
 			{ headers: { 'content-type': 'text/plain; charset=utf-8' } },
 		)
-	if (get && pathname === '/manifest.webmanifest')
+	if (get && pathname === '/manifest.webmanifest') {
+		let bg = webPage.themeColor()
 		return new Response(
 			JSON.stringify({
 				name: 'Hal',
@@ -190,8 +191,8 @@ function fetch(req: Request, srv: Server<Data>): Response | Promise<Response | u
 				start_url: '/',
 				scope: '/',
 				display: 'standalone',
-				background_color: '#141a26',
-				theme_color: '#141a26',
+				background_color: bg,
+				theme_color: bg,
 				icons: [
 					{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
 					{ src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
@@ -199,6 +200,7 @@ function fetch(req: Request, srv: Server<Data>): Response | Promise<Response | u
 			}),
 			{ headers: { 'content-type': 'application/manifest+json', 'cache-control': 'no-store' } },
 		)
+	}
 	if (get && (pathname === '/icon-192.png' || pathname === '/icon-512.png'))
 		return new Response(Bun.file(`${import.meta.dir}/../web${pathname}`), {
 			headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' },

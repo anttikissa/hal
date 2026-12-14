@@ -10,6 +10,14 @@
 		<link rel="manifest" href="/manifest.webmanifest" />
 		<link rel="apple-touch-icon" href="/icon-192.png" />
 		<meta name="apple-mobile-web-app-capable" content="yes" />
+		<meta name="theme-color" content="/*THEME_COLOR*/" />
+		<style>
+			html,
+			body {
+				background: /*THEME_COLOR*/;
+				color-scheme: dark;
+			}
+		</style>
 		<style>
 			@font-face {
 				font-family: 'IBM Plex Mono';
@@ -4711,6 +4719,94 @@
 				.ImageViewer.quiet .overlay.top,
 				.ImageViewer.quiet .overlay.bottom {
 					transform: none;
+				}
+			}
+			/* Classic Amiga Guru Meditation crash overlay (src/web/crash.ts): never hides a crash. */
+			.GuruMeditation {
+				position: fixed;
+				inset: 0;
+				z-index: 9999;
+				display: flex;
+				align-items: flex-start;
+				justify-content: center;
+				padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+					max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+				background: color-mix(in oklab, var(--canvas) 90%, transparent);
+				overflow: auto;
+			}
+			.GuruMeditation .guru-frame {
+				width: min(100%, 44rem);
+				background: var(--canvas);
+				color: var(--error-fg);
+				border: 4px solid var(--error-fg);
+				padding: 14px 16px;
+				display: flex;
+				flex-direction: column;
+				gap: 12px;
+				animation: guru-border 1.1s steps(1, end) infinite;
+			}
+			@keyframes guru-border {
+				0%,
+				49% {
+					border-color: var(--error-fg);
+				}
+				50%,
+				100% {
+					border-color: var(--canvas);
+				}
+			}
+			.GuruMeditation .guru-head {
+				text-align: center;
+				font-weight: 500;
+				letter-spacing: 0.04em;
+				line-height: 1.5;
+			}
+			.GuruMeditation .guru-title {
+				text-transform: uppercase;
+			}
+			.GuruMeditation .guru-code {
+				color: color-mix(in oklab, var(--error-fg) 80%, var(--text));
+			}
+			.GuruMeditation .guru-log {
+				margin: 0;
+				padding: 10px 12px;
+				max-height: 45vh;
+				overflow: auto;
+				background: color-mix(in oklab, var(--error-fg) 8%, var(--canvas));
+				border: 1px solid color-mix(in oklab, var(--error-fg) 45%, transparent);
+				color: color-mix(in oklab, var(--error-fg) 25%, var(--text));
+				font:
+					300 12.5px/1.45 'IBM Plex Mono',
+					monospace;
+				white-space: pre-wrap;
+				word-break: break-word;
+				user-select: text;
+				-webkit-user-select: text;
+			}
+			.GuruMeditation .guru-actions {
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: center;
+				gap: 10px;
+			}
+			.GuruMeditation .guru-actions button {
+				min-height: 44px;
+				min-width: 84px;
+				padding: 0 16px;
+				background: color-mix(in oklab, var(--error-fg) 14%, var(--canvas));
+				color: var(--error-fg);
+				border: 1px solid var(--error-fg);
+				cursor: pointer;
+				touch-action: manipulation;
+			}
+			.GuruMeditation .guru-actions button.guru-reload {
+				background: var(--error-fg);
+				color: var(--canvas);
+				font-weight: 500;
+			}
+			@media (prefers-reduced-motion: reduce) {
+				.GuruMeditation .guru-frame {
+					animation: none;
 				}
 			}
 			/* The theme (src/common/colors.ts), put here by the host. */

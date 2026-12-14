@@ -175,14 +175,26 @@ export function Transcript(props: {
 	// Headers stick only on blocks over 10 lines tall, of every kind, and
 	// only while they fit in a third of the transcript: a long open title
 	// pinned at the top would hide the body scrolling under it.
+	// Defer attribute writes to rAF to avoid ResizeObserver loop notifications.
+	let tallPending = new Map<HTMLElement, boolean>()
+	let tallFrame = 0
 	let tall = new ResizeObserver((entries) => {
-		let found = entries.map(({ target }) => {
+		let maxHead = el.clientHeight / 3
+		let line = parseFloat(getComputedStyle(el).lineHeight) || 21
+		for (let { target } of entries) {
 			let block = target as HTMLElement
 			let head = block.querySelector<HTMLElement>(':scope .CardHeader:not(.inline)')
-			let fits = !head || head.offsetHeight <= el.clientHeight / 3
-			return [block, fits && block.offsetHeight > 10 * parseFloat(getComputedStyle(block).lineHeight)] as const
-		})
-		for (let [block, on] of found) block.toggleAttribute('data-tall', on)
+			let fits = !head || head.offsetHeight <= maxHead
+			let on = fits && block.offsetHeight > 10 * line
+			if (block.hasAttribute('data-tall') !== on) tallPending.set(block, on)
+		}
+		if (tallPending.size && !tallFrame) {
+			tallFrame = requestAnimationFrame(() => {
+				tallFrame = 0
+				for (let [block, on] of tallPending) if (block.isConnected) block.toggleAttribute('data-tall', on)
+				tallPending.clear()
+			})
+		}
 	})
 	onSettled(() => {
 		el.addEventListener('scroll', check, { passive: true })
@@ -298,7 +310,12 @@ export function Transcript(props: {
 		let list = el.querySelector(':scope > .rows')!
 		for (let block of list.querySelectorAll(':scope > :is(.Card, .Question)')) tall.observe(block)
 		added.observe(list, { childList: true })
-		return () => added.disconnect()
+		return () => {
+			added.disconnect()
+			tall.disconnect()
+			cancelAnimationFrame(tallFrame)
+			tallPending.clear()
+		}
 	})
 	// One check a frame, however many events arrive in it.
 	let frame = 0

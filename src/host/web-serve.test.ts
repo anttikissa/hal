@@ -21,11 +21,24 @@ test('the host serves the web endpoint and stops it with the host', async () => 
 	web.start()
 	let root = await fetch(`${base()}/`)
 	expect(root.status).toBe(200)
-	// The host injects the theme CSS into every served page (task 1w).
+	// The host injects the theme CSS into every served page (task 1w),
+	// and places the dark canvas background & theme-color before the main CSS
+	// so cold loads and browser recoveries never flash white.
 	let html = await root.text()
+	let canvas = webPage.themeColor()
 	expect(html).toContain('.page {')
 	expect(html).toContain('--canvas:')
 	expect(html).not.toContain('/*COLORS*/')
+	expect(html).not.toContain('/*THEME_COLOR*/')
+	expect(html).toContain(`<meta name="theme-color" content="${canvas}" />`)
+	expect(html.indexOf(`background: ${canvas};`)).toBeGreaterThan(-1)
+	expect(html.indexOf(`background: ${canvas};`)).toBeLessThan(html.indexOf('@font-face'))
+	let manifest = (await (await fetch(`${base()}/manifest.webmanifest`)).json()) as {
+		background_color: string
+		theme_color: string
+	}
+	expect(manifest.background_color).toBe(canvas)
+	expect(manifest.theme_color).toBe(canvas)
 	// A tab's address is the page too; other paths are not.
 	expect((await fetch(`${base()}/12-abc`)).status).toBe(200)
 	expect((await fetch(`${base()}/12-abc/x`)).status).toBe(404)

@@ -279,6 +279,7 @@ export function Composer(props: {
 											<img
 												src={`/raw/${name}`}
 												alt={path}
+												decoding="async"
 												onLoad={(e) => (e.currentTarget.dataset.loaded = '')}
 												onError={(e) => retry(e.currentTarget)}
 											/>
