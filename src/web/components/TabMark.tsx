@@ -127,7 +127,7 @@ export function ageInfo(tab: Tab, mark: Mark | undefined, now: number): { text: 
 	}
 	if (mark.kind === 'retrying') {
 		let mins = tabMark.retryMinutes(tab, now)
-		return mins !== undefined ? { text: `${mins}m` } : undefined
+		return mins !== undefined ? { text: tabMark.ageText(mins * 60_000) } : undefined
 	}
 	if (URGENT_KINDS.has(mark.kind)) {
 		let text = tabMark.ageText(mark.ageMs)
@@ -159,7 +159,7 @@ function headText(tab: Tab, mark: Mark, now: number): string {
 	}
 	if (mark.kind === 'retrying') {
 		let mins = tabMark.retryMinutes(tab, now)
-		return mins !== undefined ? `quota · ${mins}m` : 'retrying'
+		return mins !== undefined ? `quota · ${tabMark.ageText(mins * 60_000)}` : 'retrying'
 	}
 	if (mark.kind === 'working') return mark.jobs ? 'working + jobs' : 'working'
 	return mark.kind
@@ -194,7 +194,7 @@ export function sheetStateText(
 	}
 	if (mark.kind === 'retrying') {
 		let mins = tabMark.retryMinutes(tab, now)
-		return { text: mins !== undefined ? `quota · ${mins}m` : 'quota' }
+		return { text: mins !== undefined ? `quota · ${tabMark.ageText(mins * 60_000)}` : 'quota' }
 	}
 	if (mark.kind === 'working') return { text: mark.jobs ? 'working + jobs' : 'working' }
 	return { text: mark.kind }
