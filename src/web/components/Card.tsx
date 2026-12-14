@@ -195,6 +195,7 @@ export function Card(props: {
 			return expanded() && !(item.type === 'prompt' && item.summary) ? titles.who(item) : titles.compact(item)
 		if (item.type === 'output' && item.change) return item.text.split('\n')[0]
 		if (item.type === 'output' && item.commit) return `${titles.who(item)} ${firstLine()}`
+		if (item.type === 'question') return forms.title(item.form)
 		if (item.type !== 'tool') return lines()[0]
 		return presentation()?.title ?? toolDetails.headline(item.name, item.input, props.row.result?.output).text
 	}
