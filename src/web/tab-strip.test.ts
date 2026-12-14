@@ -21,9 +21,9 @@ function makeTab(id: string, over: Partial<Tab> = {}): Tab {
 describe('tabStrip performance invariants', () => {
 	test('cellWidth scales with digit count and visibleRange/centerTarget are O(1)', () => {
 		expect(tabStrip.cellWidth(9)).toBe(52)
-		expect(tabStrip.cellWidth(99)).toBe(60)
-		expect(tabStrip.cellWidth(400)).toBe(68)
-		expect(tabStrip.cellWidth(1000)).toBe(77)
+		expect(tabStrip.cellWidth(99)).toBe(52)
+		expect(tabStrip.cellWidth(400)).toBe(56)
+		expect(tabStrip.cellWidth(1000)).toBe(64)
 
 		let range = tabStrip.visibleRange(1000, 68, 68 * 500, 390)
 		expect(range.start).toBe(500)

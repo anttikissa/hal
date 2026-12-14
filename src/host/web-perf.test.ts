@@ -150,7 +150,7 @@ browserTest(
 			).toBe(true)
 
 			// Scrolling far right shifts the virtualized rail window: old tabs unmount, target mounts, working dot uses CSS span (0 SVGs).
-			await b.evaluate(`document.querySelector('.Tabs .track').scrollTo({ left: 68 * 120, behavior: 'instant' })`)
+			await b.evaluate(`document.querySelector('.Tabs .track').scrollTo({ left: 56 * 120, behavior: 'instant' })`)
 			await b.waitFor(`!!document.querySelector('.Tabs .track .tab[data-id="220-tab"]')`)
 			await b.evaluate(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`)
 			let scrolled = await b.evaluate(`(() => ({

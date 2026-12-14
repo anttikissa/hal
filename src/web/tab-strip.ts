@@ -47,13 +47,12 @@ function needsNow(tab: Tab): boolean {
 	)
 }
 
-// Uniform pixel width for every rail tab cell, sized to fit bracketed
-// active numbers plus shoulder status mark without DOM measurement.
+// Uniform pixel width for every rail tab cell: the old natural width of
+// an inactive tab (14 px IBM Plex Mono digits at 0.6em plus 15 px side
+// padding, at least 52 px), computed without DOM measurement.
 function cellWidth(count: number): number {
 	let digits = tabPages.digits(Math.max(1, count))
-	if (digits <= 1) return 52
-	if (digits === 2) return 60
-	return 68 + (digits - 3) * 9
+	return Math.max(52, Math.ceil(digits * 8.4 + 30))
 }
 
 // O(1) visible and >10%-visible tab index ranges for a uniform-width rail.
