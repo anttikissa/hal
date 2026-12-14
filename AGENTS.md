@@ -82,6 +82,11 @@ Guidance for all projects goes to SYSTEM.md. Mark each change to SYSTEM.md
 or Hal's AGENTS.md that the user has not approved with a comment above
 it: `<!-- TODO - to be reviewed by a human -<current session id> -->`.
 
+# History
+
+`history.asonl` is for humans to read. Keep tool results in session
+blobs and write only their references in history.
+
 # Security
 
 Hal's best-effort security must prevent models from accidentally reading

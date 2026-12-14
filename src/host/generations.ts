@@ -5,7 +5,7 @@
 // `generations` follow, the last one written. Earlier files never change.
 import { existsSync, readFileSync, statSync, writeFileSync } from 'fs'
 import { ason } from '../common/ason.ts'
-import { lines } from '../common/lines.ts'
+import { historyLines } from './history-lines.ts'
 import type { HistoryRecord } from '../common/replay.ts'
 import type { Generation } from '../common/session.ts'
 import { rebase } from '../common/rebase.ts'
@@ -114,7 +114,7 @@ function start(
 		ts: new Date().toISOString(),
 	}
 	let path = `${paths.sessionDir(id)}/${g.file}`
-	writeFileSync(path, records.map((r) => lines.encode(r)).join(''))
+	writeFileSync(path, records.map((r) => historyLines.encode(path, r)).join(''))
 	liveFiles.fsync(path)
 	meta.generations = [...list, g]
 	try {

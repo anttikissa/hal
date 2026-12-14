@@ -8,7 +8,7 @@ import { cpSync, existsSync, writeFileSync } from 'fs'
 import { settings } from '../common/settings.ts'
 import { liveFiles } from './live-file.ts'
 import { promptCache } from './prompt-cache.ts'
-import { lines } from '../common/lines.ts'
+import { historyLines } from './history-lines.ts'
 import type { ToolResultBlock } from '../common/blocks.ts'
 import type { HistoryRecord } from '../common/replay.ts'
 import type { SessionMeta, SpawnKind } from '../common/session.ts'
@@ -136,7 +136,8 @@ function fork(from: string, child: string): void {
 		.current(history.readSync(from))
 		.filter((r) => r.type !== 'inbox')
 		.map((r) => ({ ...r, originSession: r.originSession ?? from }))
-	writeFileSync(history.file(child), records.map((r) => lines.encode(r)).join(''))
+	let path = history.file(child)
+	writeFileSync(path, records.map((r) => historyLines.encode(path, r)).join(''))
 	let source = sessions.open(from),
 		target = sessions.open(child)
 	target.forkedFrom = from

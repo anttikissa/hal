@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'os'
 import { ason } from './common/ason.ts'
 import { replay, type HistoryRecord } from './common/replay.ts'
+import { historyLines } from './host/history-lines.ts'
 import { importer } from './import-old.ts'
 
 const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex')
@@ -37,10 +38,11 @@ function oldState(
 }
 
 function history(home: string, id: string): HistoryRecord[] {
-	return readFileSync(`${home}/sessions/${id}/history.asonl`, 'utf8')
+	let path = `${home}/sessions/${id}/history.asonl`
+	return readFileSync(path, 'utf8')
 		.split('\n')
 		.filter(Boolean)
-		.map((l) => ason.parse(l) as HistoryRecord)
+		.map((l) => historyLines.decode(path, ason.parse(l)))
 }
 
 const t = (m: number) => `2026-01-01T00:${String(m).padStart(2, '0')}:00.000Z`

@@ -8,8 +8,7 @@
 // unfinished, not broken: the host continues it (turns.recover).
 import { appendFileSync, existsSync, statSync, truncateSync } from 'fs'
 import { historyCheck } from './history-check.ts'
-import { ason } from '../common/ason.ts'
-import { lines } from '../common/lines.ts'
+import { historyLines } from './history-lines.ts'
 import { toolPresentation } from '../common/tool-presentation.ts'
 import {
 	blocks,
@@ -137,7 +136,7 @@ function append(id: string, record: NewRecord & { ts?: string }): HistoryRecord 
 			slot++
 		}
 	}
-	let line = lines.encode(full)
+	let line = historyLines.encode(history.file(id), full)
 	if (busy.starts(full)) busy.add(id)
 	history.write(history.file(id), line)
 	pages.note(id, line, full)
@@ -208,12 +207,8 @@ function local(id: string): HistoryRecord[] {
 	let records = [...cached.records, ...pages.lines(path, buf.subarray(0, end), cached.size).map((l) => l.record)]
 	if (sessions.state.open.has(id)) history.state.cache.set(id, { size: cached.size + end, records })
 	let last = buf.toString('utf8', end)
-	if (last.trim()) {
-		try {
-			return [...records, pages.parse(path, last, cached.size + end)]
-		} catch {}
-	}
-	return records.slice()
+	let tail = last.trim() && historyLines.tail(path, last, cached.size + end)
+	return tail ? [...records, tail] : records.slice()
 }
 
 // The record number of the session's tool call `callId`, shown as t<n>.
@@ -252,14 +247,13 @@ async function open(id: string): Promise<SessionMeta> {
 	}
 	let nl = buf.lastIndexOf(10)
 	let last = buf.toString('utf8', nl + 1)
-	try {
-		history.check(ason.parse(last))
-		appendFileSync(path, '\n')
-	} catch {
+	if (!historyLines.tail(path, last, from + nl + 1)) {
 		truncateSync(path, from + nl + 1)
 		history.state.cache.delete(id)
 		diag.log(`history ${id}: dropped partial last record (~${Buffer.byteLength(last)} bytes)`)
+		return meta
 	}
+	appendFileSync(path, '\n')
 	return meta
 }
 

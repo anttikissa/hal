@@ -18,7 +18,7 @@ import {
 	appendFileSync,
 } from 'fs'
 import { ason } from './common/ason.ts'
-import { lines } from './common/lines.ts'
+import { historyLines } from './host/history-lines.ts'
 import { attachments } from './common/attachments.ts'
 import type { HistoryRecord, TurnStatus } from './common/replay.ts'
 import type { UserBlock } from './common/blocks.ts'
@@ -275,7 +275,7 @@ function importOld(oldState: string, home: string): Counts {
 		writeFileSync(path, '')
 		for (let r of recs) {
 			ts = r.ts ?? ts
-			let line = lines.encode({ ...r, n: ++n, ts })
+			let line = historyLines.encode(path, { ...r, n: ++n, ts })
 			chunks.push(line)
 			size += line.length
 			if (size > 1 << 22) {

@@ -25,6 +25,7 @@ import { amendments } from './amendments.ts'
 import { changedFiles } from './changed-files.ts'
 import { turnMarks } from './turn-marks.ts'
 import { history } from './history.ts'
+import { historyLines } from './history-lines.ts'
 import { liveFiles } from './live-file.ts'
 import { paths } from './paths.ts'
 import { pageSlices } from './page-slices.ts'
@@ -110,18 +111,6 @@ function readBytes(path: string, start: number, end: number): Buffer {
 	}
 }
 
-// The record on the line at `offset`. One from an old history, without
-// a number, is numbered by its place: offset + 1 (HistoryRecord `n`).
-function parse(path: string, text: string, offset: number): HistoryRecord {
-	try {
-		let r = history.check(ason.parse(text))
-		r.n ??= offset + 1
-		return r
-	} catch (e: any) {
-		throw new Error(`${path}: malformed history: ${e?.message ?? e}`)
-	}
-}
-
 // The complete lines of `buf`, read from file offset `base`, from its
 // first byte on (the caller drops a leading fragment), not decoded yet.
 function* raw(buf: Buffer, base: number): Generator<Raw, void, void> {
@@ -180,14 +169,14 @@ function findLast(id: string, pred: (r: HistoryRecord) => boolean): HistoryRecor
 	return undefined
 }
 
-function apply(m: Marks, r: HistoryRecord, offset: number, path: string): void {
+function apply(m: Marks, r: HistoryRecord, offset: number, path: string, bytes: number): void {
 	if (
 		(r.type === 'rebase' && !r.applied && (m.rebase !== undefined || !amendments.is(r))) ||
 		(r.type === 'user' && r.replaces)
 	)
 		m.rebase = offset
 	if (r.type === 'rebase' && r.inactive === undefined) m.latestRebase = offset
-	historyTail.mark(m, r, offset)
+	historyTail.mark(m, r, offset, bytes)
 	m.next = Math.max(m.next ?? 1, (r.n ?? offset + 1) + 1)
 	changedFiles.apply(m, r, offset, path)
 	if (r.inactive === undefined) turnMarks.follow(m, r, offset)
@@ -261,7 +250,7 @@ function* catchUp(id: string): Steps<Marks> {
 			yield r.bytes
 			if (m.size !== at) break
 			let line = decode(path, r)
-			pages.apply(m, line.record, line.offset, path)
+			pages.apply(m, line.record, line.offset, path, line.bytes)
 			m.size = at = line.offset + line.bytes
 			if (amendments.is(line.record)) amended = true
 		}
@@ -279,7 +268,7 @@ function note(id: string, line: string, record: HistoryRecord): void {
 	if (m.size < 0 && size === bytes) m.size = 0
 	let path = history.file(id)
 	if (m.size !== size - bytes || (m.file ?? 'history.asonl') !== basename(path)) return
-	pages.apply(m, record, m.size, path)
+	pages.apply(m, record, m.size, path, bytes)
 	m.size = size
 	if (amendments.is(record) && m.rebase === undefined) amendments.apply(id, m, path, size)
 }
@@ -500,7 +489,7 @@ export const pages = {
 	deadline: (): number => pageSlices.deadline(),
 	slices: <T>(steps: Steps<T>): T | Promise<T> => pageSlices.slices(steps),
 	readBytes,
-	parse,
+	parse: (path: string, text: string, offset: number) => historyLines.parse(path, text, offset),
 	raw,
 	lines,
 	lineAt,

@@ -1,0 +1,10 @@
+{
+	title: 'Keep human-readable history free of tool results',
+	spec: 'history.asonl is for humans to read. Every new history line, including forks and rewrites, stores only references for tool results. Put the complete result payload in a session blob before writing the line. Preserve exact replay, search, display, capped output and READ_ENTRY. Old inline results remain readable. Measure offsets from stored lines. Missing or corrupt results must fail loudly.',
+	status: 'done',
+	notes: [
+		'A complete last line can reference a missing blob. Only a syntax error in the unterminated line permits truncation. Test pruning against the decoded history and check the raw file separately. Amendment ranges use actual stored bytes, never re-encoded in-memory records.'
+	],
+	needs: ['7', 'bz'],
+	foldInto: ['7']
+}

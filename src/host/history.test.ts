@@ -22,6 +22,27 @@ import {
 
 useHistory()
 
+test('history stores only tool result references and replays mixed old and new lines', async () => {
+	let id = newSession()
+	let path = history.file(id)
+	let old = { type: 'tool_result', id: 'old', output: 'legacy' } as const
+	writeFileSync(path, lines.encode({ type: 'user', blocks: [old], n: 1, ts: new Date().toISOString() }))
+	let record = history.append(id, {
+		type: 'user',
+		blocks: [
+			{ type: 'tool_result', id: 'a', output: 'short answer', diff: 'private diff' },
+			{ type: 'tool_result', id: 'b', output: 'failed call', isError: true },
+		],
+	})
+	let text = readFileSync(path, 'utf8')
+	expect(text).not.toMatch(/short answer|private diff|failed call/)
+	expect(history.readSync(id)).toEqual([expect.objectContaining({ blocks: [old] }), record])
+	let broken = text.trimEnd().replace(/blob: '[a-f0-9]+'/u, "blob: '000000000000000000000000'")
+	writeFileSync(path, broken)
+	await expect(history.open(id)).rejects.toThrow('000000000000000000000000.ason')
+	expect(readFileSync(path, 'utf8')).toBe(broken)
+})
+
 test('a completed turn is stored as prompt, blocks and a turn end with usage', async () => {
 	let id = newSession()
 	history.submit(id, 'hello')

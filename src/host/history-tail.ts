@@ -1,6 +1,6 @@
 // Rewrites only an amended tail and its marks, leaving the prefix untouched.
 import { closeSync, ftruncateSync, openSync, statSync, writeSync } from 'fs'
-import { lines } from '../common/lines.ts'
+import { historyLines } from './history-lines.ts'
 import { replay, type HistoryRecord } from '../common/replay.ts'
 import { amendments } from './amendments.ts'
 import { changedFiles } from './changed-files.ts'
@@ -30,7 +30,7 @@ function capture(m: Marks): PrefixMarks {
 
 // Records in `m` what a tail rewrite needs: the marks before the latest
 // prompt and amendment, and the lines amendments left out.
-function mark(m: Marks, r: HistoryRecord, offset: number): void {
+function mark(m: Marks, r: HistoryRecord, offset: number, bytes: number): void {
 	if (amendments.is(r)) m.legacyAmend = true
 	if (r.type === 'rebase' && r.applied && r.removed) m.dropped = [...r.removed]
 	if (r.inactive !== undefined && r.inactive > (m.beforeAmend?.n ?? 0))
@@ -38,7 +38,7 @@ function mark(m: Marks, r: HistoryRecord, offset: number): void {
 	if (!m.legacyAmend && r.inactive === undefined && replay.isPrompt(r))
 		m.beforePrompt = { offset, marks: historyTail.capture(m) }
 	if (r.inactive === undefined) return
-	let end = offset + Buffer.byteLength(lines.encode(r))
+	let end = offset + bytes
 	let last = m.inactive?.at(-1)
 	if (last?.[1] === offset) last[1] = end
 	else (m.inactive ??= []).push([offset, end])
@@ -52,7 +52,7 @@ function prefix(id: string, offset: number): PrefixMarks {
 	let path = history.file(id)
 	let before: Marks = { size: 0, inbox: {}, version: 5, file: m.file }
 	for (let line of pages.lines(path, pages.readBytes(path, 0, offset), 0))
-		pages.apply(before, line.record, line.offset, path)
+		pages.apply(before, line.record, line.offset, path, line.bytes)
 	before.size = offset
 	return historyTail.capture(before)
 }
@@ -76,7 +76,8 @@ function write(id: string, offset: number, records: HistoryRecord[], before = hi
 	let path = history.file(id),
 		size = statSync(path).size
 	let first = pages.lineAt(path, offset).record.n
-	let bytes = Buffer.from(records.map((r) => lines.encode(r)).join(''))
+	let encoded = records.map((r) => historyLines.encode(path, r))
+	let bytes = Buffer.from(encoded.join(''))
 	let fd = openSync(path, 'r+')
 	try {
 		let written = writeSync(fd, bytes, 0, bytes.length, offset)
@@ -102,9 +103,10 @@ function write(id: string, offset: number, records: HistoryRecord[], before = hi
 	changedFiles.state.waiting.delete(m)
 	pages.state.rebased.delete(id)
 	let at = offset
-	for (let r of records) {
-		pages.apply(m, r, at, path)
-		at += Buffer.byteLength(lines.encode(r))
+	for (let [i, r] of records.entries()) {
+		let length = Buffer.byteLength(encoded[i]!)
+		pages.apply(m, r, at, path, length)
+		at += length
 		m.size = at
 	}
 	let meta = sessions.open(id)

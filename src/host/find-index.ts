@@ -10,6 +10,7 @@ import type { FindKind } from '../common/find.ts'
 import { replay, type HistoryRecord } from '../common/replay.ts'
 import { blobs } from './blobs.ts'
 import { history } from './history.ts'
+import { historyLines } from './history-lines.ts'
 import { liveFiles } from './live-file.ts'
 import { paths } from './paths.ts'
 import { sessions, type SessionMeta } from './sessions.ts'
@@ -173,7 +174,7 @@ async function* records(
 			let line = pending.subarray(from, end).toString('utf8')
 			if (line.trim()) {
 				try {
-					let record = history.check(ason.parse(line))
+					let record = historyLines.decode(path, ason.parse(line))
 					record.n ??= at + from + 1
 					yield { record, start: at + from, end: at + end + 1 }
 				} catch (e: any) {

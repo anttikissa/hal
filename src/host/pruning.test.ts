@@ -88,7 +88,8 @@ test('provider prefix is byte-identical through many rounds, turns, retries and 
 		expect(providerBytes(await historyInput.messages(id))).toEqual(providerBytes(messages))
 	}
 	expect(boundaries).toBe(3)
-	expect(readFileSync(history.file(id), 'utf8')).toContain('payload 0/0 ')
+	expect(readFileSync(history.file(id), 'utf8')).not.toContain('payload 0/0 ')
+	expect(JSON.stringify(history.readSync(id))).toContain('payload 0/0 ')
 })
 
 test('pressure omits only consumed work durably; original/capped recovery and copied-marker safety', async () => {
