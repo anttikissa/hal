@@ -15,18 +15,52 @@ import { Disclosure } from './Disclosure.tsx'
 
 let sides: ResizeObserver | undefined
 let diffHeaders: ResizeObserver | undefined
+let pendingSides = new Map<HTMLElement, { w: string; h: string }>()
+let pendingDiffs = new Set<HTMLElement>()
+let layoutFrame = 0
+
+// Flush ResizeObserver-driven style/class updates in a single rAF so
+// mutations never re-trigger ResizeObserver in the same frame.
+function flushLayout() {
+	layoutFrame = 0
+	if (pendingSides.size) {
+		let batch = pendingSides
+		pendingSides = new Map()
+		for (let [header, size] of batch) {
+			if (!header.isConnected) continue
+			if (header.style.getPropertyValue('--side-width') !== size.w) header.style.setProperty('--side-width', size.w)
+			if (header.style.getPropertyValue('--side-height') !== size.h) header.style.setProperty('--side-height', size.h)
+		}
+	}
+	if (pendingDiffs.size) {
+		let batch = pendingDiffs
+		pendingDiffs = new Set()
+		for (let header of batch) if (header.isConnected) fitDiff(header)
+	}
+}
+
+function scheduleLayout() {
+	if (!layoutFrame) layoutFrame = requestAnimationFrame(flushLayout)
+}
 
 // One observer for every header: copies each side's size to its header.
 function watchSide(side: HTMLElement) {
 	sides ??= new ResizeObserver((entries) => {
 		for (let { target, borderBoxSize } of entries) {
-			let header = (target as HTMLElement).parentElement!
-			header.style.setProperty('--side-width', `${borderBoxSize[0]!.inlineSize}px`)
-			header.style.setProperty('--side-height', `${borderBoxSize[0]!.blockSize}px`)
+			let header = (target as HTMLElement).parentElement
+			if (!header) continue
+			pendingSides.set(header, {
+				w: `${borderBoxSize[0]!.inlineSize}px`,
+				h: `${borderBoxSize[0]!.blockSize}px`,
+			})
 		}
+		if (pendingSides.size) scheduleLayout()
 	})
 	sides.observe(side)
-	return () => sides!.unobserve(side)
+	return () => {
+		sides!.unobserve(side)
+		if (side.parentElement) pendingSides.delete(side.parentElement)
+	}
 }
 
 // Omits a closed header's diff line ranges (", lines 25–27") when they
@@ -54,15 +88,20 @@ function fitDiff(header: HTMLElement) {
 	let statusWidth = status ? Math.max(status.scrollWidth, status.getBoundingClientRect().width) : 0
 	let compact = left + 2 * gap + sideWidth > inner || statusWidth > inner / 2
 	header.classList.toggle('compact-diff', compact)
-	header.style.setProperty('--side-width', `${side.getBoundingClientRect().width}px`)
+	let nextWidth = `${side.getBoundingClientRect().width}px`
+	if (header.style.getPropertyValue('--side-width') !== nextWidth) header.style.setProperty('--side-width', nextWidth)
 }
 
 function watchDiffHeader(header: HTMLElement) {
 	diffHeaders ??= new ResizeObserver((entries) => {
-		for (let { target } of entries) fitDiff(target as HTMLElement)
+		for (let { target } of entries) pendingDiffs.add(target as HTMLElement)
+		if (pendingDiffs.size) scheduleLayout()
 	})
 	diffHeaders.observe(header)
-	return () => diffHeaders!.unobserve(header)
+	return () => {
+		diffHeaders!.unobserve(header)
+		pendingDiffs.delete(header)
+	}
 }
 
 // `hidden`: the text lines a closed card leaves out. `peek`: a closed

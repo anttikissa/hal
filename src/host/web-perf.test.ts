@@ -27,7 +27,15 @@ const PNG_1X1 = Buffer.from(
 function syntheticTabs(firstId: string, count: number, now: number): Tab[] {
 	return Array.from({ length: count }, (_, i) => {
 		let id = i === 0 ? firstId : `${100 + i}-tab`
-		if (i > 0 && i <= 50)
+		if (i === 1 || i === 2 || (i > 110 && i <= 160))
+			return {
+				id,
+				name: `Working ${i}`,
+				cwd: '/tmp',
+				model: 'example/model',
+				state: { type: 'running', phase: 'streaming' },
+			}
+		if (i > 2 && i <= 50)
 			return {
 				id,
 				name: `Asking ${i}`,
@@ -57,14 +65,6 @@ function syntheticTabs(firstId: string, count: number, now: number): Tab[] {
 				state: { type: 'error', message: 'boom' },
 				attention: true,
 				attentionAt: now - 15_000,
-			}
-		if (i > 110 && i <= 115)
-			return {
-				id,
-				name: `Working ${i}`,
-				cwd: '/tmp',
-				model: 'example/model',
-				state: { type: 'running', phase: 'streaming' },
 			}
 		return { id, name: `Idle ${i}`, cwd: '/tmp', model: 'example/model', state: { type: 'idle' } }
 	})
@@ -110,47 +110,64 @@ browserTest(
 			let now = Date.now()
 			let list = syntheticTabs(id, 400, now)
 			for (let c of host.state.clients) c.deliver({ type: 'tabs', tabs: list })
-			await b.waitFor(`document.querySelectorAll('.Tabs .track .tab').length === 400`)
+			await b.waitFor(`document.querySelector('.Tabs .count .num')?.textContent === '400'`)
 			await b.evaluate(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`)
 
-			let initial = await b.evaluate(`(() => ({
-				sheetRows: document.querySelectorAll('.Tabs .sheet li').length,
-				sheetListSvgs: document.querySelectorAll('.Tabs .sheet ul svg').length,
-				ripples: document.querySelectorAll('.Tabs .ripple-ring').length,
-				blinks: document.querySelectorAll('.Tabs .marker.blink').length,
-				tabAnims: document.getAnimations().filter(a => a.effect?.target?.closest?.('.Tabs')).length,
-				dot: document.querySelector('.Tabs .count .dot')?.dataset.mark ?? '',
-			}))()`)
+			let initial = await b.evaluate(`(() => {
+				let anims = document.getAnimations().filter(a => a.effect?.target?.closest?.('.Tabs'))
+				let transformAnims = anims.filter(a => a.effect?.getKeyframes?.().some(k => 'transform' in k && k.transform !== undefined))
+				return {
+					mountedRailTabs: document.querySelectorAll('.Tabs .track .tab').length,
+					railSvgs: document.querySelectorAll('.Tabs .track svg').length,
+					sheetRows: document.querySelectorAll('.Tabs .sheet li').length,
+					sheetListSvgs: document.querySelectorAll('.Tabs .sheet ul svg').length,
+					blinks: document.querySelectorAll('.Tabs .marker.blink').length,
+					tabAnims: anims.length,
+					transformAnims: transformAnims.length,
+					dot: document.querySelector('.Tabs .count .dot')?.dataset.mark ?? '',
+				}
+			})()`)
+			expect(initial.mountedRailTabs).toBeGreaterThan(0)
+			expect(initial.mountedRailTabs).toBeLessThanOrEqual(25)
+			expect(initial.railSvgs).toBeLessThanOrEqual(25)
 			expect(initial.sheetRows).toBe(0)
 			expect(initial.sheetListSvgs).toBe(0)
-			expect(initial.ripples).toBeGreaterThan(0)
-			expect(initial.ripples + initial.blinks).toBeLessThanOrEqual(20)
-			expect(initial.tabAnims).toBeLessThanOrEqual(25)
+			expect(initial.blinks).toBeGreaterThan(0)
+			expect(initial.blinks).toBeLessThanOrEqual(15)
+			expect(initial.tabAnims).toBeLessThanOrEqual(15)
+			expect(initial.transformAnims).toBe(0)
 			expect(initial.dot).toBe('failed')
 
 			// A tabs update changing one unrelated tab must preserve existing visible SVG nodes.
-			await b.evaluate(`window.__svgRef = document.querySelector('.Tabs .track .tab[data-id="101-tab"] svg')`)
+			await b.evaluate(`window.__svgRef = document.querySelector('.Tabs .track .tab[data-id="103-tab"] svg')`)
 			let nextList = list.map((t, i) => (i === 350 ? { ...t, name: 'Updated 350' } : { ...t }))
 			for (let c of host.state.clients) c.deliver({ type: 'tabs', tabs: nextList })
 			await b.evaluate(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`)
 			expect(
 				await b.evaluate(
-					`document.querySelector('.Tabs .track .tab[data-id="101-tab"] svg') === window.__svgRef && window.__svgRef !== null`,
+					`document.querySelector('.Tabs .track .tab[data-id="103-tab"] svg') === window.__svgRef && window.__svgRef !== null`,
 				),
 			).toBe(true)
 
-			// Scrolling far right shifts the small animated window without accumulating animations.
-			await b.evaluate(`document.querySelector('.Tabs .track').scrollTo({ left: 52 * 105, behavior: 'instant' })`)
+			// Scrolling far right shifts the virtualized rail window: old tabs unmount, target mounts, working dot uses CSS span (0 SVGs).
+			await b.evaluate(`document.querySelector('.Tabs .track').scrollTo({ left: 68 * 120, behavior: 'instant' })`)
+			await b.waitFor(`!!document.querySelector('.Tabs .track .tab[data-id="220-tab"]')`)
 			await b.evaluate(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`)
 			let scrolled = await b.evaluate(`(() => ({
-				ripples: document.querySelectorAll('.Tabs .ripple-ring').length,
+				mountedRailTabs: document.querySelectorAll('.Tabs .track .tab').length,
 				blinks: document.querySelectorAll('.Tabs .marker.blink').length,
-				firstHasRipple: !!document.querySelector('.Tabs .track .tab[data-id="101-tab"] .ripple-ring'),
-				nearHasRipple: !!document.querySelector('.Tabs .track .tab[data-id="205-tab"] .ripple-ring'),
+				firstMounted: !!document.querySelector('.Tabs .track .tab[data-id="103-tab"]'),
+				nearMounted: !!document.querySelector('.Tabs .track .tab[data-id="220-tab"]'),
+				nearHasDotMark: !!document.querySelector('.Tabs .track .tab[data-id="220-tab"] .dot-mark'),
+				nearSvgCount: document.querySelectorAll('.Tabs .track .tab[data-id="220-tab"] svg').length,
 			}))()`)
-			expect(scrolled.firstHasRipple).toBe(false)
-			expect(scrolled.nearHasRipple).toBe(true)
-			expect(scrolled.ripples + scrolled.blinks).toBeLessThanOrEqual(20)
+			expect(scrolled.mountedRailTabs).toBeLessThanOrEqual(25)
+			expect(scrolled.firstMounted).toBe(false)
+			expect(scrolled.nearMounted).toBe(true)
+			expect(scrolled.nearHasDotMark).toBe(true)
+			expect(scrolled.nearSvgCount).toBe(0)
+			expect(scrolled.blinks).toBeGreaterThan(0)
+			expect(scrolled.blinks).toBeLessThanOrEqual(15)
 
 			// Opening the tab sheet mounts rows on demand; closing unmounts them back to 0.
 			await b.evaluate(`document.querySelector('.Tabs .count').click()`)

@@ -1,16 +1,19 @@
 // Pure helpers for the web tab strip: structural equality so per-tab
-// projections notify only changed tabs, O(log N) visibility/centering
-// math over monotonic child offsets, and single-pass offscreen waiting.
+// projections notify only changed tabs, O(1) virtualized rail geometry
+// (uniform cell width, mounted slice, visibility, centering), and
+// single-pass offscreen waiting-mark selection.
 
 import type { Tab } from '../common/protocol.ts'
 import { tabMark, type Mark, type MarkKind } from '../common/tab-mark.ts'
+import { tabPages } from '../common/tab-pages.ts'
 
+// Extra rail tabs mounted beyond each viewport edge so flicks never flash empty.
+const MOUNT_BUFFER = 6
 // Extra offscreen rail tabs on each side kept animated so motion starts before scroll-in.
 const ANIM_BUFFER = 2
 // Marks that wait for you, most urgent first: they mark the count.
 const WAITS: MarkKind[] = ['failed', 'approval', 'blocked', 'asking', 'retrying', 'done']
 
-export type Span = { offsetLeft: number; offsetWidth: number }
 export type VisibleRange = { start: number; end: number; markStart: number; markEnd: number }
 
 function sameState(a: Tab['state'], b: Tab['state']): boolean {
@@ -44,69 +47,53 @@ function needsNow(tab: Tab): boolean {
 	)
 }
 
-// Binary search over monotonic child spans: O(log N + visible) reads instead of O(N).
-function visibleRange(children: ArrayLike<Span>, scrollLeft: number, clientWidth: number): VisibleRange {
-	let n = children.length
-	if (!n || clientWidth <= 0) return { start: 0, end: 0, markStart: 0, markEnd: 0 }
-	let lo = 0,
-		hi = n
-	while (lo < hi) {
-		let mid = (lo + hi) >> 1
-		let c = children[mid]!
-		if (c.offsetLeft + c.offsetWidth <= scrollLeft) lo = mid + 1
-		else hi = mid
-	}
-	let start = -1,
-		end = 0,
-		markStart = -1,
-		markEnd = 0
-	for (let i = lo; i < n; i++) {
-		let c = children[i]!
-		let left = c.offsetLeft - scrollLeft
-		if (left >= clientWidth) break
-		let w = c.offsetWidth
-		let seen = Math.min(left + w, clientWidth) - Math.max(left, 0)
-		if (seen >= w - 1) {
-			if (start < 0) start = i
-			end = i + 1
-		}
-		if (seen > w / 10) {
-			if (markStart < 0) markStart = i
-			markEnd = i + 1
-		}
-	}
-	start = Math.max(0, start)
-	markStart = markStart < 0 ? start : Math.max(0, Math.min(start, markStart))
-	markEnd = Math.max(end, markEnd)
+// Uniform pixel width for every rail tab cell, sized to fit bracketed
+// active numbers plus shoulder status mark without DOM measurement.
+function cellWidth(count: number): number {
+	let digits = tabPages.digits(Math.max(1, count))
+	if (digits <= 1) return 52
+	if (digits === 2) return 60
+	return 68 + (digits - 3) * 9
+}
+
+// O(1) visible and >10%-visible tab index ranges for a uniform-width rail.
+function visibleRange(count: number, cellW: number, scrollLeft: number, clientWidth: number): VisibleRange {
+	if (count <= 0 || cellW <= 0 || clientWidth <= 0) return { start: 0, end: 0, markStart: 0, markEnd: 0 }
+	let left = Math.max(0, scrollLeft)
+	let right = left + clientWidth
+	let start = Math.max(0, Math.min(count, Math.ceil((left - 1) / cellW)))
+	let end = Math.max(start, Math.min(count, Math.floor((right + 1) / cellW)))
+	let edge = cellW * 0.1
+	let markStart = Math.max(0, Math.min(count, Math.floor((left + edge) / cellW)))
+	let markEnd = Math.max(markStart, Math.min(count, Math.ceil((right - edge) / cellW)))
 	return { start, end, markStart, markEnd }
 }
 
-// Binary search for the tab start closest to the ideal centered scrollLeft.
-function centerTarget(children: ArrayLike<Span>, index: number, clientWidth: number): number | undefined {
-	let n = children.length
-	let key = index >= 0 && index < n ? children[index] : undefined
-	if (!key) return undefined
-	let ideal = key.offsetLeft + key.offsetWidth / 2 - clientWidth / 2
-	let lo = 0,
-		hi = n - 1
-	while (lo < hi) {
-		let mid = (lo + hi) >> 1
-		if (children[mid]!.offsetLeft < ideal) lo = mid + 1
-		else hi = mid
-	}
-	let target = children[lo]!.offsetLeft
-	if (lo > 0) {
-		let prev = children[lo - 1]!.offsetLeft
-		if (Math.abs(prev - ideal) <= Math.abs(target - ideal)) target = prev
-	}
-	return target
+// O(1) scrollLeft snapping to the tab start closest to centering `index`.
+function centerTarget(count: number, cellW: number, index: number, clientWidth: number): number | undefined {
+	if (count <= 0 || cellW <= 0 || clientWidth <= 0 || index < 0 || index >= count) return undefined
+	let ideal = index * cellW + cellW / 2 - clientWidth / 2
+	let k = Math.max(0, Math.min(count - 1, Math.round(ideal / cellW)))
+	let maxScroll = Math.max(0, count * cellW - clientWidth)
+	return Math.min(k * cellW, maxScroll)
+}
+
+// Mounted DOM window [lo, hi) for the virtualized rail: O(visible) DOM nodes.
+function mountBounds(count: number, visible: VisibleRange, current: number): [number, number] {
+	if (count <= 0) return [0, 0]
+	if (count <= 24) return [0, count]
+	if (visible.markEnd > visible.markStart)
+		return [Math.max(0, visible.markStart - MOUNT_BUFFER), Math.min(count, visible.markEnd + MOUNT_BUFFER)]
+	let cur = Math.max(0, Math.min(count - 1, current))
+	return [Math.max(0, cur - 10), Math.min(count, cur + 11)]
 }
 
 function animatedBounds(count: number, visible: VisibleRange, current: number): [number, number] {
-	if (visible.markEnd > 0)
+	if (count <= 0) return [0, 0]
+	if (visible.markEnd > visible.markStart)
 		return [Math.max(0, visible.markStart - ANIM_BUFFER), Math.min(count, visible.markEnd + ANIM_BUFFER)]
-	let cur = Math.max(0, current)
-	return [Math.max(0, cur - 12), Math.min(count, cur + 13)]
+	let cur = Math.max(0, Math.min(count - 1, current))
+	return [Math.max(0, cur - 8), Math.min(count, cur + 9)]
 }
 
 // Single-pass selection of the most urgent offscreen mark without intermediate arrays.
@@ -137,11 +124,14 @@ function waitingMark(tabs: readonly Tab[], markStart: number, markEnd: number, n
 }
 
 export const tabStrip = {
+	MOUNT_BUFFER,
 	ANIM_BUFFER,
 	sameTab,
 	needsNow,
+	cellWidth,
 	visibleRange,
 	centerTarget,
+	mountBounds,
 	animatedBounds,
 	waitingMark,
 }

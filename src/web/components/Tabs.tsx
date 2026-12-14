@@ -102,7 +102,7 @@ function Link(props: {
 					<span class="face">
 						<span class="n-wrap">
 							<span class="n">{props.n}</span>
-							<Marker mark={mark()} ripple={props.animate} animate={props.animate} />
+							<Marker mark={mark()} animate={props.animate} />
 						</span>
 						<Show
 							when={ageText()}
@@ -205,16 +205,28 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 			.map((r) => r.tab.id)
 	})
 	let [width, setWidth] = createSignal(0)
+	let [scrollLeft, setScrollLeft] = createSignal(0)
+	let cellW = () => tabStrip.cellWidth(props.tabs.length)
 	// start..end-1 are fully visible; tabs under 10% visible count as off screen for the count's dot.
-	let [visible, setVisible] = createSignal(
-		{ start: 0, end: 0, markStart: 0, markEnd: 0 },
-		{
-			equals: (a, b) =>
-				a.start === b.start && a.end === b.end && a.markStart === b.markStart && a.markEnd === b.markEnd,
-		},
-	)
+	let visible = createMemo(() => tabStrip.visibleRange(props.tabs.length, cellW(), scrollLeft(), width()), {
+		equals: (a, b) => a.start === b.start && a.end === b.end && a.markStart === b.markStart && a.markEnd === b.markEnd,
+	})
+	createEffect(visible, (range) => {
+		if (range.end > 0 || range.markEnd > 0) tabs.onScreen(range.start, range.end)
+	})
 	let current = () => (props.shown ? (indexById[props.shown] ?? 0) - 1 : -1)
-	// Only rail tabs near the viewport animate (ripples/blink), keeping GPU layers O(visible).
+	// Virtualized rail window: only visible tabs plus a small overscan mount in the DOM.
+	let mount = createMemo(() => tabStrip.mountBounds(props.tabs.length, visible(), current()), {
+		equals: (a, b) => a[0] === b[0] && a[1] === b[1],
+	})
+	let mountedIds = createMemo(
+		() => {
+			let [lo, hi] = mount()
+			return ids().slice(lo, hi)
+		},
+		{ equals: (a, b) => a.length === b.length && a.every((id, i) => id === b[i]) },
+	)
+	// Only rail tabs near the viewport animate (blink), keeping active animations O(visible).
 	let animated = createProjection<Record<string, boolean>>((draft) => {
 		let list = ids()
 		let [lo, hi] = tabStrip.animatedBounds(list.length, visible(), current())
@@ -228,34 +240,32 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 	}, {})
 	let measureFrame = 0
 	onCleanup(() => cancelAnimationFrame(measureFrame))
-	let measureVisible = () => {
-		if (!track) return
-		let children = track.children as HTMLCollectionOf<HTMLElement>
-		if (!children.length || !track.clientWidth) return
-		let range = tabStrip.visibleRange(children, track.scrollLeft, track.clientWidth)
-		setVisible(range)
-		tabs.onScreen(range.start, range.end)
+	let syncScroll = () => {
+		if (track) setScrollLeft(track.scrollLeft)
 	}
 	let onTrackScroll = () => {
 		if (measureFrame) return
 		measureFrame = requestAnimationFrame(() => {
 			measureFrame = 0
-			measureVisible()
+			syncScroll()
 		})
 	}
 	// Centers the shown tab on the nearest tab start, where scroll snapping lands anyway.
 	let center = (smooth: boolean) => {
 		cancelAnimationFrame(measureFrame)
 		measureFrame = 0
-		let children = track?.children as HTMLCollectionOf<HTMLElement> | undefined
-		let target = children ? tabStrip.centerTarget(children, current(), track.clientWidth) : undefined
-		if (target === undefined) return measureVisible()
+		if (!track) return
+		let target = tabStrip.centerTarget(props.tabs.length, cellW(), current(), track.clientWidth)
+		if (target === undefined) return syncScroll()
 		smooth &&= !matchMedia('(prefers-reduced-motion: reduce)').matches
 		track.scrollTo({ left: target, behavior: smooth ? 'smooth' : 'instant' })
-		measureVisible()
+		setScrollLeft(smooth ? track.scrollLeft : target)
 	}
 	onSettled(() => {
-		let seen = new ResizeObserver(() => setWidth(track.clientWidth))
+		let seen = new ResizeObserver(() => {
+			setWidth(track.clientWidth)
+			setScrollLeft(track.scrollLeft)
+		})
 		seen.observe(track)
 		return () => seen.disconnect()
 	})
@@ -286,10 +296,13 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 	let [gap, setGap] = createSignal<number>()
 	let lastOver = 0
 	let gapAt = (e: DragEvent) =>
-		[...track.children].filter((t) => {
-			let r = t.getBoundingClientRect()
-			return r.left + r.width / 2 < e.clientX
-		}).length
+		Math.max(
+			0,
+			Math.min(
+				props.tabs.length,
+				Math.round((e.clientX - track.getBoundingClientRect().left + track.scrollLeft) / cellW()),
+			),
+		)
 	let drop = (i: number): 'before' | 'after' | undefined => {
 		let g = gap()
 		let from = props.tabs.findIndex((t) => t.id === dragged)
@@ -304,7 +317,7 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 		// Browsers do not autoscroll the strip; dragover repeats while the pointer
 		// rests. It scrolls 8 cells a second, however often dragover fires.
 		let nowMs = performance.now()
-		let step = (Math.min(100, nowMs - lastOver) * CELL * 8) / 1000
+		let step = (Math.min(100, nowMs - lastOver) * cellW() * 8) / 1000
 		lastOver = nowMs
 		let { left, right } = track.getBoundingClientRect()
 		if (e.clientX < left + CELL) track.scrollLeft -= step
@@ -326,7 +339,7 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 			onClick={(e) => {
 				if (!(e.target as Element).closest('button,a,dialog')) props.firstCard()
 			}}
-			style={{ '--digits': tabPages.digits(props.tabs.length) }}
+			style={{ '--digits': tabPages.digits(props.tabs.length), '--cell-w': `${cellW()}px` }}
 		>
 			<Show when={shownTab()}>
 				{(tab) => (
@@ -394,24 +407,31 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 				onDragEnd={endDrag}
 			>
 				<div class="track" ref={(e) => (track = e)} onScroll={onTrackScroll}>
-					<For each={ids()}>
-						{(id, i) => {
+					<div class="spacer" aria-hidden="true" style={{ width: `${mount()[0] * cellW()}px` }} />
+					<For each={mountedIds()}>
+						{(id) => {
 							let tab = () => tabStore[id]!
+							let idx = () => (indexById[id] ?? 1) - 1
 							return (
 								<Link
 									tab={tab()}
-									n={i() + 1}
+									n={idx() + 1}
 									now={now}
 									shown={id === props.shown}
 									name={false}
 									animate={!!animated[id]}
-									drop={drop(i())}
+									drop={drop(idx())}
 									firstCard={props.firstCard}
 									onPick={() => requestAnimationFrame(() => center(true))}
 								/>
 							)
 						}}
 					</For>
+					<div
+						class="spacer"
+						aria-hidden="true"
+						style={{ width: `${Math.max(0, props.tabs.length - mount()[1]) * cellW()}px` }}
+					/>
 				</div>
 			</nav>
 			<dialog

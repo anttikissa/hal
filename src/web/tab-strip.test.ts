@@ -1,11 +1,11 @@
-// Fast performance invariants for the web tab strip: O(log N) visibility
-// and centering reads at 1,000 tabs, bounded onscreen animation window,
+// Fast performance invariants for the web tab strip: O(1) virtualized
+// rail geometry at 1,000 tabs, bounded mounted and animated windows,
 // structural tab equality, selective clock subscription, and single-pass
 // offscreen waiting mark selection.
 
 import { describe, expect, test } from 'bun:test'
 import type { Tab } from '../common/protocol.ts'
-import { tabStrip, type Span } from './tab-strip.ts'
+import { tabStrip } from './tab-strip.ts'
 
 function makeTab(id: string, over: Partial<Tab> = {}): Tab {
 	return {
@@ -18,40 +18,35 @@ function makeTab(id: string, over: Partial<Tab> = {}): Tab {
 	}
 }
 
-function makeSpans(count: number, width = 52): { spans: ArrayLike<Span>; reads: () => number } {
-	let raw: Span[] = Array.from({ length: count }, (_, i) => ({ offsetLeft: i * width, offsetWidth: width }))
-	let countReads = 0
-	let spans = new Proxy(raw, {
-		get(target, prop, receiver) {
-			if (typeof prop === 'string' && /^\d+$/.test(prop)) countReads++
-			return Reflect.get(target, prop, receiver)
-		},
-	})
-	return { spans, reads: () => countReads }
-}
-
 describe('tabStrip performance invariants', () => {
-	test('visibleRange and centerTarget stay O(log N + visible) on 1,000 tabs', () => {
-		let { spans, reads } = makeSpans(1000, 52)
-		let range = tabStrip.visibleRange(spans, 52 * 500, 390)
-		expect(range.start).toBe(500)
-		expect(range.end).toBe(507)
-		expect(range.markStart).toBe(500)
-		expect(range.markEnd).toBe(508)
-		// Binary search (~10) + visible slice (~8), never scanning all 1,000 children.
-		expect(reads()).toBeLessThan(35)
+	test('cellWidth scales with digit count and visibleRange/centerTarget are O(1)', () => {
+		expect(tabStrip.cellWidth(9)).toBe(52)
+		expect(tabStrip.cellWidth(99)).toBe(60)
+		expect(tabStrip.cellWidth(400)).toBe(68)
+		expect(tabStrip.cellWidth(1000)).toBe(77)
 
-		let centered = makeSpans(1000, 52)
-		let target = tabStrip.centerTarget(centered.spans, 500, 390)
-		expect(target).toBe(497 * 52)
-		expect(centered.reads()).toBeLessThan(20)
+		let range = tabStrip.visibleRange(1000, 68, 68 * 500, 390)
+		expect(range.start).toBe(500)
+		expect(range.end).toBe(505)
+		expect(range.markStart).toBe(500)
+		expect(range.markEnd).toBe(506)
+
+		let target = tabStrip.centerTarget(1000, 68, 500, 390)
+		expect(target).toBe(498 * 68)
+		expect(tabStrip.centerTarget(1000, 68, 0, 390)).toBe(0)
 	})
 
-	test('animatedBounds stays bounded to onscreen tabs plus buffer at 1,000 tabs', () => {
-		let [lo, hi] = tabStrip.animatedBounds(1000, { start: 400, end: 407, markStart: 400, markEnd: 408 }, 403)
-		expect(lo).toBe(398)
-		expect(hi).toBe(410)
-		expect(hi - lo).toBeLessThanOrEqual(8 + 2 * tabStrip.ANIM_BUFFER)
+	test('mountBounds and animatedBounds stay bounded to onscreen tabs plus buffer at 1,000 tabs', () => {
+		let vis = { start: 400, end: 405, markStart: 400, markEnd: 406 }
+		let [mLo, mHi] = tabStrip.mountBounds(1000, vis, 403)
+		expect(mLo).toBe(400 - tabStrip.MOUNT_BUFFER)
+		expect(mHi).toBe(406 + tabStrip.MOUNT_BUFFER)
+		expect(mHi - mLo).toBeLessThanOrEqual(6 + 2 * tabStrip.MOUNT_BUFFER)
+
+		let [aLo, aHi] = tabStrip.animatedBounds(1000, vis, 403)
+		expect(aLo).toBe(400 - tabStrip.ANIM_BUFFER)
+		expect(aHi).toBe(406 + tabStrip.ANIM_BUFFER)
+		expect(aHi - aLo).toBeLessThanOrEqual(6 + 2 * tabStrip.ANIM_BUFFER)
 	})
 
 	test('sameTab ignores fresh wrapper objects and detects rendered field changes', () => {

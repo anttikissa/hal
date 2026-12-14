@@ -1,8 +1,9 @@
 /// <reference lib="dom" />
 // Tab status marks and age/state formatting for the web tab bar, active
-// header, count pip, and tab list sheet (task 0sa). Keeps finished <1h
-// tabs steady with an expanding ripple, working tabs pulsating, and
-// attention/error marks as bare bold geometric SVG glyphs.
+// header, count pip, and tab list sheet (tasks 0sa, pmy). Circular marks
+// render as plain CSS spans (zero SVG nodes); only ?, !, ×, and ◷ use
+// inline SVGs. All animations are color-only (never transform/scale inside
+// the scrollable tab rail, which triggers iOS WebKit IOSurface OOM).
 
 import { createEffect, createMemo, Show } from 'solid-js'
 import { oklch } from '../../common/oklch.ts'
@@ -18,7 +19,7 @@ function syncBlink(el: HTMLElement): number {
 	})
 }
 
-// Whether this mark pulses/blinks on web (finished <1h ripples without pulsing).
+// Whether this mark blinks on web (finished tabs stay steady).
 export const webBlinks = (m: Mark | undefined): boolean => !!m && m.blinks && m.kind !== 'done'
 
 export function MarkSvg(props: { mark: Mark; size?: number }) {
@@ -26,12 +27,16 @@ export function MarkSvg(props: { mark: Mark; size?: number }) {
 	let done = createMemo(() => (kind() === 'done' ? tabMark.doneProfile(props.mark.ageMs) : undefined))
 	let doneSize = createMemo(() => props.size ?? done()?.size ?? 7.5)
 	let doneFill = createMemo(() => (done() ? oklch.toCss(done()!.dot) : 'currentColor'))
+	let workSize = () => props.size ?? 7
+	let pauseSize = () => props.size ?? 8
 	return (
 		<>
 			<Show when={kind() === 'done'}>
-				<svg width={doneSize()} height={doneSize()} viewBox="0 0 10 10" aria-hidden="true">
-					<circle cx="5" cy="5" r="4.6" fill={doneFill()} />
-				</svg>
+				<span
+					class={['dot-mark', done()?.ripple && 'fresh']}
+					style={{ width: `${doneSize()}px`, height: `${doneSize()}px`, color: doneFill() }}
+					aria-hidden="true"
+				/>
 			</Show>
 			<Show when={kind() === 'asking'}>
 				<svg width={props.size ?? 11} height={props.size ?? 11} viewBox="0 0 16 16" aria-hidden="true">
@@ -54,7 +59,8 @@ export function MarkSvg(props: { mark: Mark; size?: number }) {
 			<Show when={kind() === 'failed'}>
 				<svg width={props.size ?? 11} height={props.size ?? 11} viewBox="0 0 16 16" aria-hidden="true">
 					<path
-						d="M3.8 3.8L12.2 12.2M12.2 3.8L3.8 12.2"
+						d="M3.2 3.2L12.8 12.8M12.8 3.2L3.2 12.8"
+						fill="none"
 						stroke="currentColor"
 						stroke-width="2.7"
 						stroke-linecap="square"
@@ -63,45 +69,25 @@ export function MarkSvg(props: { mark: Mark; size?: number }) {
 			</Show>
 			<Show when={kind() === 'retrying'}>
 				<svg width={props.size ?? 11} height={props.size ?? 11} viewBox="0 0 16 16" aria-hidden="true">
-					<circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="2" />
-					<path d="M8 2.2A5.8 5.8 0 0 1 8 13.8Z" fill="currentColor" />
+					<circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+					<path d="M8 8V2.5A5.5 5.5 0 0 1 13.5 8Z" fill="currentColor" />
 				</svg>
 			</Show>
 			<Show when={kind() === 'working' || kind() === 'jobs'}>
-				<svg width={props.size ?? 7} height={props.size ?? 7} viewBox="0 0 10 10" aria-hidden="true">
-					<circle cx="5" cy="5" r="4.5" fill="currentColor" />
-				</svg>
+				<span class="dot-mark" style={{ width: `${workSize()}px`, height: `${workSize()}px` }} aria-hidden="true" />
 			</Show>
 			<Show when={kind() === 'paused'}>
-				<svg width={props.size ?? 8} height={props.size ?? 8} viewBox="0 0 10 10" aria-hidden="true">
-					<circle cx="5" cy="5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
-				</svg>
+				<span
+					class="dot-mark paused"
+					style={{ width: `${pauseSize()}px`, height: `${pauseSize()}px` }}
+					aria-hidden="true"
+				/>
 			</Show>
 		</>
 	)
 }
 
-type RippleStyle = {
-	width: string
-	height: string
-	'--ripple-color': string
-	'--ripple-peak': string
-	'--ripple-scale': string
-	'--ripple-dur': string
-}
-
-const sameRipple = (a: RippleStyle | undefined, b: RippleStyle | undefined): boolean =>
-	a === b ||
-	(!!a &&
-		!!b &&
-		a.width === b.width &&
-		a.height === b.height &&
-		a['--ripple-color'] === b['--ripple-color'] &&
-		a['--ripple-peak'] === b['--ripple-peak'] &&
-		a['--ripple-scale'] === b['--ripple-scale'] &&
-		a['--ripple-dur'] === b['--ripple-dur'])
-
-export function Marker(props: { mark: Mark | undefined; ripple?: boolean; animate?: boolean; size?: number }) {
+export function Marker(props: { mark: Mark | undefined; animate?: boolean; size?: number }) {
 	let marker!: HTMLSpanElement
 	let animated = () => props.animate !== false
 	// A memo: an effect reruns whenever its source does, equal or not,
@@ -113,62 +99,20 @@ export function Marker(props: { mark: Mark | undefined; ripple?: boolean; animat
 		return () => cancelAnimationFrame(frame)
 	})
 	let hasMark = createMemo(() => !!props.mark)
-	let rippleStyle = createMemo<RippleStyle | undefined>(
-		() => {
-			let m = props.mark
-			if (!m || !props.ripple || !animated()) return undefined
-			if (m.kind === 'done') {
-				let p = tabMark.doneProfile(m.ageMs)
-				if (!p.ripple) return undefined
-				return {
-					width: `${p.size}px`,
-					height: `${p.size}px`,
-					'--ripple-color': oklch.toCss(p.dot),
-					'--ripple-peak': String(p.peak),
-					'--ripple-scale': '2.45',
-					'--ripple-dur': `${p.dur}s`,
-				}
-			}
-			if (URGENT_KINDS.has(m.kind)) {
-				let s = props.size ?? 11
-				return {
-					width: `${s}px`,
-					height: `${s}px`,
-					'--ripple-color': 'var(--mark-lit)',
-					'--ripple-peak': '0.8',
-					'--ripple-scale': '2.0',
-					'--ripple-dur': '2.4s',
-				}
-			}
-			return undefined
-		},
-		{ equals: sameRipple },
-	)
-	let hasRipple = createMemo(() => !!rippleStyle())
 	return (
 		<span
 			ref={(e) => (marker = e)}
 			class={[
 				'marker',
 				...(props.mark
-					? [
-							props.mark.kind,
-							...(blinking() ? ['blink'] : []),
-							...(props.mark.jobs ? ['with-jobs'] : []),
-							...(hasRipple() ? ['has-ripple'] : []),
-						]
+					? [props.mark.kind, ...(blinking() ? ['blink'] : []), ...(props.mark.jobs ? ['with-jobs'] : [])]
 					: []),
 			]}
 			role={hasMark() ? 'img' : undefined}
 			aria-label={props.mark?.label}
 		>
 			<Show when={hasMark()}>
-				<Show when={hasRipple()} fallback={<MarkSvg mark={props.mark!} size={props.size} />}>
-					<span class="ripple-host" style={rippleStyle()}>
-						<span class="ripple-ring" aria-hidden="true" />
-						<MarkSvg mark={props.mark!} size={props.size} />
-					</span>
-				</Show>
+				<MarkSvg mark={props.mark!} size={props.size} />
 			</Show>
 		</span>
 	)

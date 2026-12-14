@@ -3630,6 +3630,10 @@
 			.Tabs .track .tab {
 				scroll-snap-align: start;
 			}
+			.Tabs .track .spacer {
+				flex: none;
+				pointer-events: none;
+			}
 			/* Snap would undo the small steps that scroll a dragged tab along. */
 			.Tabs .strip.dragging .track {
 				scroll-snap-type: none;
@@ -3651,8 +3655,9 @@
 				position: relative;
 				flex-direction: column;
 				gap: 1px;
-				min-width: 52px;
-				padding: 3px 15px 4px;
+				width: var(--cell-w, 52px);
+				min-width: 0;
+				padding: 3px 6px 4px;
 				color: var(--inactive-fg, var(--quiet));
 			}
 			.Tabs .strip .n-wrap {
@@ -3737,31 +3742,19 @@
 			.Tabs .strip .marker:not([aria-label]) {
 				display: none;
 			}
-			.Tabs .ripple-host {
-				position: relative;
-				display: inline-flex;
-				align-items: center;
-				justify-content: center;
-			}
-			.Tabs .ripple-ring {
-				position: absolute;
-				inset: 0;
+			/* Circular marks render as plain CSS spans (zero SVGs); color-only
+   animations avoid promoting the scrollable rail to GPU surfaces on iOS. */
+			.Tabs .dot-mark {
+				display: block;
 				border-radius: 50%;
-				border: 1.5px solid var(--ripple-color);
-				opacity: 0;
-				pointer-events: none;
-				animation: tab-ripple var(--ripple-dur, 2s) cubic-bezier(0.23, 1, 0.32, 1) infinite;
+				background: currentColor;
 			}
-			@keyframes tab-ripple {
-				0% {
-					transform: scale(0.95);
-					opacity: var(--ripple-peak, 0.85);
-				}
-				72%,
-				100% {
-					transform: scale(var(--ripple-scale, 2.35));
-					opacity: 0;
-				}
+			.Tabs .dot-mark.fresh {
+				box-shadow: 0 0 0 2px color-mix(in oklab, currentColor 32%, transparent);
+			}
+			.Tabs .dot-mark.paused {
+				background: transparent;
+				border: 1.5px solid currentColor;
 			}
 			.Tabs .strip :focus-visible,
 			.Tabs .head :focus-visible,
@@ -3772,10 +3765,6 @@
 			.Tabs .marker.blink,
 			.Tabs .head-dot.blink {
 				animation: marker-blink 2s ease-in-out infinite;
-			}
-			.Tabs .marker.working.blink,
-			.Tabs .head-dot.working.blink {
-				animation: marker-working-pulse 2s ease-in-out infinite;
 			}
 			.Tabs .marker.working.with-jobs,
 			.Tabs .head-dot.working.with-jobs {
@@ -3794,39 +3783,12 @@
 					color: var(--mark-alt, var(--mark-lit));
 				}
 			}
-			@keyframes marker-working-pulse {
-				0%,
-				100% {
-					color: var(--mark-lit);
-					transform: scale(1.18);
-				}
-				25%,
-				75% {
-					color: var(--mark-dark);
-					transform: scale(0.84);
-				}
-				50% {
-					color: var(--mark-alt, var(--mark-lit));
-					transform: scale(1.18);
-				}
-			}
-			@media (prefers-reduced-motion: reduce) {
-				.Tabs .ripple-ring {
-					animation: none;
-					opacity: 0;
-				}
-				.Tabs .marker.working.blink,
-				.Tabs .head-dot.working.blink {
-					animation: marker-blink 2s ease-in-out infinite;
-				}
-			}
 			.Chat.stale .cursor-line span,
 			.Chat.stale .Card .cursor,
 			.Chat.stale .CardHeader .spinner.on::after,
 			.Chat.stale .status .dot,
 			.Chat.stale .Tabs .marker.blink,
-			.Chat.stale .Tabs .head-dot.blink,
-			.Chat.stale .Tabs .ripple-ring {
+			.Chat.stale .Tabs .head-dot.blink {
 				animation-play-state: paused;
 			}
 			.Tabs button {
@@ -3920,9 +3882,6 @@
 				}
 				.Tabs .strip {
 					height: 46px;
-				}
-				.Tabs .strip .tab {
-					min-width: 52px;
 				}
 				.Tabs .count {
 					min-height: 44px;
