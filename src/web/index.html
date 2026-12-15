@@ -3623,20 +3623,12 @@
 				overflow-x: auto;
 				overflow-y: hidden;
 				scrollbar-width: none;
-				scroll-snap-type: x proximity;
 				overscroll-behavior-x: contain;
 				touch-action: pan-x pinch-zoom;
-			}
-			.Tabs .track .tab {
-				scroll-snap-align: start;
 			}
 			.Tabs .track .spacer {
 				flex: none;
 				pointer-events: none;
-			}
-			/* Snap would undo the small steps that scroll a dragged tab along. */
-			.Tabs .strip.dragging .track {
-				scroll-snap-type: none;
 			}
 			.Tabs .tab {
 				display: flex;

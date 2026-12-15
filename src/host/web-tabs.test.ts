@@ -247,7 +247,7 @@ browserTest(
 			let track = document.querySelector('.track'), r = track.getBoundingClientRect(), links = [...track.querySelectorAll('.tab')];
 			let visible = links.filter(a => { let t = a.getBoundingClientRect(); return t.left >= r.left - 1 && t.right <= r.right + 1 });
 			let key = track.querySelector('[aria-current]').getBoundingClientRect(), count = document.querySelector('.Tabs .count').getBoundingClientRect();
-			return { first: links.indexOf(visible[0]), last: links.indexOf(visible.at(-1)), path: location.pathname, scroll: track.scrollLeft, height: links[1].getBoundingClientRect().height, width: Math.min(...links.map(a => a.getBoundingClientRect().width)), count: Math.min(count.width, count.height), offCenter: Math.abs(key.left + key.width / 2 - r.left - r.width / 2), dot: document.querySelector('.Tabs .count .dot')?.dataset.mark ?? '', snap: getComputedStyle(track).scrollSnapType };
+			return { first: links.indexOf(visible[0]), last: links.indexOf(visible.at(-1)), path: location.pathname, scroll: track.scrollLeft, height: links[1].getBoundingClientRect().height, width: Math.min(...links.map(a => a.getBoundingClientRect().width)), count: Math.min(count.width, count.height), offCenter: Math.abs(key.left + key.width / 2 - r.left - r.width / 2), dot: document.querySelector('.Tabs .count .dot')?.dataset.mark ?? ''};
 		})()`
 			let first = await b.evaluate(geometry)
 			expect(first.first).toBe(0)
@@ -256,7 +256,6 @@ browserTest(
 			expect(first.width).toBeGreaterThanOrEqual(44)
 			expect(first.count).toBeGreaterThanOrEqual(44)
 			expect(first.dot).toBe('')
-			expect(first.snap).toBe('x') // CSSOM omits the default proximity value.
 			// Native touch scrolling moves only the strip, not the active session.
 			let swipe = await b.evaluate(
 				"(() => { let r = document.querySelector('.track').getBoundingClientRect(); return { x: r.right - 20, y: r.y + r.height / 2 } })()",

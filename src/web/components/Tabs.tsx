@@ -250,7 +250,7 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 			syncScroll()
 		})
 	}
-	// Centers the shown tab on the nearest tab start, where scroll snapping lands anyway.
+	// Centers the shown tab on the nearest tab start.
 	let center = (smooth: boolean) => {
 		cancelAnimationFrame(measureFrame)
 		measureFrame = 0
@@ -389,7 +389,7 @@ export function Tabs(props: { firstCard: () => void; tabs: Tab[]; shown: string 
 				</Show>
 			</button>
 			<nav
-				class={['strip', ...(gap() === undefined ? [] : ['dragging'])]}
+				class="strip"
 				aria-label="Tabs"
 				onDragStart={(e) => (dragged = (e.target as HTMLElement).closest<HTMLElement>('.track .tab')?.dataset.id)}
 				onDragEnter={over}
