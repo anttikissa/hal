@@ -45,7 +45,7 @@ browserTest(
 				await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 				window.readingPlace = () => {
 					let rect = main.getBoundingClientRect();
-					let row = document.elementFromPoint(rect.left + 20, rect.top + 10)?.closest('[data-scroll-key]');
+					let row = [...main.querySelectorAll('.rows > [data-scroll-key]')].find(r => r.getBoundingClientRect().bottom > rect.top);
 					return [row?.dataset.scrollKey, row?.getBoundingClientRect().top, rect.height, document.querySelector('textarea').getBoundingClientRect().top];
 				}; return readingPlace();
 			})()`)

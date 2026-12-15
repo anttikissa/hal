@@ -98,18 +98,20 @@ export function Transcript(props: {
 		})
 	// The window slides as the reader nears either end of it. Heights are
 	// never estimated: the row in view keeps its exact place, measured
-	// (scroll.keep). Without overflow-anchor (iOS) it slides only while
-	// nothing moves the view: iOS momentum outlives scrollTop writes.
+	// (scroll.keep). That measured write stops iOS momentum, so while the
+	// view moves it slides only within 2 screens of the window's edge,
+	// where the fling would hit the last mounted row.
 	// Only the reader turns it back, so two slides never undo each other.
 	let prior = { up: false, top: NaN }
 	let slide = () => {
 		if (props.target && !props.target.shown) return
-		if (scroll.state.moving?.() && !CSS.supports('overflow-anchor', 'auto')) return
 		let i = start(),
 			top = el.scrollTop,
 			ahead = Math.min(el.clientHeight * 8, el.scrollHeight / 4),
 			up = top < ahead
 		if (up && i <= page) app.older()
+		let edge = 2 * el.clientHeight
+		if (scroll.state.moving?.() && top > edge && scroll.gap(el) > edge) return
 		if (up !== prior.up && Math.abs(top - prior.top) < 1) return
 		let next = up ? Math.max(0, i - step) : Math.min(i + step, all().length - limit)
 		if (up ? next >= i : next <= i || scroll.gap(el) > ahead || cut(next) > top - ahead) return
