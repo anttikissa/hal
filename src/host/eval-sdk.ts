@@ -428,7 +428,11 @@ async function runCall(call: ToolCallBlock, ctx: ToolContext, state: EvalRunStat
 	}
 	if (result.isError) {
 		entry.status = 'error'
-		entry.error = result.output.split('\n')[0]!.replace(/^Error:\s*/, '')
+		entry.error = result.output
+			.split('\n')[0]!
+			.replace(/^Error:\s*/, '')
+			.replace(/^== [A-Z_]+ (.*) ==$/, '$1')
+			.replace(/, \w+ '[^']*'$/, '')
 	} else {
 		entry.status = 'done'
 		if (call.name === 'edit') {

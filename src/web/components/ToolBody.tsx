@@ -58,7 +58,9 @@ export function ToolBody(props: {
 							<Show
 								when={
 									props.row.result &&
-									(props.row.result.isError || props.row.result.interrupted || !props.presentation) &&
+									((props.row.result.isError && !toolPresentation.showsError(props.presentation)) ||
+										props.row.result.interrupted ||
+										!props.presentation) &&
 									props.row.result.output
 								}
 							>

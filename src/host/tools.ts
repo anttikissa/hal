@@ -13,7 +13,7 @@ import { spawn } from 'child_process'
 import { existsSync, readdirSync } from 'fs'
 import type { CommitBlock, ToolCallBlock, ToolResultBlock } from '../common/blocks.ts'
 import { toolDetails } from '../common/tool-details.ts'
-import type { ToolPresentation } from '../common/tool-presentation.ts'
+import { toolPresentation, type ToolPresentation } from '../common/tool-presentation.ts'
 import { toolPresentations } from './tool-presentation.ts'
 import { nativeTool } from './native-tool.ts'
 import { blobs } from './blobs.ts'
@@ -285,7 +285,7 @@ async function run(call: ToolCallBlock, ctx: ToolContext): Promise<ToolResultBlo
 				result.outputBlob = blob
 			},
 		)
-	if (result.presentation && result.output && !result.isError) {
+	if (result.presentation && result.output && (!result.isError || toolPresentation.showsError(result.presentation))) {
 		if (result.presentation.calls) {
 			let lines = result.output.split('\n').length
 			let big = lines > 10 || result.output.length > 600

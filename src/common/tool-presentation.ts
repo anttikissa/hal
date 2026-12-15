@@ -166,6 +166,12 @@ function callMeta(c: PresentationCall): {
 	}
 }
 
+// A failed sub-call's red row shows the failure, so the full error
+// text can wait in the collapsed Output block.
+function showsError(p: ToolPresentation | undefined): boolean {
+	return !!p?.calls?.some((c) => c.status === 'error')
+}
+
 function text(block: PresentationBlock, output = ''): string {
 	return typeof block.text === 'string' ? block.text : output.slice(block.text.from, block.text.to)
 }
@@ -193,4 +199,4 @@ function replace(
 	}
 }
 
-export const toolPresentation = { check, text, replace, encodeLiveCall, parseLiveCalls, callMeta }
+export const toolPresentation = { check, text, replace, encodeLiveCall, parseLiveCalls, callMeta, showsError }

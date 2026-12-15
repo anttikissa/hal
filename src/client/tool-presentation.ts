@@ -131,7 +131,7 @@ function result(
 	normal: Style | undefined,
 ): string[] {
 	let rows = item.presentationError ? ansi.wrap(ansi.clean(item.presentationError), width) : []
-	if (item.isError || item.interrupted || !item.presentation)
+	if ((item.isError && !toolPresentation.showsError(item.presentation)) || item.interrupted || !item.presentation)
 		rows.push(...ansi.wrap(ansi.clean((item.isError ? '× ' : '') + out), width))
 	if (item.presentation) {
 		if (max !== Infinity && item.presentation.calls?.length) {
