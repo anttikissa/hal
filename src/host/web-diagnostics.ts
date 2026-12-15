@@ -130,10 +130,10 @@ function load(
 	})
 }
 
-// Opt-in probes (web/composer-debug.ts, web/scroll-debug.ts): the user's
+// Opt-in probe (web/composer-debug.ts): the user's
 // own logged-in page, so rows (draft text included) are kept as sent, one
 // JSON line each in state/<name>.log, bounded per request and by rotation.
-async function probe(req: Request, name: 'composer-debug' | 'scroll-debug'): Promise<Response> {
+async function probe(req: Request, name: 'composer-debug'): Promise<Response> {
 	if (!req.headers.get('content-type')?.startsWith('application/json'))
 		return new Response('expected JSON\n', { status: 415 })
 	if (Number(req.headers.get('content-length')) > 4 * 1024 * 1024) return new Response('too large\n', { status: 413 })

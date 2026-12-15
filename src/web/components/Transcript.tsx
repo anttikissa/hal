@@ -115,7 +115,6 @@ export function Transcript(props: {
 		if (up !== prior.up && Math.abs(top - prior.top) < 1) return
 		let next = up ? Math.max(0, i - step) : Math.min(i + step, all().length - limit)
 		if (up ? next >= i : next <= i || scroll.gap(el) > ahead || cut(next) > top - ahead) return
-		scroll.note(`slide ${next}`)
 		scroll.keep(() => {
 			setStart(next)
 			flush()
@@ -134,7 +133,6 @@ export function Transcript(props: {
 		let dispose = scroll.init(el, slide)
 		scroll.state.showEnd = () => {
 			if (all().length > start() + limit) {
-				scroll.note('showEnd')
 				scroll.quiet(() => {
 					setStart(Math.max(0, all().length - first))
 					flush()
@@ -155,7 +153,6 @@ export function Transcript(props: {
 	let [away, setAway] = createSignal(false)
 	function jumpEnd() {
 		props.onEnd?.()
-		scroll.note('end')
 		if (el && start() + limit >= all().length && scroll.near(scroll.gap(el))) scroll.bottom(true)
 		else {
 			scroll.dim()

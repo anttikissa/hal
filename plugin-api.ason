@@ -1,5 +1,5 @@
 {
-	version: 87,
+	version: 88,
 	changes: [
 		{
 			version: 2,
@@ -1692,6 +1692,35 @@
 					kind: 'compatible',
 					target: 'common/protocol.Tab',
 					description: 'Adds optional attentionAt epoch ms timestamp'
+				}
+			]
+		},
+		{
+			version: 88,
+			changes: [
+				{
+					kind: 'breaking',
+					target: 'common/settings.settings.scrollDebug',
+					description: 'Removed with the scroll probe',
+					port: 'Drop the call; there is no replacement'
+				},
+				{
+					kind: 'breaking',
+					target: 'web/scroll.scroll.note',
+					description: 'Removed with the scroll probe, with state.note',
+					port: 'Drop the call; there is no replacement'
+				},
+				{
+					kind: 'breaking',
+					target: 'common/protocol.Event',
+					description: 'Drops scroll-log',
+					port: 'Stop handling it'
+				},
+				{
+					kind: 'breaking',
+					target: 'host/web-diagnostics.webDiagnostics.probe',
+					description: "Accepts only 'composer-debug'",
+					port: "Pass 'composer-debug'"
 				}
 			]
 		}
