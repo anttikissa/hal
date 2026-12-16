@@ -170,7 +170,7 @@ function statusTap(top: (blurKeyboard?: boolean) => void, opts?: TapOptions): ()
 		}
 		// iOS sometimes raises the keyboard without panning the page (e.g. a field that kept focus while
 		// the app was in the background), hiding the composer. Pan to the end whenever it is hidden.
-		if (kb && (scrollY || 0) + h < (doc.scrollHeight || 0) - 2) {
+		if (kb && ((kb === wasKb && h < lastH - 10) || (scrollY || 0) + h < (doc.scrollHeight || 0) - 2)) {
 			opts?.onKeyboardGrow?.()
 			scrollTo(0, Math.max(0, (doc.scrollHeight || 0) - h))
 		}
