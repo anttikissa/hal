@@ -347,11 +347,23 @@ function cap(
 	let note = saved
 		? `\n[cut: ${lines.length} lines, ${Buffer.byteLength(output)} bytes total; whole output in blob ${saved.blob}. Page it with READ_ENTRY "${saved.blob}" { offset: 1, limit: 100 }, or grep -n / sed -n '1,100p' ${saved.path}]`
 		: `\n[output truncated: ${output.length - max} more characters]`
-	let gap = byLines ? `[… ${lines.length - maxLines} lines omitted …]\n` : ''
-	let head = byLines ? lines.slice(0, Math.ceil(maxLines / 2)).join('') : output
-	let tail = byLines ? lines.slice(-Math.floor(maxLines / 2)).join('') : output
-	let room = Math.max(0, max - note.length - gap.length - (onStore && sessionId ? 2 * (sessionId.length + 32) : 0))
-	return `${strings.sliceText(head, 0, Math.ceil(room / 2))}${gap}${room > 1 ? strings.sliceText(tail, -Math.floor(room / 2)) : ''}${note}`
+	let reserve = onStore && sessionId ? 2 * (sessionId.length + 32) : 0
+	if (byLines) {
+		let head = lines.slice(0, Math.ceil(maxLines / 2)).join('')
+		let tailLines = Math.floor(maxLines / 2)
+		let tail = tailLines > 0 ? lines.slice(-tailLines).join('') : ''
+		let gap = `[… ${lines.length - maxLines} lines omitted …]\n`
+		if (head.length + gap.length + tail.length + note.length + reserve <= max) return `${head}${gap}${tail}${note}`
+	}
+	let gapMax = `\n[… ${output.length} characters omitted …]\n`.length
+	let room = Math.max(0, max - note.length - gapMax - reserve)
+	if (!room) return note
+	let head = strings.sliceText(output, 0, Math.ceil(room / 2))
+	let tail = room > 1 ? strings.sliceText(output, -Math.floor(room / 2)) : ''
+	let omitted = output.length - head.length - tail.length
+	let lead = head && !head.endsWith('\n') ? '\n' : ''
+	let trail = tail && !tail.startsWith('\n') ? '\n' : ''
+	return `${head}${lead}[… ${omitted} characters omitted …]${trail}${tail}${note}`
 }
 
 // Stops a tool's process group: SIGTERM now, SIGKILL killAfterMs later

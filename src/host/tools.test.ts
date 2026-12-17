@@ -251,6 +251,25 @@ test('bash output past 100 lines keeps both ends and says how to page the blob',
 	}
 })
 
+test('character-capped output marks the middle gap on its own line instead of splicing rows', () => {
+	paths.home = () => dir
+	try {
+		let rows = Array.from({ length: 20 }, (_, i) => `row-${i}|${'x'.repeat(120)}\n`).join('')
+		let cut = tools.cap(rows, 's', 900, 100)
+		expect(cut.length).toBeLessThanOrEqual(900)
+		expect(cut).toContain('row-0|')
+		expect(cut).toContain('row-19|')
+		expect(cut).toMatch(/\n\[… \d+ characters omitted …\]\n/)
+		// Both line and char limits exceeded: accurate character gap on its own line, not a mid-line splice.
+		let both = tools.cap(rows, 's', 900, 10)
+		expect(both.length).toBeLessThanOrEqual(900)
+		expect(both).toMatch(/\n\[… \d+ characters omitted …\]\n/)
+		expect(both).not.toContain('lines omitted')
+	} finally {
+		paths.home = originalHome
+	}
+})
+
 test('read_blob resolves text and images and rejects unknown or escaping references', async () => {
 	paths.home = () => dir
 	try {

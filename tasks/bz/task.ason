@@ -6,7 +6,8 @@
 		'The existing attachments store limits uploads to 5 MB, so tool output uses separate owner-only text blobs under the same validated session blob IDs. Tool previews retain both ends; foreground and background bash no longer discard output before capping. Numbered references use durable history record numbers.',
 		'read_blob reuses tools.page for both text blobs and JSON-serialized history blocks; page must cap its first line as well as later lines when maxChars is overridden.',
 		'Invariant: surrounding whitespace does not prevent recovery of a valid immutable reference. Trim a local copy before the existing anchored validators, preserving the raw tool input for history and errors; do not remove internal whitespace or infer filename suffixes.',
-		'Invariant: READ_BLOB with two or more plain ids reads each instead of rejecting the extra ids; a single id with a paging object still resolves through the generic parser.'
+		'Invariant: READ_BLOB with two or more plain ids reads each instead of rejecting the extra ids; a single id with a paging object still resolves through the generic parser.',
+		"Bug fix (78-bet, 2026-12-17): tools.cap omitted its middle separator whenever an output hit maxChars without hitting maxLines (splicing head and tail mid-line), or kept a stale omitted-lines marker when line-cut ends were also char-clipped. Invariant restored: pure line-cut outputs that fit within max keep their omitted-lines marker, and any char-clipped cut inserts '[… N characters omitted …]' on its own line between head and tail while staying within max."
 	],
 	needs: ['sj', '1r']
 }
