@@ -29,6 +29,7 @@ let priorHome = paths.state.home
 const origCmd = agy.command
 const origMaxSeed = agyPrompt.maxSeedChars
 const origMaxHosted = agyPrompt.maxHostedSeedChars
+const origMaxTool = agyPrompt.maxToolSeedChars
 const origPressure = pruning.pressureTokens
 let hadAgy = false
 let origAgy: typeof provider.state.providers.agy
@@ -51,6 +52,7 @@ afterEach(() => {
 	history.state.running.clear()
 	agyPrompt.maxSeedChars = origMaxSeed
 	agyPrompt.maxHostedSeedChars = origMaxHosted
+	agyPrompt.maxToolSeedChars = origMaxTool
 	pruning.pressureTokens = origPressure
 	agyAccounts.state.chosen.clear()
 	agyAccounts.state.picked.clear()
@@ -179,6 +181,24 @@ test('seed bounds large transcripts below maxSeedChars, protects the current pro
 	expect(restartText).toContain('[hosted tool] Your run_command ran')
 	expect(restartText).toContain('</hal-transcript>')
 	expect(restartText).toContain('The host restarted during the turn.')
+
+	// Tool results past maxToolSeedChars keep a truncation marker pointing to READ_ENTRY.
+	agyPrompt.maxToolSeedChars = 60
+	let toolMsgs: Message[] = [
+		{
+			role: 'user',
+			blocks: [
+				{ type: 'tool_result', id: 'tr1', output: 'short output' },
+				{ type: 'tool_result', id: 'tr2', output: '[09:04 t44]\n' + 'Z'.repeat(200) },
+			],
+		},
+	]
+	let toolText = agyPrompt
+		.toContent(toolMsgs, req(toolMsgs), true)
+		.map((p) => (p.type === 'text' ? p.text : ''))
+		.join('\n')
+	expect(toolText).toContain('[tool result] short output')
+	expect(toolText).toContain('... [truncated: 152 more characters; use READ_ENTRY for full output]')
 })
 
 test('prompts.harmless treats all hosted_tool calls as effectful', () => {

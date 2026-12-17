@@ -81,6 +81,12 @@ function hostedSeedText(text: string): string {
 	return `[hosted tool] ${body}`
 }
 
+function toolSeedText(output: string): string {
+	if (output.length <= agyPrompt.maxToolSeedChars) return output
+	let kept = strings.sliceText(output, 0, agyPrompt.maxToolSeedChars)
+	return `${kept}... [truncated: ${output.length - kept.length} more characters; use READ_ENTRY for full output]`
+}
+
 function isHostedMessage(m: Message): boolean {
 	return m.role === 'user' && m.blocks.some((b) => b.type === 'text' && b.hosted)
 }
@@ -124,7 +130,7 @@ function toContent(messages: Message[], req: ProviderRequest, note: boolean): Ac
 				addText(b.text)
 			} else if (b.type === 'tool_call') addText(`[tool call] ${String(b.input.cmd ?? JSON.stringify(b.input))}`)
 			else if (b.type === 'tool_result') {
-				addText(`[tool result${b.isError ? ', error' : ''}] ${strings.sliceText(b.output, 0, 4000)}`)
+				addText(`[tool result${b.isError ? ', error' : ''}] ${toolSeedText(b.output)}`)
 				for (let img of blocks.resultImages(b)) parts.push(imagePart(img, req))
 			} else if (b.type === 'image') parts.push(imagePart(b, req))
 		}
@@ -293,6 +299,7 @@ function seed(req: ProviderRequest): AcpContent[] {
 export const agyPrompt = {
 	maxSeedChars: 120_000,
 	maxHostedSeedChars: 600,
+	maxToolSeedChars: 4000,
 	hash,
 	splitIndex,
 	toContent,
