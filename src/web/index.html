@@ -3064,6 +3064,14 @@
 			.Picker.find .find-row :is(.id, .age) {
 				color: var(--quiet);
 			}
+			@media (width > 40rem) {
+				.Picker.find .name:has(+ .text:empty) {
+					grid-column: 4 / 6;
+				}
+				.Picker.find .text:empty {
+					display: none;
+				}
+			}
 			.Picker.find .find-row .who {
 				color: var(--fg);
 			}

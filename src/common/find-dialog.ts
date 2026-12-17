@@ -230,7 +230,9 @@ function rows(results: FindResult[], tabs: string[], columns = 120, query = ''):
 	let fixed = [w.tab, w.id, w.dir, w.age, w.why].filter(Boolean).reduce((sum, n) => sum + n + 2, 0)
 	w.name = Math.min(
 		width((r) => r.name),
-		Math.max(0, columns - fixed - 62, Math.min(32, columns - fixed - 24)),
+		results.some((r) => r.snippet)
+			? Math.max(0, columns - fixed - 62, Math.min(32, columns - fixed - 24))
+			: Math.max(0, columns - fixed),
 	)
 	let textWidth = Math.max(1, columns - fixed - (w.name ? w.name + 2 : 0))
 	let leadWidth = Math.min(21, Math.max(0, Math.floor(textWidth / 4)))
@@ -243,11 +245,7 @@ function rows(results: FindResult[], tabs: string[], columns = 120, query = ''):
 		w.why && r.why.padEnd(w.why),
 		findDialog.snippet(r, query, leadWidth),
 	]
-	return results.map((r) =>
-		cells(r)
-			.filter((c) => c !== 0)
-			.join('  '),
-	)
+	return results.map((r) => cells(r).filter(Boolean).join('  '))
 }
 // Each batch carries the whole ranking so far. Until the selection moves
 // it replaces the rows; after that rows stay put and unseen ones append.
