@@ -57,7 +57,7 @@ export type Provider = {
 	request(req: ProviderRequest): HttpRequest | Promise<HttpRequest>
 	imageProtocol?: 'anthropic' | 'openai' | 'gemini' | false
 	// The account's credentials were rejected (401).
-	rejected?(account: string): void
+	rejected?(account: string): string | void
 	// The account (a paid key) has no credits left.
 	spent?(account: string): void
 	// The request's stream over another transport (a WebSocket), as SSE
@@ -320,8 +320,9 @@ function failed(p: Provider, modelId: string, account: string | undefined, e: Er
 		}
 	}
 	if (e.status === 401 && account && p.rejected) {
-		p.rejected(account)
-		e.retryAt = now
+		let instruction = p.rejected(account)
+		if (instruction) e.message += `\n${instruction}`
+		else e.retryAt = now
 	}
 	return e
 }

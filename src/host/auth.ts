@@ -348,8 +348,9 @@ async function credential(
 
 // The API rejected the account's token (401). Refresh it once; if that
 // already happened lately, the login is broken.
-function rejected(name: string, kind: Kind = 'anthropic'): void {
-	let account = auth.all(kind).list.find((a) => a.name === name)
+function rejected(name: string, kind: Kind = 'anthropic'): string | void {
+	let { list } = auth.all(kind)
+	let account = list.find((a) => a.name === name)
 	if (!account) return
 	let fp = fingerprint(account.entry)
 	let key = `${kind}:${name}`
@@ -362,6 +363,7 @@ function rejected(name: string, kind: Kind = 'anthropic'): void {
 				`Claude login for ${name} is not signed in or was rejected; run /login claude ${account.entry.claudeSdk} (folder ${dir})`,
 			).message,
 		)
+		if (list.length === 1) return `Run /login claude ${account.entry.claudeSdk} (folder ${dir}).`
 		return
 	}
 	if (usable(account.entry.refreshToken) && (last === undefined || clock.now() - last > auth.retryRejectedMs)) {

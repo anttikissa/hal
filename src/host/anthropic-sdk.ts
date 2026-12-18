@@ -286,6 +286,7 @@ async function startAgent(
 	let env: Record<string, string | undefined> = {
 		...process.env,
 		CLAUDE_CONFIG_DIR: configDir,
+		CLAUDE_SECURESTORAGE_CONFIG_DIR: configDir,
 		CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
 		CLAUDE_CODE_DISABLE_ATTACHMENTS: '1',
 		CLAUDE_CODE_MAX_RETRIES: '0',

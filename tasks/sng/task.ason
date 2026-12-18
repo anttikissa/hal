@@ -1,0 +1,10 @@
+{
+	title: 'Keep the Claude subscription when restoring conversation history',
+	spec: 'Claude uses the selected account for both fresh and restored conversations, including the first message after onboarding. SDK transcript materialization must not redirect secure storage. For a rejected sole Claude login, show the complete provider failure and login instruction once and block without retrying an empty account pool. Preserve fallback to other eligible accounts.',
+	status: 'done',
+	notes: [
+		'On macOS, SDK SessionStore resume materializes history under a temporary CLAUDE_CONFIG_DIR. On the same subscription, accountInfo succeeded fresh, lost the account on resume, and matched the original account with CLAUDE_SECURESTORAGE_CONFIG_DIR bound to the selected login. A real Opus request then recalled prior text. An API key in transport tests masks this failure.'
+	],
+	needs: ['qh5'],
+	foldInto: ['qh5']
+}

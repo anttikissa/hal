@@ -89,6 +89,34 @@ afterEach(() => {
 })
 
 describe('anthropic-sdk transport', () => {
+	test('restoring history keeps the selected login and a rejected sole account blocks without retry', async () => {
+		addSdkAccount('personal')
+		let load = anthropicSdk.loadSdk
+		let storage: string | undefined
+		anthropicSdk.loadSdk = async () =>
+			({
+				async *query({ options }: any) {
+					if (options.resume) storage = options.env.CLAUDE_SECURESTORAGE_CONFIG_DIR
+					yield { type: 'result', is_error: true, api_error: 'no_credential', result: 'Not logged in' }
+				},
+			}) as any
+		try {
+			let messages: Message[] = [
+				{ role: 'assistant', blocks: [{ type: 'text', text: 'Welcome' }] },
+				{ role: 'user', blocks: [{ type: 'text', text: 'Hello' }] },
+			]
+			let events = await collect(provider.stream('anthropic/claude-opus-5-5', { messages }))
+			expect(storage).toBe(paths.claudeSdkDir('personal'))
+			let error = events.find((e) => e.type === 'error')
+			expect(error?.failure).toBe('auth')
+			expect(error?.message).toContain('/login claude personal')
+			expect(error?.body).toContain('no_credential')
+			expect(error?.retryAt).toBeUndefined()
+		} finally {
+			anthropicSdk.loadSdk = load
+		}
+	})
+
 	test('streams parallel Hal tool calls, reuses the live process across rounds and turns, and re-seeds on history rewrite', async () => {
 		let seenBodies: any[] = []
 		let turn = 0
