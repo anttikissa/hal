@@ -1,6 +1,6 @@
 {
 	title: 'Offer six previewable themes after language and pause before model handoff',
-	spec: 'After sign-in name the accounts, explain /login for more providers or accounts and automatic rotation at usage limits. After verbosity save language and tone, then offer optional colors (default No, Escape skips). Show the active theme or hal. Ship only deckard (the former tyrell, colors unchanged), hal, nostromo, solarized-night, wopr and fury-road, each with its original colors. Keep /theme available. End with Escape and queue shortcuts, Ctrl-C and Ctrl-R, help and web login hints. Wait three seconds before handing off by selected model name and asking what the user wants next. Retain the no-model path.',
+	spec: 'After sign-in name the accounts, explain /login for more providers or accounts and automatic rotation at usage limits. After verbosity save language and tone, then offer optional colors (default No, Escape skips). Show the active theme or hal. Ship only deckard (the former tyrell), hal, nostromo, solarized-night, wopr and fury-road, with colors per d3. Pad the colored story cards normally in both clients and allow scrolling. Thinking and replies inherit the question background. Keep /theme available. End with Escape and queue shortcuts, Ctrl-C and Ctrl-R, help and web login hints. Wait three seconds before handing off by selected model name and asking what the user wants next. Retain the no-model path.',
 	status: 'done',
 	notes: [
 		"Theme colors are the user's; never change them without explicit approval.",

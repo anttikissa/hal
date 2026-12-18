@@ -4,7 +4,7 @@
 import { colors, type Style } from './colors.ts'
 import type { Oklch } from './oklch.ts'
 
-export type Sample = { text: string; fg: Oklch; bg: Oklch; italic?: true }
+export type Sample = { text: string; fg: Oklch; bg?: Oklch; italic?: true }
 
 const list: { style: () => Style; text: string; italic?: true }[] = [
 	{ style: () => colors.user(), text: 'You\nWhy does the ship think there are seven people aboard?' },
@@ -25,13 +25,10 @@ const list: { style: () => Style; text: string; italic?: true }[] = [
 	{ style: () => colors.assistant(), text: "Hal\nGood news. It's a cat.\nBad news. Nobody brought a cat." },
 ]
 
-// The samples in the current colors; a card with no background of its
-// own sits on the page's.
 function styles(): Sample[] {
-	let canvas = colors.page().canvas ?? colors.screen
 	return list.map((s) => {
 		let st = s.style()
-		return { text: s.text, fg: st.fg!, bg: st.bg ?? canvas, ...(s.italic && { italic: s.italic }) }
+		return { text: s.text, fg: st.fg!, bg: st.bg, ...(s.italic && { italic: s.italic }) }
 	})
 }
 

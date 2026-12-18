@@ -79,12 +79,15 @@ function fieldLines(
 			let samples = field.samples?.[value]
 			if (samples) {
 				for (let s of samples) {
-					let on = ansi.sgr({ fg: s.fg, bg: s.bg }) + (s.italic ? '\x1b[3m' : '')
-					for (let line of ansi.wrap(s.text, width))
+					let on = ansi.sgr(s.bg ? { fg: s.fg, bg: s.bg } : { fg: s.fg }) + (s.italic ? '\x1b[3m' : '')
+					let inset = s.bg && width > 2 ? ' ' : ''
+					let lines = ansi.wrap(s.text, width - 2 * inset.length)
+					for (let line of s.bg ? ['', ...lines, ''] : lines)
 						rows.push(
 							on +
+								inset +
 								line +
-								' '.repeat(Math.max(0, width - strings.visLen(line))) +
+								' '.repeat(Math.max(0, width - inset.length - strings.visLen(line))) +
 								'\x1b[23m' +
 								ansi.UNCOLOR +
 								ansi.sgr(style),

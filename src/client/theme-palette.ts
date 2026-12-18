@@ -29,7 +29,7 @@ export function palette(p: Palette): Look {
 		assistant: () => ({ ...text(p.reply), cursor: p.reply, cursorIdle: gray }),
 		thinking: () => text(gray),
 		message: () => card(p.accent),
-		question: () => card(p.accent),
+		plain: () => card([0.89, 0.045, p.user[0][2]]),
 		info: () => card(gray),
 		error: () => card(colors.red),
 		warning: () => card(colors.yellow),

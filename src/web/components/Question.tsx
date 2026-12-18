@@ -138,7 +138,9 @@ export function Question(props: {
 											<div
 												style={{
 													color: oklch.toCss(s.fg),
-													background: oklch.toCss(s.bg),
+													background: s.bg && oklch.toCss(s.bg),
+													padding: s.bg ? 'var(--card-inset) 1ch' : undefined,
+													'flex-basis': '100%',
 													'font-style': s.italic ? 'italic' : 'normal',
 													'white-space': 'pre-wrap',
 													'margin-bottom': '1lh',
