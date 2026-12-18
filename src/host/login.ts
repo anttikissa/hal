@@ -176,8 +176,8 @@ async function start(sessionId?: string): Promise<{ id: string; url: string }> {
 
 	let urlReady = Promise.withResolvers<string>()
 	let checkUrl = (buf: string) => {
-		let m = /(https:\/\/[^\s]+)/.exec(buf)
-		if (m && /[\r\n]/.test(buf.slice(m.index + m[1]!.length))) urlReady.resolve(m[1]!)
+		let m = /https:\/\/[^\s\p{Cc}]+/u.exec(buf)
+		if (m && /[\r\n]/.test(buf.slice(m.index + m[0].length))) urlReady.resolve(m[0])
 	}
 	let drain = async (stream: ReadableStream<Uint8Array>, onChunk: (text: string) => void) => {
 		let decoder = new TextDecoder()

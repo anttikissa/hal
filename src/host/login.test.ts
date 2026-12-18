@@ -41,7 +41,8 @@ const dir = process.env.CLAUDE_CONFIG_DIR || ''
 const fs = require('fs')
 const path = require('path')
 if (args[0] === 'auth' && args[1] === 'login') {
-	process.stdout.write('Opening browser to sign in...\\nIf the browser did not open, visit:\\nhttps://claude.ai/oauth/authorize?z-fake-state\\nPaste code here if prompted > ')
+	const url = 'https://claude.ai/oauth/authorize?z-fake-state'
+	process.stdout.write('Opening browser to sign in...\\nIf the browser did not open, visit: \\x1b]8;;' + url + '\\x07' + url + '\\x1b]8;;\\x07\\nPaste code here if prompted > ')
 	let buf = ''
 	process.stdin.setEncoding('utf8')
 	process.stdin.on('data', (c) => (buf += c))
@@ -115,7 +116,7 @@ async function error(run: () => unknown): Promise<Error> {
 
 async function runClaudeLogin(code: string) {
 	let ask = await command.run('claude', undefined, ctx)
-	expect(ask.ask?.text).toContain('https://claude.ai/oauth/authorize?z-fake-state')
+	expect(ask.ask?.text.match(/https:\/\/\S+/g)).toEqual(['https://claude.ai/oauth/authorize?z-fake-state'])
 	expect(ask.ask?.text).not.toContain('3x')
 	expect(ask.ask?.fields[0]).toMatchObject({ type: 'secret', name: 'code' })
 	return await command.run(ask.askArgs!, { code }, ctx)
