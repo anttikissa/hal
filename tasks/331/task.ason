@@ -1,0 +1,7 @@
+{
+	title: 'Name the destination for language preferences',
+	spec: 'The last intro question reads "Any language or tone preferences? These will be saved to USER.md."',
+	status: 'done',
+	needs: ['vc'],
+	foldInto: ['vc']
+}

@@ -439,7 +439,7 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 	if (language === undefined)
 		return reply({
 			ask: {
-				text: 'Any language or tone preferences?',
+				text: 'Any language or tone preferences? These will be saved to USER.md.',
 				fields: [{ type: 'text', name: 'language', placeholder: intro.languages(), ...known('Language and tone') }],
 			},
 		})
