@@ -1,6 +1,6 @@
 {
 	title: 'Mark the active terminal question row',
-	spec: 'In multi-field terminal questions, mark the focused inline choice row with a cyan triangle and cyan label in the existing indent. Keep both selections visible and aligned. Focus remains visible with a thin cursor or without color.',
+	spec: 'In terminal inline choices the picker highlight spans only the active row. A checkmark shows the selected option in each row. Keep all options aligned and visible independently of the cursor.',
 	status: 'done',
 	needs: ['5zq'],
 	foldInto: ['5zq']

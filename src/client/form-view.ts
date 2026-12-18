@@ -56,12 +56,7 @@ function fieldLines(
 		let value = st.values[i]!
 		let focused = i === st.focus
 		let lit = colors.popupCurrent(style.fg ?? colors.popup().neutralFg!)
-		let mark = (o: string) => {
-			let label = `${o === value ? formView.ARROW : ' '} ${ansi.clean(o)} `
-			return o === value
-				? (ansi.sgr(lit) || ansi.INVERSE) + label + ansi.UNCOLOR + ansi.UNINVERSE + ansi.sgr(style)
-				: label
-		}
+		let highlight = (s: string) => (ansi.sgr(lit) || ansi.INVERSE) + s + ansi.UNCOLOR + ansi.UNINVERSE + ansi.sgr(style)
 		// An inline choice is one row: its label, then its options, lined
 		// up with the other inline rows' options.
 		if (field.type === 'choice' && field.inline) {
@@ -70,14 +65,13 @@ function fieldLines(
 					f.type === 'choice' && f.inline && f.label ? strings.visLen(ansi.clean(f.label)) + 2 : 0,
 				),
 			)
-			let lead = `  ${(field.label ? `${ansi.clean(field.label)}: ` : '').padEnd(pad)}`
-			if (focused && st.form.fields.length > 1)
-				lead = ansi.heading(`▶ ${lead.slice(2)}`, { ...style, title: [0.87, 0.145, 195] })
-			let at =
-				strings.visLen(lead) +
-				field.options.slice(0, field.options.indexOf(value)).reduce((n, o) => n + strings.visLen(ansi.clean(o)) + 3, 0)
-			if (focused) cursor = { row: rows.length, col: at + 2 }
-			rows.push(strings.clipVisual(lead + field.options.map(mark).join(''), width))
+			let row = head.padEnd(pad + 2)
+			for (let o of field.options) {
+				if (focused && o === value) cursor = { row: rows.length, col: strings.visLen(row) + 2 }
+				row += `${o === value ? '✓' : ' '} ${ansi.clean(o)} `
+			}
+			row = strings.clipVisual(row, width)
+			rows.push(focused ? highlight(row + ' '.repeat(width - strings.visLen(row))) : row)
 			return
 		}
 		// A choice's options stand in a column under its label.
@@ -87,7 +81,8 @@ function fieldLines(
 			let indent = field.label ? '  ' : ''
 			for (let o of field.options) {
 				if (o === value && focused) cursor = { row: rows.length, col: indent.length + 2 }
-				rows.push(strings.clipVisual(indent + mark(o), width))
+				let label = `${o === value ? formView.ARROW : ' '} ${ansi.clean(o)} `
+				rows.push(strings.clipVisual(indent + (o === value ? highlight(label) : label), width))
 			}
 			let outcome = field.outcomes?.[field.options.indexOf(value)]
 			if (outcome) rows.push('', ...markdownView.lines(outcome, width, false, style))
