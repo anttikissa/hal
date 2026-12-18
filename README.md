@@ -16,7 +16,7 @@ The main selling points:
   follow-up.
 - Excellent in the terminal. Where the terminal falls short, you can
   Cmd-click almost anything — images, tabs, history entry IDs — to
-  open it in your browser.
+  open it in your browser, which offers a slightly different experience.
 - Works with Claude, ChatGPT, Google AI and OpenCode Go subscriptions,
   plus many API keys. New providers are easy to add.
 - Micro-optimized where it matters: no typing lag, near-instant
@@ -110,7 +110,7 @@ If you interfere with the minion's meddlings, autoclose will be turned
 off. Use `/autoclose` to turn it back on.
 
 `hal -p <prompt>` (run a prompt and print output) also shows as a tab
-while it's running, because why not.
+while it's running.
 
 Hal is capable of introspection and issuing commands to itself. You can
 ask for things like "order my tabs by project", "close inactive or old

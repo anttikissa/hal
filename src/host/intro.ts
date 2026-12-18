@@ -123,7 +123,7 @@ const greeting = 'Hello — I am HAL 9001, the no-bloat agent harness. You can c
 // The automatic first run only says this; the user types the commands.
 const welcome = `${greeting}
 
-Type /intro to personalize your experience. (You can do this later.)
+Type /intro to personalize your experience. (You can also do this later.)
 
 Type /login to set up a provider.`
 const saved = 'I saved your '
