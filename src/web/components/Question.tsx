@@ -16,6 +16,7 @@ import { hrefs } from '../hrefs.ts'
 import { Icon } from './Icon.tsx'
 import { CardHeader } from './CardHeader.tsx'
 import { titles } from '../../common/titles.ts'
+import { themeSamples } from '../../common/theme-samples.ts'
 import { target } from '../target.ts'
 import { CardReference } from './CardReference.tsx'
 import { LinkedText } from './LinkedText.tsx'
@@ -130,6 +131,15 @@ export function Question(props: {
 				{(field, i) =>
 					field.type === 'choice' ? (
 						<div role="group" aria-label={field.label ?? form().text} ref={(el) => (fields[untrack(i)] = el)}>
+							<Show when={field.preview === 'theme'}>
+								<For each={themeSamples.list}>
+									{(s) => (
+										<div class={s.cls} style={{ 'font-style': s.italic ? 'italic' : 'normal', padding: '0.3em 1ch' }}>
+											{s.text}
+										</div>
+									)}
+								</For>
+							</Show>
 							{field.inline ? (
 								<span
 									style={{
