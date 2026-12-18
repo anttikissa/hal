@@ -141,15 +141,17 @@ const yesNo = (name: string, text: string): Form => ({
 	fields: [{ type: 'choice', name, options: ['Yes', 'No'], initial: 0 }],
 })
 async function* thinking(): AsyncGenerator<StreamEvent> {
-	let sample = [
-		'A poem for a machine made of words. Something short enough to hold in one breath.',
-		'Emily Dickinson gives a word a whole lifetime in six lines.',
-		'One line at a time, with a second between lines. Then her name.',
-	]
-	for (let [i, line] of sample.entries()) {
-		yield { type: 'thinking', text: (i ? '\n\n' : '') + line }
-		await new Promise((done) => setTimeout(done, 4 * synthetic.pauseMs))
-	}
+	let sample = `For two lines, Dickinson has me convinced she thinks a word dies the moment it's spoken.
+Then she slips in "Some say." Wait. Whose opinion did I just take for hers?
+
+Look at the hinge between the two halves: "Some say. / I say".
+She keeps the verb and changes the speaker. Now she gets three lines to answer them,
+exactly as many as she gave them to make their case.
+
+There's a way to test her claim. The Bash command has finished. The process is gone.
+But if you're still turning over what she meant by "dead",
+where is that word living now?`
+	yield* synthetic.typed(sample, 'thinking')
 	yield { type: 'done', reason: 'end' }
 }
 
