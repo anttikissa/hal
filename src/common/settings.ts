@@ -116,13 +116,6 @@ const table: Setting[] = [
 			'Trust every project without asking: its instructions, skills and plugins load and can run code. For unattended runs such as benchmarks.',
 	},
 	{
-		name: 'sessionRecap',
-		label: 'Session recap',
-		type: { kind: 'boolean' },
-		default: false,
-		description: 'Show a short session recap when returning to a tab idle for 24 hours (/recap always works).',
-	},
-	{
 		name: 'push',
 		label: 'Push notifications',
 		type: { kind: 'boolean' },
@@ -309,7 +302,6 @@ export const settings = {
 	promptRows: (): number => settings.value('promptRows') as number,
 	pasteLines: (): number => settings.value('pasteLines') as number,
 	maxRounds: (): number => settings.value('maxRounds') as number,
-	sessionRecap: (): boolean => settings.value('sessionRecap') as boolean,
 	trustAllProjects: (): boolean => settings.value('trustAllProjects') as boolean,
 	push: (): boolean => settings.value('push') as boolean,
 	modelWatch: (): boolean => settings.value('modelWatch') as boolean,

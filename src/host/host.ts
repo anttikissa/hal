@@ -38,7 +38,6 @@ import { handover } from './commands/restart.ts'
 import { warnings } from './warnings.ts'
 import { wire } from './wire.ts'
 import { queueEdits } from './queue-edits.ts'
-import { recap } from './recap.ts'
 import { promptCache } from './prompt-cache.ts'
 import { provider } from './provider.ts'
 import { settings } from '../common/settings.ts'
@@ -103,7 +102,6 @@ function connect(deliver: (event: Event) => void, info?: ClientInfo): Connection
 		close: () => {
 			host.state.clients.delete(client)
 			queueEdits.disconnect(client)
-			if (client.visible) void recap.prepare(client.visible)
 			clients.leave(client.record)
 			serverLog.left(client.record)
 			webLinks.drop(client)
@@ -296,12 +294,10 @@ function act(client: Client, c: Command): Outcome | Promise<Outcome> | undefined
 		// A known tab may still be waiting for its open snapshot.
 		if (!client.open.has(c.sessionId) && !tabs.file().open.includes(c.sessionId))
 			return { refused: 'visibility: session is not an open tab or followed session' }
-		let previous = client.visible
 		if (client.shown !== undefined && client.shown !== c.sessionId) tabs.left(client.shown)
 		client.visible = c.visible ? c.sessionId : undefined
 		client.shown = c.sessionId
 		client.visibleAt = Date.now()
-		recap.visibility(previous, client.visible)
 		return {}
 	}
 	if (c.type === 'get-auth-code') return { reply: webLinks.event(webAuth.issue()) }
@@ -345,7 +341,6 @@ function broadcast(id: string, event: Event): void {
 		event = { ...event, meta: { ...event.meta, slots: event.meta.slots ?? settings.subagentSlots() } }
 	for (let client of host.state.clients) if (client.open.has(id)) client.deliver(event)
 	tabs.observe(id, event)
-	if (event.type === 'turn-end') void recap.prepare(id)
 	notify.route(host.state.clients, id, event)
 	work.changed(id, event)
 	serverLog.event(id, event)
@@ -383,7 +378,6 @@ function reset(): void {
 	history.stop(false)
 	queueEdits.state.clear()
 	find.reset()
-	recap.reset()
 	for (let r of turns.state.running.values()) r.controller.abort()
 	turns.state.running.clear()
 	let compacting = [...contextTransitions.state.compacting.values()]

@@ -66,3 +66,9 @@ test('a scripted session never notifies, until a human prompt takes it over', as
 	expect(await turn(a, id, '[\n  {id: 1}\n]', false)).toBe(0)
 	expect(await turn(a, id, '<summary>mine now</summary>')).toBe(1)
 })
+
+test('unknown visibility reports are rejected', () => {
+	let c = client()
+	c.conn.send({ type: 'visibility', sessionId: '../missing', visible: true })
+	expect(c.of('rejected').at(-1).reason).toContain('visibility:')
+})

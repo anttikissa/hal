@@ -19,7 +19,6 @@ import { liveFiles } from './live-file.ts'
 import { sessions } from './sessions.ts'
 import { naming } from './naming.ts'
 import { turns } from './turns.ts'
-import { recap } from './recap.ts'
 import { paths } from './paths.ts'
 import { eventCheck } from '../common/event-check.ts'
 
@@ -28,7 +27,6 @@ const origStream = turns.stream
 const origOnError = liveFiles.onError
 const origPrepare = naming.prepare
 const origGreeting = greetings.open
-const origRecap = { prepare: recap.prepare, returned: recap.returned }
 let home = ''
 
 // The home directory of the running test.
@@ -84,7 +82,7 @@ export function fakeStream(model: string, input: any, signal?: AbortSignal): Asy
 }
 
 // Registers the hooks that give each test a fresh home and host.
-export function useHost(withNaming = false, withGreetings = false, withRecaps = false): void {
+export function useHost(withNaming = false, withGreetings = false): void {
 	beforeEach(() => {
 		home = realpathSync(mkdtempSync(`${tmpdir()}/hal-host-`))
 		paths.state.home = home
@@ -97,9 +95,6 @@ export function useHost(withNaming = false, withGreetings = false, withRecaps = 
 		naming.prepare = withNaming ? origPrepare : () => {}
 		// Unrelated exact-replay tests omit the display-only arrival.
 		greetings.open = withGreetings ? origGreeting : () => {}
-		// Exact transcript tests isolate display-only background model calls.
-		recap.prepare = withRecaps ? origRecap.prepare : async () => {}
-		recap.returned = withRecaps ? origRecap.returned : async () => {}
 		calls.length = 0
 	})
 
@@ -111,7 +106,6 @@ export function useHost(withNaming = false, withGreetings = false, withRecaps = 
 		turns.stream = origStream
 		naming.prepare = origPrepare
 		greetings.open = origGreeting
-		Object.assign(recap, origRecap)
 		liveFiles.onError = origOnError
 		if (savedHome === undefined) paths.state.home = undefined
 		else paths.state.home = savedHome
