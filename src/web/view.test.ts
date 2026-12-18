@@ -339,6 +339,10 @@ test('Bash headers own status; output and original source data remain complete',
 	expect(view.show(good, false, false)?.text).toContain('[exit 0]')
 	expect(view.show({ type: 'prompt', text: good.output, from: 's', label: 'bash #1813' })?.text).toBe(' M notes.md')
 	expect(good.output).toStartWith('[exit 0]')
+	// The intro's recital keeps the gap before its poem (task 93n).
+	let poem = { type: 'tool-result' as const, id: 'call', output: '[exit 0]\n\nA word is dead\n' }
+	expect(view.show(poem, true, true)?.text).toBe('A word is dead')
+	expect(view.show({ ...poem, id: 'intro-1' }, true, true)?.text).toBe('\nA word is dead')
 })
 
 test('question URLs preserve OAuth parameters and plain text, excluding prose punctuation', () => {

@@ -127,6 +127,21 @@ test('A short Bash card shows its command in its rows, with stable live and fini
 	expect(Bun.stripANSI(toolView.call(long, 20, 'short', {})[1]!)).toBe(at(10_000))
 	expect(Bun.stringWidth(at(100))).toBe(20)
 	expect(toolView.call(item, 20, 'long', {}).join('\n')).toContain('echo later')
+	// The intro's recital keeps the gap before its poem (task 93n).
+	let poem = (id: string) =>
+		toolView
+			.result(
+				{ type: 'tool-result', id, output: '[exit 0]\n\nA word is dead\n' },
+				40,
+				'long',
+				{},
+				undefined,
+				'1',
+				'bash',
+			)
+			.map((r) => Bun.stripANSI(r).trim())
+	expect(poem('intro-1')).toContain('')
+	expect(poem('bash')).not.toContain('')
 })
 
 test('a short result card never exceeds the short rows, title included', () => {

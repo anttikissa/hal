@@ -412,9 +412,9 @@ function show(item: ItemShown, full = false, bash = false, presentation?: ToolPr
 			let rows = (
 				item.diff ??
 				(item.interrupted
-					? bashResult.display(item.output, true)
+					? bashResult.display(item.output, true, item.id)
 					: bash
-						? bashResult.display(item.output)
+						? bashResult.display(item.output, false, item.id)
 						: item.output)
 			)
 				.replace(/\n$/, '')

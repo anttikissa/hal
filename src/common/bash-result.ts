@@ -7,8 +7,11 @@ import type { Shown } from './transcript.ts'
 const STATUS = /^\[exit (\d+)\]\n?/
 
 // Status belongs to the header; interrupted calls replace it with a stop note.
-function display(output: string, interrupted = false): string {
-	return bashResult.trim(output.replace(interrupted ? /^\[[^\n]*\]\n?/ : STATUS, ''))
+// The intro's recital (call id `intro-…`) keeps its leading blank line:
+// the gap between its command and the poem (task 93n).
+function display(output: string, interrupted = false, id?: string): string {
+	let text = output.replace(interrupted ? /^\[[^\n]*\]\n?/ : STATUS, '')
+	return id?.startsWith('intro-') ? text.trimEnd() : bashResult.trim(text)
 }
 
 // Text without blank lines at either end: they are never shown.

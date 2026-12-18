@@ -146,7 +146,7 @@ function result(
 		item.interrupted === 'canceled'
 			? ''
 			: call
-				? bashResult.display(item.output, !!item.interrupted)
+				? bashResult.display(item.output, !!item.interrupted, item.id)
 				: bashResult.trim(item.output)
 	let style = look.style ?? itemView.itemStyle(item, tool)
 	let stamp = tool ? titles.resultTime(look.call?.ts, item.ts) : ''
