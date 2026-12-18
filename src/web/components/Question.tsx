@@ -140,7 +140,8 @@ export function Question(props: {
 													color: oklch.toCss(s.fg),
 													background: oklch.toCss(s.bg),
 													'font-style': s.italic ? 'italic' : 'normal',
-													padding: '0.3em 1ch',
+													'white-space': 'pre-wrap',
+													'margin-bottom': '1lh',
 												}}
 											>
 												{s.text}

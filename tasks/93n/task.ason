@@ -6,7 +6,8 @@
 		"Theme colors are the user's; never change them without explicit approval.",
 		"The theme question shows sample cards (user, thinking, read, plugin, bash, message, reply) in the highlighted theme's own colors, from colors.* in the terminal and the theme classes on the web (src/common/theme-samples.ts). Bash and read texts are the user's.",
 		"Intro theme samples: the host reads each bundled theme's look (never a theme's default export) and sends per-option colors with the field, so both clients follow the highlighted option; /theme shows none.",
-		'The intro recital (call id intro-...) keeps its leading blank line in finished Bash display, terminal and web, so a gap separates the command from the poem; every other Bash result still trims (wm0).'
+		'The intro recital (call id intro-...) keeps its leading blank line in finished Bash display, terminal and web, so a gap separates the command from the poem; every other Bash result still trims (wm0).',
+		'The intro samples now tell the seven-heartbeats story in place of the earlier labels and plugin example. In order: the user asks about seven people aboard, thinking counts heartbeats, READ finds six humans on the manifest, BASH saves a thermal scan with seven heat signatures, Engineering reports movement in the ducts, and Hal identifies a cat nobody brought. Both clients separate cards by one line and keep the two lines of the punch line separate.'
 	],
 	needs: [],
 	foldInto: ['vc', 'd3', '4c1']

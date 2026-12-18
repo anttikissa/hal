@@ -80,7 +80,7 @@ function fieldLines(
 			if (samples) {
 				for (let s of samples) {
 					let on = ansi.sgr({ fg: s.fg, bg: s.bg }) + (s.italic ? '\x1b[3m' : '')
-					for (let line of ansi.wrap(` ${s.text}`, width))
+					for (let line of ansi.wrap(s.text, width))
 						rows.push(
 							on +
 								line +
@@ -89,8 +89,8 @@ function fieldLines(
 								ansi.UNCOLOR +
 								ansi.sgr(style),
 						)
+					rows.push('')
 				}
-				rows.push('')
 			}
 			if (field.label) rows.push(strings.clipVisual(head.trimEnd(), width))
 			// The chosen one is marked and lit like a picker's selection.

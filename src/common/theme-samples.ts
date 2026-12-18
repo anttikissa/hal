@@ -6,20 +6,23 @@ import type { Oklch } from './oklch.ts'
 
 export type Sample = { text: string; fg: Oklch; bg: Oklch; italic?: true }
 
-// A plugin tool's hue (colors.cardHue): blue.
-const BLUE = 250
-
 const list: { style: () => Style; text: string; italic?: true }[] = [
-	{ style: () => colors.user(), text: 'You: Your prompts look like this.' },
-	{ style: () => colors.thinking(), text: 'Thinking: This is how the model thinks.', italic: true },
-	{ style: () => colors.toolRead(), text: 'read: This is a "safe" tool call that usually reads or analyzes.' },
-	{ style: () => colors.cardHue(BLUE), text: 'calendar: Plugin tools have their own colors.' },
+	{ style: () => colors.user(), text: 'You\nWhy does the ship think there are seven people aboard?' },
+	{
+		style: () => colors.thinking(),
+		text: "Thinking\nSix crew members. Seven heartbeats. Let's check the sensors.",
+		italic: true,
+	},
+	{ style: () => colors.toolRead(), text: 'READ crew-manifest.txt\nSix humans. No passengers.' },
 	{
 		style: () => colors.toolBash(),
-		text: 'bash: This color indicates that the tool call might have done some side effects.',
+		text: 'BASH Save the latest thermal scan\nSaved thermal-scan.png. Seven heat signatures detected.',
 	},
-	{ style: () => colors.message(), text: 'From another tab: Messages between tabs look like this.' },
-	{ style: () => colors.assistant(), text: 'Hal: My replies look like this.' },
+	{
+		style: () => colors.message(),
+		text: 'From Engineering (tab 3)\nI found something moving in the ventilation ducts.',
+	},
+	{ style: () => colors.assistant(), text: "Hal\nGood news. It's a cat.\nBad news. Nobody brought a cat." },
 ]
 
 // The samples in the current colors; a card with no background of its
