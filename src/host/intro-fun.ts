@@ -38,7 +38,7 @@ function tips(): string[] {
 		'/help lists commands. Unlike me, it gets straight to the point.',
 		'/rename gives this tab a name you will recognize later.',
 		'Escape pauses a turn when you want to intervene.',
-		'Ctrl-O toggles the last tool call; Enter does too when the prompt is empty.',
+		'Press Ctrl-O to choose which cards to expand or collapse.',
 		'Ctrl-F searches across your sessions.',
 		`Open Hal in your browser: ${settings.webUrl()}/ — /auth gives you a one-time login code.`,
 	]

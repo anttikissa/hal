@@ -1,35 +1,61 @@
-// Sample cards the intro's theme question shows, one per card kind, so
-// the user sees how each theme colors them. styles() reads the colors
-// in effect: the host applies each theme in turn (theme.samples).
-import { colors, type Style } from './colors.ts'
+// Both clients render the same read-only conversation in the intro's theme picker.
+import { colors } from './colors.ts'
 import type { Oklch } from './oklch.ts'
+import type { Item } from './transcript.ts'
 
-export type Sample = { text: string; fg: Oklch; bg?: Oklch; italic?: true }
+export type Sample = { fg: Oklch; bg?: Oklch; title: Oklch; quiet: Oklch; output: Oklch }
 
-const list: { style: () => Style; text: string; italic?: true }[] = [
-	{ style: () => colors.user(), text: 'You\nWhy does the ship think there are seven people aboard?' },
-	{
-		style: () => colors.thinking(),
-		text: "Thinking\nSix crew members. Seven heartbeats. Let's check the sensors.",
-		italic: true,
-	},
-	{ style: () => colors.toolRead(), text: 'READ crew-manifest.txt\nSix humans. No passengers.' },
-	{
-		style: () => colors.toolBash(),
-		text: 'BASH Save the latest thermal scan\nSaved thermal-scan.png. Seven heat signatures detected.',
-	},
-	{
-		style: () => colors.message(),
-		text: 'From Engineering (tab 3)\nI found something moving in the ventilation ducts.',
-	},
-	{ style: () => colors.assistant(), text: "Hal\nGood news. It's a cat.\nBad news. Nobody brought a cat." },
-]
+function items(ts?: string): Item[] {
+	return [
+		{ key: '1', ts, type: 'prompt', text: 'Why does the ship think there are seven people aboard?' },
+		{ key: '2', ts, type: 'thinking', text: "Six crew members. Seven heartbeats. Let's check the sensors." },
+		{ key: '3', ts, type: 'tool', id: 'manifest', name: 'read', input: { path: 'crew-manifest.txt' } },
+		{ key: '4', ts, type: 'tool-result', id: 'manifest', output: 'Six humans. No passengers.' },
+		{
+			key: '5',
+			ts,
+			type: 'tool',
+			id: 'scan',
+			name: 'bash',
+			input: { description: 'Save the latest thermal scan', command: 'thermal-scan --save thermal-scan.png' },
+		},
+		{
+			key: '6',
+			ts,
+			type: 'tool-result',
+			id: 'scan',
+			output: '[exit 0]\nSaved thermal-scan.png. Seven heat signatures detected.',
+		},
+		{
+			key: '7',
+			ts,
+			type: 'prompt',
+			from: 'Engineering',
+			label: 'tab 3 · Engineering',
+			text: 'I found something moving in the ventilation ducts.',
+		},
+		{ key: '8', ts, type: 'text', text: "Good news. It's a cat.\n\nBad news. Nobody brought a cat." },
+	]
+}
 
 function styles(): Sample[] {
-	return list.map((s) => {
-		let st = s.style()
-		return { text: s.text, fg: st.fg!, bg: st.bg, ...(s.italic && { italic: s.italic }) }
+	return [
+		colors.user(),
+		colors.thinking(),
+		colors.toolRead(),
+		colors.toolBash(),
+		colors.message(),
+		colors.assistant(),
+	].map((s) => {
+		let fg = s.fg!
+		return {
+			fg,
+			bg: s.bg,
+			title: s.title ?? colors.title(fg),
+			quiet: colors.quiet(fg, s.bg ?? colors.question().bg!),
+			output: s.output ?? colors.toolOutput(fg),
+		}
 	})
 }
 
-export const themeSamples = { styles }
+export const themeSamples = { items, styles }

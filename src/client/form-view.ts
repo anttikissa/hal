@@ -10,6 +10,9 @@ import { ansi } from './ansi.ts'
 import { itemView } from './item-view.ts'
 import { markdownView } from './markdown-view.ts'
 import { promptView } from './prompt-view.ts'
+import { themeSamples } from '../common/theme-samples.ts'
+import { frameLayout } from './frame-layout.ts'
+import type { Transcript } from '../common/transcript.ts'
 
 /**
  * Rows of an open question being filled in, at `width` columns, headed
@@ -28,7 +31,7 @@ function formLines(
 		...forms.details(st.form).flatMap((l, i) => [...(i ? [] : ['']), ...ansi.wrap(l, width)]),
 		...(quote.length ? ['', ...quote] : []),
 	]
-	let f = formView.fieldLines(st, width)
+	let f = formView.fieldLines(st, width, colors.question(), Date.now(), ts)
 	let escape = st.form.skip ? 'Escape: skip question' : 'Escape: pause'
 	let hint = forms.settleIn(st)
 		? 'Waiting for typing to stop'
@@ -47,6 +50,7 @@ function fieldLines(
 	width: number,
 	style: Style = colors.question(),
 	now = Date.now(),
+	ts?: string,
 ): { rows: string[]; cursor: { row: number; col: number } } {
 	let rows: string[] = []
 	let cursor = { row: 0, col: 0 }
@@ -76,24 +80,22 @@ function fieldLines(
 		}
 		// A choice's options stand in a column under its label.
 		if (field.type === 'choice') {
-			let samples = field.samples?.[value]
-			if (samples) {
-				for (let s of samples) {
-					let on = ansi.sgr(s.bg ? { fg: s.fg, bg: s.bg } : { fg: s.fg }) + (s.italic ? '\x1b[3m' : '')
-					let inset = s.bg && width > 2 ? ' ' : ''
-					let lines = ansi.wrap(s.text, width - 2 * inset.length)
-					for (let line of s.bg ? ['', ...lines, ''] : lines)
-						rows.push(
-							on +
-								inset +
-								line +
-								' '.repeat(Math.max(0, width - inset.length - strings.visLen(line))) +
-								'\x1b[23m' +
-								ansi.UNCOLOR +
-								ansi.sgr(style),
-						)
-					rows.push('')
+			if (field.samples?.[value]) {
+				let transcript: Transcript = {
+					meta: {
+						id: 'theme-preview',
+						cwd: '',
+						model: '',
+						createdAt: '',
+						blocks: { prompt: 'long', text: 'long', message: 'long', thinking: 'long', tool: 'long' },
+					},
+					state: { type: 'idle' },
+					inbox: [],
+					items: themeSamples.items(ts),
 				}
+				let preview = frameLayout.layout({ transcript, prompt: { text: '', cursor: 0 } }, width, Infinity, false)!
+				for (let row of preview.lines) rows.push(row.replace(/\x1b\]8;;[^\x07]*\x07/g, '') + ansi.sgr(style))
+				rows.push('')
 			}
 			if (field.label) rows.push(strings.clipVisual(head.trimEnd(), width))
 			// The chosen one is marked and lit like a picker's selection.

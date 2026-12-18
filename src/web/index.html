@@ -2684,7 +2684,7 @@
    its text the canvas color (text-fill keeps currentColor the card's).
    Focus follows the choice, so its ring is a hairline halo, not a
    second, thicker border. */
-			.Question button:not(.dismiss) {
+			.Question button:not(.dismiss, :where(.Card button)) {
 				padding: 0.125lh 1ch;
 				background: transparent;
 				color: inherit;
@@ -2735,7 +2735,7 @@
 				text-decoration: underline;
 			}
 			@media (pointer: coarse) {
-				.Question button,
+				.Question button:not(.Card button),
 				.Question button.answer {
 					min-width: 44px;
 					min-height: 44px;

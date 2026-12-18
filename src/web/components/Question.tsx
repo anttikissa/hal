@@ -16,10 +16,27 @@ import { hrefs } from '../hrefs.ts'
 import { Icon } from './Icon.tsx'
 import { CardHeader } from './CardHeader.tsx'
 import { titles } from '../../common/titles.ts'
+import { themeSamples, type Sample } from '../../common/theme-samples.ts'
 import { oklch } from '../../common/oklch.ts'
+import { transcriptRows } from '../transcript-rows.ts'
+import { Card } from './Card.tsx'
 import { target } from '../target.ts'
 import { CardReference } from './CardReference.tsx'
 import { LinkedText } from './LinkedText.tsx'
+
+function sampleStyle(s: Sample) {
+	let color = oklch.toCss(s.fg)
+	let background = s.bg ? oklch.toCss(s.bg) : 'transparent'
+	return {
+		color,
+		background,
+		'--card-bg': background,
+		'--fg': color,
+		'--quiet': oklch.toCss(s.quiet),
+		'--title-fg': oklch.toCss(s.title),
+		'--output': oklch.toCss(s.output),
+	}
+}
 
 export function Question(props: {
 	item: Item & { type: 'question' } & { key: string }
@@ -130,59 +147,49 @@ export function Question(props: {
 			<For each={form().fields}>
 				{(field, i) =>
 					field.type === 'choice' ? (
-						<div role="group" aria-label={field.label ?? form().text} ref={(el) => (fields[untrack(i)] = el)}>
+						<>
 							<Show when={field.samples?.[props.form.values[i()]!]}>
 								{(samples) => (
-									<For each={samples()}>
-										{(s) => (
-											<div
-												style={{
-													color: oklch.toCss(s.fg),
-													background: s.bg && oklch.toCss(s.bg),
-													padding: s.bg ? 'var(--card-inset) 1ch' : undefined,
-													'flex-basis': '100%',
-													'font-style': s.italic ? 'italic' : 'normal',
-													'white-space': 'pre-wrap',
-													'margin-bottom': '1lh',
-												}}
-											>
-												{s.text}
-											</div>
-										)}
-									</For>
+									<div inert class="rows">
+										<For each={transcriptRows.rows(themeSamples.items(props.item.ts))}>
+											{(row, at) => <Card row={row} session="theme-preview" sample={sampleStyle(samples()[at()]!)} />}
+										</For>
+									</div>
 								)}
 							</Show>
-							{field.inline ? (
-								<span
-									style={{
-										'min-width': `${Math.max(...form().fields.map((f) => (f.type === 'choice' && f.inline ? (f.label?.length ?? 0) + 1 : 0)))}ch`,
-									}}
-								>
-									{field.label ? `${field.label}:` : ''}
-								</span>
-							) : field.label ? (
-								`${field.label}: `
-							) : (
-								''
-							)}
-							{field.help ? <div>{field.help}</div> : null}
-							<For each={field.options}>
-								{(option) => (
-									<>
-										<button
-											type="button"
-											value={option}
-											aria-pressed={props.form.values[i()] === option ? 'true' : 'false'}
-											tabindex={props.form.values[i()] === option ? 0 : -1}
-											onFocus={() => app.formFocus(i())}
-											onClick={() => app.pick(i(), option)}
-										>
-											{option}
-										</button>
-									</>
+							<div role="group" aria-label={field.label ?? form().text} ref={(el) => (fields[untrack(i)] = el)}>
+								{field.inline ? (
+									<span
+										style={{
+											'min-width': `${Math.max(...form().fields.map((f) => (f.type === 'choice' && f.inline ? (f.label?.length ?? 0) + 1 : 0)))}ch`,
+										}}
+									>
+										{field.label ? `${field.label}:` : ''}
+									</span>
+								) : field.label ? (
+									`${field.label}: `
+								) : (
+									''
 								)}
-							</For>
-						</div>
+								{field.help ? <div>{field.help}</div> : null}
+								<For each={field.options}>
+									{(option) => (
+										<>
+											<button
+												type="button"
+												value={option}
+												aria-pressed={props.form.values[i()] === option ? 'true' : 'false'}
+												tabindex={props.form.values[i()] === option ? 0 : -1}
+												onFocus={() => app.formFocus(i())}
+												onClick={() => app.pick(i(), option)}
+											>
+												{option}
+											</button>
+										</>
+									)}
+								</For>
+							</div>
+						</>
 					) : (
 						<label>
 							{field.label ? `${field.label}: ` : ''}

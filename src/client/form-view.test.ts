@@ -5,6 +5,7 @@ import { strings } from '../common/strings.ts'
 import type { Shown as Item, Transcript } from '../common/transcript.ts'
 import { frame, type View } from './frame.ts'
 import { frameLayout } from './frame-layout.ts'
+import { themeSamples } from '../common/theme-samples.ts'
 
 // Visible text only: escape sequences removed.
 function strip(s: string): string {
@@ -38,6 +39,28 @@ const secretForm = {
 		{ type: 'choice' as const, name: 'ok', options: ['yes', 'no'] },
 	],
 }
+
+test('theme preview keeps normal transcript indentation, ids, command and results without links', () => {
+	let ts = new Date().toISOString()
+	let item: Item = {
+		type: 'question',
+		id: 'q1',
+		ts,
+		form: {
+			text: 'Theme?',
+			fields: [{ type: 'choice', name: 'theme', options: ['hal'], samples: { hal: themeSamples.styles() } }],
+		},
+	}
+	let f = frame.build({ ...view([item]), form: forms.start('q1', item.form) }, 100)
+	let normal = view([])
+	normal.transcript!.items = themeSamples.items(ts)
+	normal.transcript!.meta.blocks = { prompt: 'long', text: 'long', thinking: 'long', message: 'long', tool: 'long' }
+	let expected = frameLayout.layout(normal, 98, Infinity, false)!.lines
+	let actual = f.lines.slice(3, 3 + expected.length)
+	expect(actual.map((l) => strip(l).slice(1).trimEnd())).toEqual(expected.map((l) => strip(l).trimEnd()))
+	expect(actual.join('')).not.toContain('\x1b]8;')
+	expect(strip(f.lines[f.cursor!.row]!)).toContain('hal')
+})
 
 test('an open question shows its fields and takes the cursor into the focused text', () => {
 	let item: Item = { type: 'question', id: 'q1', form: { text: 'How should I call you?', fields: [ask] } }

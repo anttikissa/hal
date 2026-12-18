@@ -57,6 +57,7 @@ import type { SessionMeta } from '../../common/session.ts'
 export function Card(props: {
 	row: Row
 	session: string
+	sample?: Record<string, string>
 	cursor?: boolean
 	target?: boolean
 	job?: string
@@ -76,15 +77,17 @@ export function Card(props: {
 	let resultTime = () => (props.row.result ? titles.resultTime(props.row.item.ts, props.row.result.ts) : '')
 	// Short or long (task hyt): as the session starts its kind, until a
 	// click, /toggle or Ctrl-O switches it; a call fails with its result.
-	let level = () =>
-		folds.level(
-			id(),
-			folds.start(
-				props.session,
-				props.row.item,
-				card.initial(props.row.item, props.blocks, card.failed(props.row.result, bash())),
-			),
-		)
+	let level = (): Verbosity =>
+		props.sample
+			? 'long'
+			: folds.level(
+					id(),
+					folds.start(
+						props.session,
+						props.row.item,
+						card.initial(props.row.item, props.blocks, card.failed(props.row.result, bash())),
+					),
+				)
 	let open = () => level() === 'long'
 	// The setters may run in an effect: they read the state as of the call.
 	let setLevel = (fold: Verbosity) =>
@@ -127,7 +130,7 @@ export function Card(props: {
 			? undefined
 			: target.href(props.session, blockId())
 	let outputLines = createMemo(() => (expanded() ? cardRows.outputLines(props.row.item, result()?.text) : undefined))
-	let reference = () => link()
+	let reference = () => (props.sample ? <span class="link" data-ref={blockId()} /> : link())
 	let link = () => (
 		<CardReference href={href()} id={blockId()}>
 			<CardReceipt row={props.row} />
@@ -448,7 +451,8 @@ export function Card(props: {
 		<Show when={shown()}>
 			{(s) => (
 				<article
-					data-scroll-key={props.row.key}
+					data-scroll-key={props.sample ? undefined : props.row.key}
+					style={props.sample}
 					ref={(e) => (root = e)}
 					class={[
 						'Card',
