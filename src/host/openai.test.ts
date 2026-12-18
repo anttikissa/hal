@@ -133,6 +133,7 @@ test('native search requires an allowlisted model and Hal tools', () => {
 	let req = { model: 'gpt-6.1-sol', messages: hi, tools: [nativeTool.def()] }
 	for (let codex of [false, true]) expect(openai.body(req, codex).tools).toContainEqual({ type: 'web_search' })
 	expect(openai.body({ ...req, tools: [] }, true).tools).toBeUndefined()
+	expect(openai.body({ ...req, allowHostedTools: false }, true).tools).not.toContainEqual({ type: 'web_search' })
 	expect(openai.body({ ...req, model: 'gpt-4o-mini' }, true).tools).not.toContainEqual({ type: 'web_search' })
 })
 

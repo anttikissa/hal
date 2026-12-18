@@ -95,7 +95,12 @@ function body(req: ProviderRequest, codex: boolean, webSearch = true): Record<st
 			description: t.description,
 			parameters: t.inputSchema,
 		}))
-		if (webSearch && req.tools.some((t) => t.name === 'tool') && catalog.webSearch(req.model)) {
+		if (
+			webSearch &&
+			req.allowHostedTools !== false &&
+			req.tools.some((t) => t.name === 'tool') &&
+			catalog.webSearch(req.model)
+		) {
 			;(b.tools as unknown[]).push({ type: 'web_search' })
 			b.include = ['web_search_call.action.sources']
 		}

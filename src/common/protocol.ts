@@ -128,6 +128,7 @@ export type Command = (
 			interactive?: boolean
 			trust?: boolean
 			systemPrompt?: string
+			tools?: string[]
 	  }
 	// Out of the tabs, remembering its position; the session and any
 	// running turn carry on. Closing the last tab is refused.

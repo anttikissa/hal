@@ -18,6 +18,7 @@ export type Args = (
 			dir?: string
 			model?: string
 			systemPrompt?: string
+			tools?: string[]
 			session?: string
 			keep?: true
 			noUser?: true
@@ -35,6 +36,8 @@ const help = `Usage:
     --no-trust                leave project instructions, skills and plugins out
     -m, --model <model>       model to use
     --system-prompt <text>    replace the new session's system prompt
+    --tools=bash,eval         restrict a new session to these tools and HELP;
+                              --tools= disables all tools
     -s, --session <id|tab>    send to an existing session instead
     --steer | --soft-steer | --queue
                               delivery to a busy session (default: soft-steer)
@@ -69,6 +72,7 @@ type Out = {
 	dir?: string
 	model?: string
 	systemPrompt?: string
+	tools?: string[]
 	session?: string
 	keep?: true
 	delivery?: Delivery
@@ -116,6 +120,10 @@ command('-p, --print <prompt>', 'print', () => {
 	arg('--system-prompt <text>', (out, text) => {
 		out.systemPrompt = text
 	})
+	arg('--tools <names>', (out, value) => {
+		out.tools = value === '' ? [] : [...new Set(value.split(',').map((name) => name.trim().toLowerCase()))]
+		if (out.tools.includes('')) fail('--tools needs comma-separated tool names or --tools=')
+	})
 	arg('-s, --session <id|tab>', (out, session) => {
 		out.session = session
 	})
@@ -160,6 +168,8 @@ function parse(argv: string[]): Args {
 		let selected: Entry | undefined
 		for (let i = 0; i < argv.length; i++) {
 			let token = argv[i]!
+			let inlineTools = token.startsWith('--tools=') ? token.slice('--tools='.length) : undefined
+			if (inlineTools !== undefined) token = '--tools'
 			let found = find(options, token) ?? (token.startsWith('-') ? find(commands, token) : undefined)
 			if (!found && token.startsWith('-')) fail(`unknown option ${token}`)
 			if (!found) {
@@ -170,6 +180,10 @@ function parse(argv: string[]): Args {
 			used.add(found)
 			if (found.kind) {
 				selected = selected ? fail(`${token} conflicts with ${selected.names[0]}`) : found
+				continue
+			}
+			if (inlineTools !== undefined) {
+				found.set!(out, inlineTools)
 				continue
 			}
 			let optional = found.value?.startsWith('[')
@@ -204,6 +218,7 @@ function parse(argv: string[]): Args {
 			fail('--no-user applies only to local hal, hal serve and hal -p')
 		if (out.anthropicUrl && (!['terminal', 'serve', 'print'].includes(out.kind) || out.remote !== undefined))
 			fail('--anthropic-url applies only to local hal, hal serve and hal -p')
+		if (out.tools && out.session) fail('--tools cannot be used with --session')
 		if (out.session && out.keep) fail('--keep cannot be used with --session')
 		if (out.session && out.systemPrompt !== undefined) fail('--system-prompt cannot be used with --session')
 		if (out.session && out.noTrust) fail('--no-trust cannot be used with --session')

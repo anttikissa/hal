@@ -52,6 +52,13 @@ afterEach(() => {
 	rmSync(home, { recursive: true, force: true })
 })
 
+test('agy refuses explicit print tool lists even when bash is allowed', () => {
+	for (let tools of [[], ['bash', 'eval']]) {
+		let session = sessions.create({ cwd: home, model: 'agy/gemini-4-neon', tools })
+		expect(agyApproval.refusal(session.id, home)).toContain('cannot restrict')
+	}
+})
+
 function readRpcLog(path: string): any[] {
 	try {
 		return readFileSync(path, 'utf8')

@@ -52,6 +52,16 @@ test('print creates an autoclosing tab and returns a question with exit 3', asyn
 	})
 })
 
+test('print withholds the prompt if an older host ignores --tools', async () => {
+	await harness({ prompt: 'task', cwd: '/tmp', tools: [], model: 'fake/m1' }, async ({ run, sent, event }) => {
+		run.begin()
+		event({ type: 'ack', id: sent[0].id, tab: '07-bah' })
+		event({ type: 'snapshot', sessionId: '07-bah', snapshot: { meta: { model: 'fake/m1' } } as any })
+		expect(await run.done).toBe(2)
+		expect(sent.some((s) => s.type === 'submit')).toBe(false)
+	})
+})
+
 // Invariant (bug fix): without a default model, hal -p exits instead of
 // waiting forever on the intro's question.
 test('print refuses a new tab running the intro', async () => {

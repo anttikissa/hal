@@ -5,6 +5,7 @@
 // recovering from reconnect snapshots if the link drops mid-turn.
 // Tasks: gw, 81y, tr.
 
+import { literal } from '../common/literal.ts'
 import { connection } from '../common/connection.ts'
 import type { Delivery, Event } from '../common/protocol.ts'
 import type { Snapshot } from '../common/snapshot.ts'
@@ -18,6 +19,7 @@ type Job = {
 	dir?: string
 	model?: string
 	systemPrompt?: string
+	tools?: string[]
 	session?: string
 	keep?: true
 	noUser?: true
@@ -72,7 +74,7 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 		connection.send({
 			type: 'submit',
 			sessionId: session,
-			text: job.prompt,
+			text: job.tools ? literal.escape(job.prompt) : job.prompt,
 			id: promptId,
 			interactive: false,
 			delivery: job.delivery ?? 'soft-steer',
@@ -136,6 +138,7 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 			autoclose: !job.keep,
 			trust,
 			systemPrompt: job.systemPrompt,
+			tools: job.tools,
 			id,
 		})
 	}
@@ -170,7 +173,7 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 		if (e.type === 'ack' && e.id === id && e.tab && !job.session) {
 			session = e.tab
 			connection.send({ type: 'open', sessionId: session })
-			return job.model ? opened() : undefined
+			return job.model && !job.tools ? opened() : undefined
 		}
 		// /model may say nothing, and its error follows its ack. The host
 		// answers a later command only after that error, so the probe's
@@ -182,9 +185,13 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 		if (e.type === 'ack' && e.id === probeId && !promptId) return submit()
 		if (!('sessionId' in e) || e.sessionId !== session) return
 		if (e.type === 'snapshot' && promptId) return recover(e.snapshot)
-		if (e.type === 'snapshot' && !promptId && !modelId && (job.session || !job.model)) {
+		if (e.type === 'snapshot' && !promptId && !modelId && (job.session || !job.model || job.tools)) {
+			if (job.tools && JSON.stringify(e.snapshot.meta.tools) !== JSON.stringify(job.tools)) {
+				connection.send({ type: 'tab-close', sessionId: session })
+				return fail('host did not apply --tools; update and restart the host', 2)
+			}
 			// Without a default model a new tab is the intro, which only asks.
-			if (job.session || e.snapshot.meta.model !== 'hal/intro') return opened()
+			if (job.session || job.model || e.snapshot.meta.model !== 'hal/intro') return opened()
 			connection.send({ type: 'tab-close', sessionId: session })
 			return fail('no default model yet: pass -m <model>, or run hal to choose one', 2)
 		}

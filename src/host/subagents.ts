@@ -51,19 +51,11 @@ export type Spawn = {
 function allowedTools(parent: SessionMeta, asked: string[] | undefined): string[] | undefined {
 	let mine = tools.allowed(parent.id).map((t) => t.name)
 	if (!asked) return parent.tools
-	let names = asked.map((n) => n.toLowerCase())
-	let unknown = names.filter((n) => !tools.all().some((t) => t.name === n))
-	if (unknown.length)
-		throw new Error(
-			`unknown tools ${unknown.map((n) => n.toUpperCase()).join(', ')}; valid: ${tools
-				.all()
-				.map((t) => t.name.toUpperCase())
-				.join(', ')}`,
-		)
+	let names = tools.normalize(asked)
 	let wider = names.filter((n) => !mine.includes(n))
 	if (wider.length)
 		throw new Error(`this session cannot give tools it lacks: ${wider.map((n) => n.toUpperCase()).join(', ')}`)
-	return [...new Set(names)]
+	return names
 }
 
 // Opens the child and starts its first turn; returns its id. Throws,

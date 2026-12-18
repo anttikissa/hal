@@ -1,5 +1,5 @@
 {
-	version: 88,
+	version: 89,
 	changes: [
 		{
 			version: 2,
@@ -1721,6 +1721,21 @@
 					target: 'host/web-diagnostics.webDiagnostics.probe',
 					description: "Accepts only 'composer-debug'",
 					port: "Pass 'composer-debug'"
+				}
+			]
+		},
+		{
+			version: 89,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'common/protocol.Command',
+					description: 'Adds optional tools to tab-new'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/provider.ProviderRequest',
+					description: 'Adds optional allowHostedTools'
 				}
 			]
 		}

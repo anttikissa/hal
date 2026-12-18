@@ -62,6 +62,16 @@ test('known forms parse, print options in any order', () => {
 	expect(args.parse(['-m', 'gpt', 'hi', '--print'])).toEqual({ kind: 'print', prompt: 'hi', model: 'gpt' })
 })
 
+test('print restricts only new sessions, including an explicit empty list', () => {
+	for (let [option, tools] of [
+		['--tools=', []],
+		['--tools=BASH,eval', ['bash', 'eval']],
+	] as const)
+		expect(args.parse(['-p', 'task', option])).toEqual({ kind: 'print', prompt: 'task', tools: [...tools] })
+	for (let bad of [['--tools=read,'], ['--tools=', '-s', '1'], ['--tools=', '--tools=bash']])
+		expect(args.parse(['-p', 'task', ...bad]).kind).toBe('error')
+})
+
 test('print target and delivery flags validate combinations', () => {
 	expect(args.parse(['-p', 'answer', '--session', '07-bah', '--soft-steer'])).toEqual({
 		kind: 'print',

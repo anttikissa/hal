@@ -26,7 +26,8 @@ async function* stream(
 		now: clock.now(),
 		sessionId: id,
 	})
-	let defs = sessions.open(id).tools?.length === 0 ? [] : [nativeTool.def()]
+	let allowed = sessions.open(id).tools
+	let defs = allowed?.length === 0 ? [] : [nativeTool.def()]
 	let overhead = system.length + JSON.stringify(defs).length
 	let messages = await historyInput.messages(id, {
 		overhead,
@@ -42,6 +43,7 @@ async function* stream(
 			effort: running.effort,
 			messages,
 			tools: defs,
+			...(allowed && { allowHostedTools: false }),
 			image: await imageFit.prepare(id, model, messages, overhead, running.fitBytes, signal),
 			sessionId: id,
 			cacheId,

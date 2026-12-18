@@ -65,6 +65,48 @@ test('print queue waits for its own later turn, not the current final reply', as
 	}
 })
 
+test('print restrictions reach the provider and deny unsolicited calls', async () => {
+	for (let tools of [[], ['bash', 'eval'], ['typo']]) {
+		let errors: string[] = []
+		let run = print.run(
+			{ prompt: '/go task', cwd: '/tmp', model: 'fake/m1', tools },
+			{ out: () => {}, err: (s) => errors.push(s) },
+		)
+		let conn = host.connect(run.onEvent),
+			send = connection.send,
+			before = calls.length
+		connection.send = (c) => conn.send(c)
+		try {
+			run.begin()
+			if (tools.includes('typo')) {
+				expect(await run.done).toBe(1)
+				expect(errors.join('')).toContain('unknown tools TYPO')
+				expect(calls.length).toBe(before)
+				continue
+			}
+			await until(() => calls.length === before + 1)
+			let first = calls[before]!
+			expect(first.input.tools.map((t: { name: string }) => t.name)).toEqual(tools.length ? ['tool'] : [])
+			expect(JSON.stringify(first.input.messages)).toContain('/go task')
+			expect(first.input.allowHostedTools).toBe(false)
+			first.push(
+				{ type: 'tool_call', id: 't1', name: 'tool', input: { cmd: 'READ "notes.txt"' } },
+				{ type: 'done', reason: 'tool_use' },
+			)
+			await until(() => calls.length === before + 2)
+			let second = calls[before + 1]!
+			expect(second.input.messages.at(-1).blocks[0].output).toContain(
+				tools.length ? 'available: BASH, EVAL, HELP' : 'available: none',
+			)
+			second.push({ type: 'text', text: 'done' }, { type: 'done', reason: 'end' })
+			expect(await run.done).toBe(0)
+		} finally {
+			connection.send = send
+			conn.close()
+		}
+	}
+})
+
 test('print new tab autocloses after its first prompt, while --keep stays open', async () => {
 	let user = client()
 	user.conn.send({ type: 'tab-new', cwd: '/tmp' })

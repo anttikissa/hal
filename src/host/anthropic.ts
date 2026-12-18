@@ -122,7 +122,12 @@ function body(req: ProviderRequest, webSearch = true): Record<string, unknown> {
 				? { strict: true, input_schema: { ...t.inputSchema, additionalProperties: false } }
 				: { input_schema: t.inputSchema }),
 		}))
-	if (webSearch && req.tools?.some((t) => t.name === 'tool') && catalog.webSearch(req.model))
+	if (
+		webSearch &&
+		req.allowHostedTools !== false &&
+		req.tools?.some((t) => t.name === 'tool') &&
+		catalog.webSearch(req.model)
+	)
 		(b.tools as unknown[]).push({ type: 'web_search_20250305', name: 'web_search' })
 	if (adaptive(req.model)) b.thinking = { type: 'adaptive', display: 'summarized' }
 	else if (/^claude-(opus|sonnet)/.test(req.model) && maxTokens > MIN_THINKING) {

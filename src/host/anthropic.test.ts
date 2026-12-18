@@ -357,6 +357,7 @@ test('native search is offered to allowlisted models and becomes a hosted card w
 		tools: [nativeTool.def()],
 	}
 	expect(anthropic.body(req, true).tools).toContainEqual(search)
+	expect(anthropic.body({ ...req, allowHostedTools: false }, true).tools).not.toContainEqual(search)
 	expect(anthropic.body({ ...req, model: 'claude-old-1' }, true).tools).not.toContainEqual(search)
 	writeFileSync(`${home}/secrets/auth.ason`, ason.stringify({ anthropic: { apiKey: 'sk-test' } }) + '\n', {
 		mode: 0o600,

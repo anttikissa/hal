@@ -11,6 +11,7 @@ import { settings } from '../common/settings.ts'
 import { names } from '../common/names.ts'
 import { liveFiles } from './live-file.ts'
 import { models } from './models.ts'
+import { tools } from './tools.ts'
 import { promptCache } from './prompt-cache.ts'
 import { paths } from './paths.ts'
 import { sessionSettings } from './session-settings.ts'
@@ -180,8 +181,10 @@ function create(init: {
 	interactive?: boolean
 	projectTrust?: string | false
 	systemPrompt?: string
+	tools?: string[]
 }): SessionMeta {
 	let selection = models.selection(init.model ?? models.defaultModel())
+	let allowed = init.tools && tools.normalize(init.tools)
 	let id = sessions.claimId()
 	let meta: SessionMeta = {
 		id,
@@ -198,6 +201,7 @@ function create(init: {
 		slots: settings.subagentSlots(),
 		...(init.interactive !== undefined && { interactive: init.interactive }),
 		...(init.projectTrust !== undefined && { projectTrust: init.projectTrust }),
+		...(allowed && { tools: allowed }),
 		...(init.systemPrompt !== undefined && { systemPrompt: init.systemPrompt }),
 		...(selection.id === 'hal/tool' && { blocks: { ...toolBlocks } }),
 	}

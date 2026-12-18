@@ -22,6 +22,7 @@ export type ProviderRequest = {
 	system?: string
 	messages: Message[]
 	tools?: ToolDef[]
+	allowHostedTools?: boolean
 	maxTokens?: number
 	image?: (blob: string) => ProviderImage | undefined
 	// The session the request is for, for providers that want it.

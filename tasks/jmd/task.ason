@@ -1,0 +1,10 @@
+{
+	title: 'Restrict tools in new hal -p sessions',
+	spec: 'hal -p --tools=bash,eval saves a case-insensitive list like SPAWN (including HELP for nonempty lists); --tools= permits no tools, even on a forged call. Omission preserves defaults. Reject unknown names and existing-session overrides. Send restricted print prompts as literal text, even slash commands. Verify the saved restriction before sending any prompt, even with -m or an older host. Do not offer provider-hosted search in restricted sessions. Allowing BASH or EVAL is not a sandbox.',
+	status: 'planned',
+	notes: [
+		'agy cannot restrict its own tools. Refuse it for explicit print lists, including ones with bash. Preserve the existing SPAWN policy (xbp). Use literal.escape for restricted print prompts; protocol clients must escape submitted text themselves.'
+	],
+	needs: ['81y', '0rc', 'a0z'],
+	foldInto: ['81y']
+}

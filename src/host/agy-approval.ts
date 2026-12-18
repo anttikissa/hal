@@ -250,8 +250,8 @@ function cancelSession(sessionId: string): void {
 // <cwd>/AGENTS.md and GEMINI.md itself: refuse what Hal cannot enforce.
 function refusal(sessionId: string, cwd: string): string | undefined {
 	let session = sessions.open(sessionId)
-	if (session.tools && !session.tools.includes('bash'))
-		return `agy runs its own shell and file tools, which Hal cannot restrict, and this session may not run commands (tools: ${session.tools.join(', ') || 'none'}). Use another model for it.`
+	if (session.tools && (!session.spawn || !session.tools.includes('bash')))
+		return `agy runs its own shell and file tools, which Hal cannot restrict to this session's list (tools: ${session.tools.join(', ') || 'none'}). Use another model for it.`
 	if (projectContext.allowed(cwd, session.projectTrust)) return undefined
 	let file = ['AGENTS.md', 'GEMINI.md'].map((name) => `${cwd}/${name}`).find((path) => existsSync(path))
 	if (file)
