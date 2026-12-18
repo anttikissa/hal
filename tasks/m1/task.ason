@@ -17,7 +17,8 @@
 		'Pushes send Urgency: high. Without it Apple accepted a push (201) for a locked iPhone yet no banner appeared; normal urgency lets APNs defer delivery to save power.',
 		'Removed the redundant top-bar Notify button on desktop and mobile (session 55-int): Notifications is already accessible from both the burger tab list sheet and the session menu, and its Turn on button invokes push.enable() directly on tap.',
 		"Invariant: sw.js validates session ids with Hal's real grammar (^d+-[a-z]{3}$) and matches only Hal app windows (/, /<id>, /<id>/changes; never /login or /file/...). Tapping a session notification focuses and navigates the existing Hal window directly to /<id> even when client.url already appears to match (stale SPA creation URL or /changes), falling back to openWindow(/<id>) when no app window exists or navigate() rejects or resolves null. Test notifications (no session id) focus an existing Hal window without changing tabs, or open / if none can be focused.",
-		'Session notifications carry the triggering card when known. Set the notification navigate URL so a supporting browser can route the tap without running notificationclick. The click fallback opens the same validated session and card. Test notifications keep the current session.'
+		'Session notifications carry the triggering card when known. Set the notification navigate URL so a supporting browser can route the tap without running notificationclick. The click fallback opens the same validated session and card. Test notifications keep the current session.',
+		"/favicon.ico serves favicon.png unauthenticated. Pages that name no icon (shared /file/ pages) make Safari request /favicon.ico; a 404 there shows Safari's globe."
 	],
 	needs: ['8a']
 }
