@@ -71,6 +71,8 @@ function fieldLines(
 				),
 			)
 			let lead = `  ${(field.label ? `${ansi.clean(field.label)}: ` : '').padEnd(pad)}`
+			if (focused && st.form.fields.length > 1)
+				lead = ansi.heading(`▶ ${lead.slice(2)}`, { ...style, title: [0.87, 0.145, 195] })
 			let at =
 				strings.visLen(lead) +
 				field.options.slice(0, field.options.indexOf(value)).reduce((n, o) => n + strings.visLen(ansi.clean(o)) + 3, 0)
