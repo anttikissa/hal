@@ -51,10 +51,14 @@ function digest(id: string, records: HistoryRecord[]): string {
 
 // maxTokens covers adaptive thinking too: at 200, thinking sometimes
 // left a few words of recap, stored as if complete.
-async function generate(id: string, records: HistoryRecord[], signal: AbortSignal): Promise<string> {
+async function generate(
+	id: string,
+	records: HistoryRecord[],
+	signal: AbortSignal,
+	model = sessions.open(id).model,
+): Promise<string> {
 	let text = '',
-		thinking = '',
-		model = sessions.open(id).model
+		thinking = ''
 	for await (let event of provider.stream(
 		model,
 		{
@@ -88,16 +92,16 @@ async function generate(id: string, records: HistoryRecord[], signal: AbortSigna
 	return Array.from(text).slice(0, 400).join('')
 }
 
-async function summary(id: string, records?: HistoryRecord[]): Promise<string> {
+async function summary(id: string, records?: HistoryRecord[], model?: string): Promise<string> {
 	records ??= await recap.recent(id)
 	let key = records.at(-1)?.n ?? 0
 	let cached = recap.state.cache.get(id)
 	if (cached?.key === key) return cached.result
 	cached?.controller.abort()
 	let controller = new AbortController()
-	let result = recap.generate(id, records, controller.signal)
+	let result = recap.generate(id, records, controller.signal, model)
 	// Attach a rejection handler immediately; callers retain the full failure.
-	void result.catch(() => {})
+	void result.catch(() => recap.state.cache.get(id)?.result === result && recap.state.cache.delete(id))
 	recap.state.cache.set(id, { key, controller, result })
 	return result
 }
