@@ -18,7 +18,10 @@ const inPrompt = true
 const summary = 'run async JavaScript/TypeScript in a child process; chain Hal and MCP tools in code'
 const help = String.raw`## EVAL
 
-Default for multi-file reads/edits, multi-step chains, filtering large output, and MCP calls; use one EVAL instead of separate READ/EDIT/GREP/BASH turns. Runs async JS/TS in a child process; only the return value and console.* output enter context.
+Use READ and EDIT for file operations, including multi-file edits.
+Use EVAL for computation, filtering, aggregation and programmatic edits. Prefer EVAL over Bash or Python for these.
+
+EVAL runs async JS/TS in a child process; only the return value and console.* output enter context.
 EVAL /* <purpose> */
 !!START
 <code>
