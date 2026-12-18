@@ -6,6 +6,7 @@ import type { Shown as Item, Transcript } from '../common/transcript.ts'
 import { frame, type View } from './frame.ts'
 import { frameLayout } from './frame-layout.ts'
 import { themeSamples } from '../common/theme-samples.ts'
+import { ansi } from './ansi.ts'
 
 // Visible text only: escape sequences removed.
 function strip(s: string): string {
@@ -58,6 +59,11 @@ test('theme preview keeps normal transcript indentation, ids, command and result
 	let expected = frameLayout.layout(normal, 98, Infinity, false)!.lines
 	let actual = f.lines.slice(3, 3 + expected.length)
 	expect(actual.map((l) => strip(l).slice(1).trimEnd())).toEqual(expected.map((l) => strip(l).trimEnd()))
+	if (!ansi.mono())
+		for (let [i, line] of expected.entries()) {
+			let content = line.replace(/\x1b\]8;;[^\x07]*\x07/g, '')
+			expect(actual[i]).toContain(ansi.UNCOLOR + content + ' '.repeat(98 - strings.visLen(content)))
+		}
 	expect(actual.join('')).not.toContain('\x1b]8;')
 	expect(strip(f.lines[f.cursor!.row]!)).toContain('hal')
 })

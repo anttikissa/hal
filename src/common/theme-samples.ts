@@ -3,7 +3,7 @@ import { colors } from './colors.ts'
 import type { Oklch } from './oklch.ts'
 import type { Item } from './transcript.ts'
 
-export type Sample = { fg: Oklch; bg?: Oklch; title: Oklch; quiet: Oklch; output: Oklch }
+export type Sample = { fg: Oklch; bg?: Oklch; canvas: Oklch; title: Oklch; quiet: Oklch; output: Oklch }
 
 function items(ts?: string): Item[] {
 	return [
@@ -39,6 +39,7 @@ function items(ts?: string): Item[] {
 }
 
 function styles(): Sample[] {
+	let canvas = colors.page().canvas ?? colors.screen
 	return [
 		colors.user(),
 		colors.thinking(),
@@ -52,7 +53,8 @@ function styles(): Sample[] {
 			fg,
 			bg: s.bg,
 			title: s.title ?? colors.title(fg),
-			quiet: colors.quiet(fg, s.bg ?? colors.question().bg!),
+			canvas,
+			quiet: colors.quiet(fg, s.bg ?? colors.screen),
 			output: s.output ?? colors.toolOutput(fg),
 		}
 	})

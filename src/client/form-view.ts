@@ -92,7 +92,12 @@ function fieldLines(
 					items: themeSamples.items(ts),
 				}
 				let preview = frameLayout.layout({ transcript, prompt: { text: '', cursor: 0 } }, width, Infinity, false)!
-				for (let row of preview.lines) rows.push(row.replace(/\x1b\]8;;[^\x07]*\x07/g, '') + ansi.sgr(style))
+				let restore = ansi.sgr(style)
+				for (let row of preview.lines) {
+					let line = row.replace(/\x1b\]8;;[^\x07]*\x07/g, '')
+					let fill = ' '.repeat(Math.max(0, width - strings.visLen(line)))
+					rows.push(restore ? ansi.UNCOLOR + line + fill + restore : line)
+				}
 				rows.push('')
 			}
 			if (field.label) rows.push(strings.clipVisual(head.trimEnd(), width))

@@ -24,7 +24,12 @@ browserTest(
 			form: {
 				text: 'Theme?',
 				fields: [
-					{ type: 'choice', name: 'theme', options: ['hal', 'other'], samples: { hal, other: hal.toReversed() } },
+					{
+						type: 'choice',
+						name: 'theme',
+						options: ['hal', 'other'],
+						samples: { hal, other: hal.toReversed().map((s) => ({ ...s, canvas: [0, 0, 0] })) },
+					},
 				],
 			},
 			from: { command: 'intro', args: '' },
@@ -57,6 +62,8 @@ browserTest(
 			expect(text).toContain('Seven heat signatures detected.')
 			let color = `getComputedStyle(${cards}[0]).color`
 			let before = await b.evaluate(color)
+			let canvas = `getComputedStyle(document.querySelector('.Question .rows')).backgroundColor`
+			let background = await b.evaluate(canvas)
 			await b.call('Input.dispatchKeyEvent', {
 				type: 'keyDown',
 				key: 'ArrowDown',
@@ -64,6 +71,7 @@ browserTest(
 				windowsVirtualKeyCode: 40,
 			})
 			await b.waitFor(`${color} !== ${JSON.stringify(before)}`)
+			expect(await b.evaluate(canvas)).not.toBe(background)
 		} finally {
 			await b.close()
 		}

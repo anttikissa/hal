@@ -150,7 +150,7 @@ export function Question(props: {
 						<>
 							<Show when={field.samples?.[props.form.values[i()]!]}>
 								{(samples) => (
-									<div inert class="rows">
+									<div inert class="rows" style={{ background: oklch.toCss(samples()[0]!.canvas) }}>
 										<For each={transcriptRows.rows(themeSamples.items(props.item.ts))}>
 											{(row, at) => <Card row={row} session="theme-preview" sample={sampleStyle(samples()[at()]!)} />}
 										</For>
