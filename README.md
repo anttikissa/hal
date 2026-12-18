@@ -14,8 +14,9 @@ The main selling points:
   it that way in the first place. If a tool could have changed
   something, Hal keeps the history and sends your correction as a
   follow-up.
-- Excellent in the terminal. Where the terminal falls short, the web
-  UI picks up the torch.
+- Excellent in the terminal. Where the terminal falls short, you can
+  Cmd-click almost anything — images, tabs, history entry IDs — to
+  open it in your browser.
 - Works with Claude, ChatGPT, Google AI and OpenCode Go subscriptions,
   plus many API keys. New providers are easy to add.
 - Micro-optimized where it matters: no typing lag, near-instant
