@@ -1,13 +1,11 @@
 {
 	title: '/system: show the assembled system prompt',
-	spec: "/system shows the system prompt this session would send right now: first one line per source file (SYSTEM.md, each included file, each AGENTS.md or CLAUDE.md) with its size and path, then the total size, then the full text after preprocessing SYSTEM.md only (task q5); included source files are printed verbatim, including ${...} placeholders. It is read-only and works in any state. A preprocessing error (unclosed block, missing @ include) is shown as the command's error with the line it names. Tests: the header lists included files; the text equals what a provider request gets.",
+	spec: '/system shows the current expanded system prompt for this session. Print its UTF-8 byte count on one line, a blank line, then the exact assembled text. Count only that text, including variable expansions and includes where used. Omit the source list and raw file sizes. The command is read-only and works in any state. Report preprocessing errors with their source lines. Test a normal prompt with includes and multibyte text and a custom decision prompt that omits project instructions.',
 	status: 'done',
 	notes: [
 		'systemPrompt.inspect and systemPrompt.build call the same assemble path; inspect alone collects source paths and raw UTF-8 byte sizes, including recursive SYSTEM includes and literal project AGENTS/CLAUDE files. Command prints each source, summed raw source bytes, blank line, and the exact assembled text; it reuses clock.now and sessionId as turns.runTurn does. A preprocessing failure is caught by slash.runCommand and returned as an output error with its source line.',
-		'The included-file assertion uses a literal ${model}: /system must show exactly the raw include bytes, not expand that variable.'
+		'The included-file assertion uses a literal ${model}: /system must show exactly the raw include bytes, not expand that variable.',
+		'Invariant: the byte count always matches the displayed prompt body. This supersedes the earlier source list and literal-include notes. The renderer can discover AGENTS.md while preparing variables even when the template omits $agents. Raw source bytes remain available to plugins on demand.'
 	],
-	needs: [
-		'q5',
-		'x0'
-	]
+	needs: ['q5', 'x0']
 }

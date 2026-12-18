@@ -120,7 +120,12 @@ function render(
 		} catch {}
 	}
 	let run = (path: string, raw: string, chain: string[]) => {
-		sources.push({ path, bytes: Buffer.byteLength(raw) })
+		sources.push({
+			path,
+			get bytes() {
+				return Buffer.byteLength(raw)
+			},
+		})
 		if (options.root !== undefined) {
 			for (let line of raw.trim().split('\n')) {
 				let name = /^\s*@(\S+)\s*$/.exec(line)?.[1],
