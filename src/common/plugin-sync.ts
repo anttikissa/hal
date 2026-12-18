@@ -4,13 +4,11 @@
 // field crosses a trust boundary, so the host checks commands here and
 // the client checks replies before using them; plugin-history.receive
 // also verifies every version id and content hash.
-// A review step (task b81): the remote terminal scripts the host's
-// hal/sync session. The host asks it with a plugin-sync event
-// naming the session (`review`) and the answers, if any; the terminal
-// answers with a step command: what to say and what to ask next.
-// Tasks: zh7, b81.
-
-import { forms, type Answers, type Form } from './forms.ts'
+// A review (task 79m): the host's /sync tab runs the SYNC tool, which
+// sends the remote terminal a plugin-sync event naming the session
+// (`review`) and its `request`; the terminal answers with a step
+// command: what happened, and for a comparison each differing file.
+// Tasks: zh7, b81, 79m.
 
 // One recorded plugin version, as task gev keeps it.
 export type SyncVersion = {
@@ -44,8 +42,20 @@ export type PluginSyncCommand = { type: 'sync' } & (
 			target?: string
 			expect?: string
 	  }
-	| { op: 'step'; session: string; say: string; ask?: Form }
+	| { op: 'step'; session: string; say: string; files?: SyncFile[]; me?: string; host?: string; failed?: true }
 )
+
+// One differing file of a review comparison: each side's text (absent:
+// missing or deleted) and the text of the version both last shared
+// (absent: none).
+export type SyncFile = { file: string; client?: string; server?: string; base?: string }
+
+// What a review asks the terminal: compare again, make `text` (or the
+// file's absence) both sides' file, or stop or resume syncing a file.
+export type SyncRequest =
+	| { op: 'compare' }
+	| { op: 'apply'; file: string; text?: string }
+	| { op: 'ignore' | 'unignore'; file: string }
 
 // The answer to command `request`, or with `changed` (no request) a
 // portable host plugin changed. `stale`: the head was not the expected
@@ -63,7 +73,7 @@ export type PluginSyncEvent = {
 	head?: SyncHead
 	applied?: true
 	review?: string
-	answers?: Answers
+	ask?: SyncRequest
 }
 
 const ID = /^[0-9a-f]{16}$/
@@ -136,8 +146,12 @@ function invalidCommand(c: Record<string, unknown>): string | undefined {
 	if (c.op === 'step') {
 		if (typeof c.session !== 'string' || typeof c.say !== 'string' || c.say.length > 4_000_000)
 			return bad('session and say must be strings, say at most 4 MB')
-		let form = c.ask === undefined ? undefined : forms.invalid(c.ask)
-		return form && bad(`ask: ${form}`)
+		if ([c.me, c.host].some((n) => n !== undefined && typeof n !== 'string')) return bad('me and host must be strings')
+		let text = (v: unknown) => v === undefined || typeof v === 'string'
+		let files =
+			c.files === undefined ||
+			list(c.files, (f: any) => isName(f?.file) && text(f.client) && text(f.server) && text(f.base), 1000)
+		return files ? undefined : bad('files must be names with optional client, server and base texts')
 	}
 	if (!isName(c.file)) return bad('file must be a plugin or home filename')
 	if (c.expect !== undefined && !ID.test(c.expect as string)) return bad('expect must be a version id')
@@ -155,11 +169,18 @@ function invalidEvent(e: Record<string, unknown>): string | undefined {
 	if (e.ignored !== undefined && !list(e.ignored, isName)) return 'plugin-sync: invalid ignored names'
 	if (e.contents !== undefined && !contentsOk(e.contents)) return 'plugin-sync: invalid contents'
 	if (e.head !== undefined && !isHead(e.head)) return 'plugin-sync: invalid head'
+	let a = e.ask as any
 	if (
-		e.answers !== undefined &&
-		!(e.answers && typeof e.answers === 'object' && Object.values(e.answers).every((v) => typeof v === 'string'))
+		a !== undefined &&
+		!(
+			a &&
+			(a.op === 'compare' ||
+				(['apply', 'ignore', 'unignore'].includes(a.op) &&
+					isName(a.file) &&
+					(a.text === undefined || typeof a.text === 'string')))
+		)
 	)
-		return 'plugin-sync: invalid answers'
+		return 'plugin-sync: invalid review request'
 	return undefined
 }
 

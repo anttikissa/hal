@@ -1,12 +1,14 @@
-// The remote terminal's plugin review (task b81) between two homes in
-// one process, as in plugin-sync.test.ts: the indicator and notices
-// follow the comparison without moving focus, Never sync drops a file
-// from the count, a stale answer writes nothing and asks again, and
-// changes on both sides merge or are left to merge by hand.
+// The remote terminal's side of a /sync review (tasks b81, 79m) between
+// two homes in one process, as in plugin-sync.test.ts: the indicator and
+// notices follow the comparison without moving focus, a comparison
+// returns each file's texts and the excluded files, an agreed text
+// reaches both homes, a stale apply writes nothing, and ignore and
+// unignore change what syncs.
 import { afterAll, afterEach, beforeEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
+import type { SyncRequest } from '../common/plugin-sync.ts'
 import type { Event } from '../common/protocol.ts'
 import { pluginHistory } from './plugin-history.ts'
 import { pluginReports } from './plugin-reports.ts'
@@ -97,10 +99,10 @@ function answer(c: any): void {
 	queueMicrotask(() => events.forEach((e) => pluginSyncClient.event(e)))
 }
 
-// One review step in session `s`, as the host's turn would ask for it.
-async function step(answers?: Record<string, string>) {
+// One review step in session `s`, as the host's SYNC tool would ask for it.
+async function step(ask: SyncRequest = { op: 'compare' }) {
 	let before = steps.length
-	pluginSyncClient.event({ type: 'sync', review: 's', ...(answers ? { answers } : {}) })
+	pluginSyncClient.event({ type: 'sync', review: 's', ask })
 	while (steps.length === before) await Bun.sleep(1)
 	return steps.at(-1)
 }
@@ -115,7 +117,7 @@ beforeEach(() => {
 	notices = []
 	shown = []
 	pluginReports.deliver = (e) => void notices.push(e)
-	pluginSyncReview.state = { asked: new Map(), later: new Map(), announced: new Set() }
+	pluginSyncReview.state = { compared: new Map(), announced: new Set() }
 	pluginSyncReview.start('example.com', (text) => void shown.push(text))
 	pluginSyncClient.state.connected = true
 	pluginSyncClient.send = (c) => (sent.push(c), answer(c))
@@ -139,7 +141,7 @@ afterAll(() => {
 	plugins.report = saved.report
 })
 
-test('startup shows a count and one notice, never focus; Never sync drops a file until synced again', async () => {
+test('startup shows a count and one notice, never focus; ignore drops a file until unignored', async () => {
 	put(client, 'theme.ts', 'export const portable = true // dark')
 	put(server, 'theme.ts', 'export const portable = true // light')
 	put(client, 'keys.ts', 'export const portable = true // mine')
@@ -152,106 +154,58 @@ test('startup shows a count and one notice, never focus; Never sync drops a file
 	expect(notices).toHaveLength(1)
 
 	let first = await step()
-	let never = first.ask.fields[0].options.at(-1)
-	expect(first.ask.fields[0].options).toEqual(['Copy to example.com', 'Delete here', 'Not now', never])
-	expect(never).toStartWith('Never sync keys.ts on ')
-	expect(first.ask.fields[0].initial).toBe(0)
-	expect(first.ask.skip).toBe(true)
-	expect(first.say).toContain('example.com**) never had it')
-	expect(first.say).not.toContain('```diff')
-	let next = await step({ choice: never })
-	expect(next.say).toContain('no longer syncs keys.ts')
+	expect(first).toMatchObject({ host: 'example.com' })
+	expect(first.files).toEqual([
+		{ file: 'keys.ts', client: 'export const portable = true // mine' },
+		{
+			file: 'theme.ts',
+			client: 'export const portable = true // dark',
+			server: 'export const portable = true // light',
+		},
+	])
+	let off = await step({ op: 'ignore', file: 'keys.ts' })
+	expect(off.say).toContain('no longer syncs keys.ts')
 	expect(readFileSync(join(client.dir, '.syncignore'), 'utf8')).toBe('keys.ts\n')
-	expect(read(server, 'keys.ts')).toBeUndefined()
 	expect(shown.at(-1)).toBe('Files differ (1) — /sync')
-	expect(next.ask.fields[0].outcomes.join('\n')).toContain('```diff\n')
-	expect(next.ask.text).toBe('Sync theme.ts?')
-
-	// Escape (no answer) is Not now: the file waits for the next /sync,
-	// and the never-synced file can be synced again.
-	let last = await step()
-	expect(last.say).toContain('Skipped for now: theme.ts.')
-	expect(last.ask.fields[0].options).toEqual(['Sync keys.ts again', 'Done'])
-	let again = await step({ choice: 'Sync keys.ts again' })
+	let next = await step()
+	expect(next.files.map((f: any) => f.file)).toEqual(['theme.ts'])
+	expect(next.say).toContain("SYNC unignore '<file>'")
+	expect(next.say).toContain('keys.ts')
+	await step({ op: 'unignore', file: 'keys.ts' })
 	expect(readFileSync(join(client.dir, '.syncignore'), 'utf8')).toBe('')
-	expect(again.ask.text).toBe('Sync keys.ts?')
 })
 
-test('copying a portable plugin does not offer to resume sync before the loader sees it', async () => {
-	let text = 'export const portable = true\n'
-	put(server, 'keys.ts', text)
-	let first = await step()
-	expect(first.ask.text).toBe('Sync keys.ts?')
-
-	let done = await step({ choice: 'Copy here' })
-	expect(read(client, 'keys.ts')).toBe(text)
-	expect(client.files.has(join(client.dir, 'keys.ts'))).toBe(false)
-	expect(pluginSyncClient.state.excluded).toEqual([{ file: 'keys.ts', by: 'client' }])
-	expect(done.ask).toBeUndefined()
-})
-
-test('a stale answer writes nothing and asks about the revised versions', async () => {
-	let shared = 'Unchanged setting\nOther shared lines\nexport const portable = true\n'
-	put(server, 'theme.ts', shared + 'light\n')
-	put(client, 'theme.ts', shared + 'dark\n')
-	await pluginSyncClient.compare()
+test('an agreed text reaches both homes; a stale apply writes nothing', async () => {
+	put(client, 'notes.ts', 'a\nb\nc\n')
+	put(server, 'notes.ts', 'a\nb\nC\n')
 	await step()
-	put(server, 'theme.ts', shared + 'solarized\n')
-	let again = await step({ choice: "Use example.com's copy" })
-	expect(again.say).toContain('changed on the server since it was compared; nothing was written')
-	expect(read(server, 'theme.ts')).toBe(shared + 'solarized\n')
-	let field = again.ask.fields[0]
-	let preview = field.outcomes[field.options.indexOf("Use example.com's copy")]
-	expect(preview).toContain('\n export const portable = true\n-dark\n+solarized\n')
-	expect(preview).not.toContain('Unchanged setting')
-	expect(preview).not.toContain('Changes on **example.com**:')
-	let manual = field.outcomes[field.options.indexOf('I merged it myself')]
-	expect(manual).toContain('Changes on **example.com**:')
-	expect(manual).toContain('\n-solarized\n+dark\n')
+	let done = await step({ op: 'apply', file: 'notes.ts', text: 'A\nb\nC\n' })
+	expect(done.failed).toBeUndefined()
+	expect(read(client, 'notes.ts')).toBe('A\nb\nC\n')
+	expect(read(server, 'notes.ts')).toBe('A\nb\nC\n')
+	expect(existsSync(join(client.dir, 'notes.ts.server'))).toBe(false)
 
-	let done = await step({ choice: "Use example.com's copy" })
-	expect(done.say).toContain('for theme.ts:')
-	expect(read(client, 'theme.ts')).toBe(shared + 'solarized\n')
-	expect(done.say).toContain('Synced files match example.com.')
-	expect(done.ask).toBeUndefined()
-	expect(shown.at(-1)).toBeUndefined()
+	put(client, 'notes.ts', 'mine\nb\nC\n')
+	put(server, 'notes.ts', 'theirs\nb\nC\n')
+	let both = await step()
+	expect(both.files).toEqual([
+		{ file: 'notes.ts', base: 'A\nb\nC\n', client: 'mine\nb\nC\n', server: 'theirs\nb\nC\n' },
+	])
+	put(server, 'notes.ts', 'later\nb\nC\n')
+	let stale = await step({ op: 'apply', file: 'notes.ts', text: 'both\nb\nC\n' })
+	expect(stale.failed).toBe(true)
+	expect(stale.say).toContain('nothing was written')
+	expect(read(client, 'notes.ts')).toBe('mine\nb\nC\n')
+	expect(read(server, 'notes.ts')).toBe('later\nb\nC\n')
 })
 
-test('changes on both sides merge, or wait beside the file to be merged by hand', async () => {
-	put(client, 'notes.ts', 'a\nb\nc\nd\ne\n')
-	await pluginSyncClient.compare()
-	await step({ choice: (await step()).ask.fields[0].options[0] })
-	put(client, 'notes.ts', 'A\nb\nc\nd\ne\n')
-	put(server, 'notes.ts', 'a\nb\nc\nd\nE\n')
-	let q = await step()
-	expect(q.say).toContain('Both have changes to **notes.ts**; they merge cleanly.')
-	expect(q.ask.fields[0].options[0]).toBe('Use both changes')
-	expect(q.ask.fields[0].initial).toBe(0)
-	let [here, there] = q.ask.fields[0].outcomes[0].split('Changes on **example.com**:')
-	expect(here).toContain('\n-e\n+E\n')
-	expect(here).not.toContain('\n+A\n')
-	expect(there).toContain('\n-a\n+A\n')
-	expect(there).not.toContain('\n+E\n')
-	await step({ choice: q.ask.fields[0].options[0] })
-	expect(read(client, 'notes.ts')).toBe('A\nb\nc\nd\nE\n')
-	expect(read(server, 'notes.ts')).toBe('A\nb\nc\nd\nE\n')
-
-	// Changes on one side only start on taking them; there is no merge.
-	put(client, 'notes.ts', 'A\nB\nc\nd\nE\n')
-	let ff = await step()
-	expect(ff.say).toMatch(/Both last shared \*\*[^*]+\*\*'s version from/)
-	expect(ff.say).toContain('(server): no changes since')
-	expect(ff.ask.fields[0].options[ff.ask.fields[0].initial]).toEndWith("'s changes")
-	await step({ choice: 'Not now' })
-
-	put(client, 'notes.ts', 'mine\nb\nc\nd\nE\n')
-	put(server, 'notes.ts', 'theirs\nb\nc\nd\nE\n')
-	q = await step()
-	expect(q.say).toContain('incompatible changes to **notes.ts** in 1 place')
-	expect(read(client, 'notes.ts.server')).toBe('theirs\nb\nc\nd\nE\n')
-	expect(q.ask.fields[0].options).toContain('I merged it myself')
-	put(client, 'notes.ts', 'both\nb\nc\nd\nE\n')
-	await step({ choice: 'I merged it myself' })
-	expect(read(server, 'notes.ts')).toBe('both\nb\nc\nd\nE\n')
-	expect(read(client, 'notes.ts.server')).toBeUndefined()
+test('an agreed deletion removes the file on both homes', async () => {
+	put(client, 'old.ts', 'x\n')
+	put(server, 'old.ts', 'y\n')
+	await step()
+	let done = await step({ op: 'apply', file: 'old.ts' })
+	expect(done.failed).toBeUndefined()
+	expect(read(client, 'old.ts')).toBeUndefined()
+	expect(read(server, 'old.ts')).toBeUndefined()
+	expect((await step()).files).toEqual([])
 })

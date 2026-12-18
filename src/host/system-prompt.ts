@@ -122,6 +122,7 @@ function vars(input: PromptInput, sources?: PromptSource[], problems?: string[])
 		fork: input.forkedFrom ? 'true' : 'false',
 		forked_from: input.forkedFrom ?? '',
 		user_notes: input.noUser ? 'false' : 'true',
+		sync_review: String(!!input.tools?.includes('sync')),
 		skills: systemPrompt.skills(input.cwd, input.projectTrust),
 		agents: systemPrompt.agents(input.cwd, sources, input.projectTrust),
 	}

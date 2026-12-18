@@ -35,6 +35,8 @@ These two are usually the same but might be different if hal is invoked with --h
   $fork                 false
   $forked_from          172-abc (empty unless a fork)
   $user_notes           true (false with --no-user)
+  (TODO - to be reviewed by a human -79-duh: the next line)
+  $sync_review          false (true in a /sync review tab)
   $skills               Skills - read <dir>/SKILL.md when appropriate: ~/.hal/skills/x
   $agents               <file path="~/src/app/AGENTS.md">...</file>, one per directory
   $tools                the tool guides: the full help of each tool whose module

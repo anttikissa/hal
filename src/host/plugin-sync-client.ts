@@ -327,14 +327,19 @@ async function apply(file: string, choice: Choice, expected: Expected): Promise<
 	await pluginSyncClient.compare()
 }
 
-// Makes this client's `file` the host's too: `text` (a merge) replaces it
-// first if the client's head is still `expected.client`; without `text`
-// the file is taken as it is now (merged by hand).
+// Makes `text` (undefined: no file) this client's `file` and the host's,
+// if the client's head is still `expected.client` and a fresh comparison
+// finds the host's still `expected.server`: a stale merge writes nothing
+// on either side.
 async function settle(file: string, text: string | undefined, expected: Expected): Promise<void> {
-	if (text !== undefined) {
-		if (pluginSync.headOf(file).id !== expected.client) return pluginSyncClient.stale(file, 'client')
-		pluginHistory.write(file, Buffer.from(text))
-	}
+	if (pluginSync.headOf(file).id !== expected.client) return pluginSyncClient.stale(file, 'client')
+	await pluginSyncClient.compare()
+	let st = pluginSyncClient.state
+	if (st.error) throw new Error(`${st.error}\nNothing was written.`)
+	if (st.discrepancies.find((x) => x.file === file)?.server.id !== expected.server)
+		return pluginSyncClient.stale(file, 'server')
+	if (pluginSync.headOf(file).id !== expected.client) return pluginSyncClient.stale(file, 'client')
+	pluginHistory.write(file, text === undefined ? undefined : Buffer.from(text))
 	pluginHistory.seen(pluginHistory.filePath(file), true)
 	let id = pluginSync.headOf(file).id
 	await pluginSyncClient.apply(file, 'client', {
@@ -381,7 +386,7 @@ export const pluginSyncClient = {
 	send: (c: object): void => connection.send(c),
 	// Called whenever state changes (b81 repaints its review).
 	onChange: (): void => {},
-	// A host's hal/sync session asks for its next step (b81).
+	// A host's /sync review tab sends a SYNC request (b81, 79m).
 	onReview: (_e: PluginSyncEvent): void => {},
 	start,
 	link,

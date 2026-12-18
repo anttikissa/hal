@@ -1,0 +1,16 @@
+{
+	title: 'AI-driven /sync review with a diff page',
+	spec: `/sync opens a fresh review tab (replacing the previous one for that client/host pair, as in b81) that runs the model and effort of the tab where /sync was typed, with a short review system prompt and only the SYNC tool (plus READ_ENTRY for long results). The user asked for this: the scripted hal/sync questions showed who changed what and when, and offered copy choices, I merged it myself and Never sync, which nobody wants to pick without seeing the diff. SYNC is enabled only in review tabs ($sync_review).
+
+The model calls SYNC compare. The host relays the request to the remote terminal that ran /sync; it compares and returns each differing file's client, server and shared-base texts, the client's short hostname, the host's name and the files excluded on either side. The SYNC tool writes a page under paths.fileDir() (sync-<session>/index.html, served by file-page.ts behind the login) and returns its link with each side's numbered diff from the shared version and a three-way merge (configSync.combine for config.ason) with its conflict count. The page shows per file: the changes since the shared version in each computer's colors (client green/red, server blue/orange, as in b81), After sync (what each computer will change and the result) once a proposal exists, and each full copy with line numbers; the view lives in the URL (?view=).
+
+The model replies in the chat: a short summary of who changed what, numbered items (1. (server added) ..., 2. you added ..., 3. you deleted, server edited ...), Suggestions per item and Questions where a choice is real, plus the page link. The user answers in the chat. SYNC propose '<file>' with the whole text (or { absent: true }) records the proposal and updates the page; SYNC apply '<file>' writes exactly the last proposal on both computers, and the prompt allows it only after the user's yes. A file that changed on either side since the comparison writes nothing on either side and the model compares again. SYNC ignore / unignore '<file>' stops or resumes syncing it on this client (plugins/.syncignore); every comparison lists excluded files and how to sync them again. No .local/.server copies are written beside synced files.`,
+	status: 'done',
+	notes: [
+		"Invariant (bug fixed in settle): a merged or deleted text is written locally only after a fresh comparison confirms the host's head is still the compared one, so a stale apply writes nothing on either side. Before, settle wrote the client copy first and only the host rejected it.",
+		"SYSTEM.md's header is one HTML comment; a TODO marker inside it must not be another <!-- -->, since comments do not nest.",
+		'A new tool with enableIf needs its variable in system-prompt vars() before the file lands in src/host/tools/: the live host reads that directory on every call and reports SYSTEM.md broken (unknown key) until it restarts with the new vars().'
+	],
+	needs: ['b81'],
+	foldInto: ['b81']
+}
