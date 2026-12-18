@@ -1,6 +1,6 @@
 // hal/intro (task vc): the first-run guide, a scripted model that asks
 // with forms. It keeps no step counter: its own durable messages mark a
-// run's start (the greeting) and the save, answer records the rest.
+// run's start and the save, answer records the rest.
 import { resolve } from 'path'
 import type { StreamEvent } from '../common/blocks.ts'
 import { card, type Kind } from '../common/card.ts'
@@ -140,23 +140,34 @@ const yesNo = (name: string, text: string): Form => ({
 	text,
 	fields: [{ type: 'choice', name, options: ['Yes', 'No'], initial: 0 }],
 })
-// The sample thinking card the card question previews on (task 5zq).
-const sample = `Thinking cards hold the model's reasoning before it acts. Here it decides to list the files in this folder, so a tool card shows up below with the command and its output.
+const sample = [
+	'A poem for a machine made of words. Something short enough to hold in one breath.',
+	'Emily Dickinson gives a word a whole lifetime in six lines.',
+	'One line at a time, with a second between lines. Then her name.',
+]
 
-Short shows a card's title row and a few rows in the terminal, the title row alone on the web; long shows everything. The choice is only where a card starts: Ctrl-O or a click still opens or closes any card.`
-
-// The sample cards: this thinking, then `ls -l` run for real, so the
-// card question has something to preview on.
 async function* samples(sessionId: string, text: string): AsyncGenerator<StreamEvent> {
 	yield* synthetic.typed(text)
-	yield { type: 'thinking', text: sample }
+	for (let [i, line] of sample.entries()) {
+		yield { type: 'thinking', text: (i ? '\n\n' : '') + line }
+		await new Promise((done) => setTimeout(done, 4 * synthetic.pauseMs))
+	}
 	yield* nativeTool
 		.expand(
 			{
 				type: 'tool_call',
 				id: `intro-${crypto.randomUUID()}`,
 				name: 'tool',
-				input: { cmd: 'BASH /* List files */ "ls -l"' },
+				input: {
+					cmd: `BASH /* Recite A Word by Emily Dickinson */
+!!START
+for line in "A word is dead" "When it is said," "Some say." "I say it just" "Begins to live" "That day."; do
+  echo "$line"
+  sleep ${synthetic.pauseMs / 400}
+done
+echo "— Emily Dickinson"
+!!END`,
+				},
 			},
 			{ sessionId, cwd: sessions.open(sessionId).cwd, model: 'hal/intro' },
 		)
@@ -223,7 +234,9 @@ function run(records: HistoryRecord[], answers?: Answers, sessionId?: string): R
 
 function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): Reply {
 	let start = records.findLastIndex(
-		(r) => r.type === 'assistant' && r.block.type === 'text' && r.block.text.includes(greeting),
+		(r) =>
+			(r.type === 'output' && r.text === restart) ||
+			(r.type === 'assistant' && r.block.type === 'text' && r.block.text.includes(greeting)),
 	)
 	// A rerun starts from the saved answers, like /config: Enter keeps
 	// one, an emptied field removes it, Escape leaves it alone.
@@ -235,11 +248,7 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 		text: 'What should I call you? (Leave blank to stay anonymous.)',
 		fields: [{ type: 'text', name: 'name', placeholder: 'Dave', ...known('Name') }],
 	}
-	// Local servers answer before the model question (task vc).
-	let hello = (requested: boolean): Reply =>
-		requested ? (void models.warm(), { say: greeting, ask }) : { say: welcome }
-	if (start < 0) return hello(records.some((r) => r.type === 'output' && r.text === restart))
-	if (records.slice(start + 1).some((r) => r.type === 'output' && r.text === restart)) return hello(true)
+	if (start < 0) return { say: welcome }
 	let welcomed = said(records.slice(start, start + 1), welcome)
 	let run = records.slice(start + 1)
 	let finished = run.findIndex(
@@ -254,8 +263,6 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 	let sent = run.findIndex((r) => r.type === 'inbox' && (run[typed] as { inbox?: string[] }).inbox?.includes(r.id))
 	if (sent >= 0 && forms.open(run.slice(0, sent))) typed = -1
 	if (typed >= 0) {
-		// Yes after the close starts over; before it, the run goes on.
-		let over = said(run, closing)
 		let go = answered(run.slice(typed), 'intro')
 		if (go === undefined) {
 			let user = run[typed] as HistoryRecord & { type: 'user' }
@@ -267,18 +274,17 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 			if (text.length > 80) text = `${text.slice(0, 79)}…`
 			return {
 				say: `I see you typed: "${text}" — but I'm not a language model, so I can't understand you.`,
-				ask: yesNo(
-					'intro',
-					over ? 'Start from the beginning?' : welcomed ? 'Start the intro?' : 'Continue with the intro?',
-				),
+				ask: yesNo('intro', welcomed ? 'Start the intro?' : 'Continue with the intro?'),
 			}
 		}
 		if (go === 'No')
 			return { say: `Okay, the intro stops here; what you answered stays saved. /model or Ctrl-M picks a model.` }
-		if (over) return hello(true)
 	}
 	let name = profile.value(answered(run, 'name'))
-	if (answered(run, 'name') === undefined) return { ask }
+	if (answered(run, 'name') === undefined) {
+		void models.warm()
+		return { ask }
+	}
 	let say: string[] = []
 	if (!said(run, 'Nice to meet you')) say.push(name ? `Nice to meet you, ${name}.` : 'Nice to meet you.')
 	let reply = (r: Reply): Reply => ({ ...r, say: [...say, r.say].filter((x) => x).join('\n\n') || undefined })
@@ -342,7 +348,6 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 	if (model && !said(run, tip)) say.push(tip)
 
 	let search = answered(run, 'search')
-	let later = 'If you change your mind, run /intro again to set up Brave Search.'
 	if (model && !introAccounts.nativeSearch(model) && !apiKeys.get('brave') && search === undefined)
 		return reply({
 			ask: {
@@ -350,7 +355,6 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 				fields: [{ type: 'choice', name: 'search', options: ['Yes', 'Maybe later'], initial: 1 }],
 			},
 		})
-	if (search === 'Maybe later' && !apiKeys.get('brave') && !said(run, later)) say.push(later)
 	// An empty key or Escape skips: the step must never trap the user.
 	if (search === 'Yes' && !apiKeys.get('brave')) {
 		// Secrets stay out of history: only this turn's answers hold the key.
@@ -364,7 +368,6 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 				},
 			})
 		if (key.trim()) apiKeys.save('brave', key.trim())
-		else if ((answers?.key !== undefined || !replied(run, 'language')) && !said(run, later)) say.push(later)
 	}
 	// Card verbosity (task 5zq): sample cards first, then the question,
 	// whose rows preview on them while it is open (Field.cards).
@@ -380,7 +383,10 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 		cards: kind,
 	})
 	if (answered(run, 'toolCards') === undefined) {
-		if (sessionId && !run.some((r) => r.type === 'assistant' && r.block.type === 'thinking' && r.block.text === sample))
+		if (
+			sessionId &&
+			!run.some((r) => r.type === 'assistant' && r.block.type === 'thinking' && r.block.text === sample.join('\n\n'))
+		)
 			return { stream: samples(sessionId, say.join('\n\n')) }
 		return reply({
 			ask: {

@@ -59,7 +59,7 @@ afterEach(() => {
 })
 
 function created(c: ReturnType<typeof client>, model = 'hal/intro'): string {
-	c.conn.send({ type: 'create', cwd: '/tmp/w', model })
+	c.conn.send({ type: 'create', cwd: home, model })
 	return c.of('snapshot').at(-1).sessionId
 }
 
@@ -191,7 +191,7 @@ test('intro resumes through profile, save and a native-search model without Brav
 	c.conn.send({ type: 'submit', sessionId: id, text: '/intro' })
 	process.env.ANTHROPIC_API_KEY = 'test-anthropic-key'
 	await until(() => field(c, id)?.name === 'name')
-	expect(texts(c.views.get(id)!)[0]).toBe('Hello — I am HAL 9001, the no-bloat agent harness. You can call me Hal.')
+	expect(texts(c.views.get(id)!).join('')).not.toContain('HAL 9001')
 	await reply(c, id, 'name', 'Rowan', 'login')
 	// A restart between steps keeps answers in history.
 	host.reset()
@@ -212,7 +212,7 @@ test('intro resumes through profile, save and a native-search model without Brav
 	await reply(c, id, 'model', options[0]!, 'toolCards')
 	expect(texts(c.views.get(id)!).join('\n')).toContain('/model astra')
 	expect(sessions.open(id).model).toBe('hal/intro')
-	// Sample cards come first: a thinking card and a real ls -l.
+	expect(c.views.get(id)!.items.find((i) => i.type === 'tool-result')?.output).toContain('That day.\n— Emily Dickinson')
 	expect(
 		c.views.get(id)!.items.some((i) => i.type === 'thinking') && c.views.get(id)!.items.some((i) => i.type === 'tool'),
 	).toBe(true)
@@ -291,7 +291,7 @@ test('continuing without a model skips Brave and leaves ELIZA available', async 
 	expect(sessions.open(id).model).toBe('hal/intro')
 })
 
-test('the Brave step never traps: Maybe later, an empty key or Escape moves on and says how to set it up later', async () => {
+test('Maybe later, an empty key or Escape leaves Brave setup silently', async () => {
 	process.env.OPENCODE_API_KEY = 'test-key'
 	for (let skip of ['later', 'empty', 'escape']) {
 		let c = client(),
@@ -310,14 +310,14 @@ test('the Brave step never traps: Maybe later, an empty key or Escape moves on a
 		await reply(c, id, 'theme', 'hal')
 		await reply(c, id, 'language', '')
 		await until(() => c.of('turn-end').some((e) => e.status === 'completed'))
-		expect(texts(c.views.get(id)!).join('\n').split('run /intro again to set up Brave Search')).toHaveLength(2)
+		expect(texts(c.views.get(id)!).join('\n')).not.toContain('run /intro again to set up Brave Search')
 		// Login was skipped: the close points to /login.
 		expect(texts(c.views.get(id)!).at(-1)).toContain('/login')
 		expect(apiKeys.get('brave')).toBeUndefined()
 	}
 })
 
-test('/intro switches a tab back to hal/intro and greets again at once', async () => {
+test('/intro switches a tab back to hal/intro and asks for a name directly', async () => {
 	apiKeys.save('brave', 'existing-key')
 	synthetic.models.asker = () => ({ say: 'ok' })
 	let c = client(),
@@ -335,9 +335,8 @@ test('/intro switches a tab back to hal/intro and greets again at once', async (
 	// A rerun offers the saved name.
 	profile.save({ Name: 'Rowan' })
 	c.conn.send({ type: 'submit', sessionId: id, text: '/intro' })
-	await until(
-		() => texts(c.views.get(id)!).filter((t) => t.includes('HAL 9001')).length === 2 && field(c, id)?.name === 'name',
-	)
+	await until(() => field(c, id)?.name === 'name')
+	expect(texts(c.views.get(id)!).join('')).not.toContain('HAL 9001')
 	expect(field(c, id)).toMatchObject({ initial: 'Rowan' })
 	// An emptied field removes the saved value; Escape keeps it.
 	profile.save({ 'Language and tone': 'Terse' })

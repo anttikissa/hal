@@ -1,0 +1,7 @@
+{
+	title: 'Greet once and demonstrate live cards with a poem',
+	spec: 'Only the automatic welcome introduces Hal. /intro marks a new run and asks for a name directly, including on rerun. Skipping Brave moves on silently. Before card preferences, show three short bursts of scripted thinking over about five seconds. A real Bash loop recites A Word, one line per second, with Emily Dickinson credited underneath. Short and Long preview those cards. Keep the scripted pacing switch effective in tests.',
+	status: 'done',
+	needs: ['vc', '5zq', '0nk'],
+	foldInto: ['vc', '5zq', '0nk']
+}
