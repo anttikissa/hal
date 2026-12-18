@@ -1,7 +1,6 @@
 // Solarized Night: blue-black ink, muted cyan and warm paper light.
-import { themeCards } from '../src/common/theme-cards.ts'
 import { palette, themePlugin } from '../src/client/theme-palette.ts'
-const base = palette({
+export const look = palette({
 	screen: [0.16, 0.025, 220],
 	user: [
 		[0.76, 0.07, 225],
@@ -13,5 +12,4 @@ const base = palette({
 	edit: [0.77, 0.07, 275],
 	bash: [0.77, 0.08, 330],
 })
-export const look = themeCards.apply('solarized-night', base)
 export default themePlugin(look)

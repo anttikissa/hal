@@ -1,13 +1,12 @@
 // WarGames (1983): one green phosphor in several brightnesses on
 // black, like a VT100. Only errors get another color.
-import { themeCards } from '../src/common/theme-cards.ts'
 import { themePlugin } from '../src/client/theme-palette.ts'
 import { colors, type Look } from '../src/common/colors.ts'
 
 const green = (l: number, c = 0.18): [number, number, number] => [l, c, 145]
 const tool = () => ({ fg: green(colors.fgL, colors.fgC), bg: green(colors.bgL, colors.bgC) })
 
-const base: Look = {
+export const look: Look = {
 	screen: [0.1, 0.01, 145],
 	fgL: 0.85,
 	fgC: 0.19,
@@ -23,6 +22,9 @@ const base: Look = {
 		linkBg: green(0.24, 0.06),
 	}),
 	thinking: () => ({ fg: green(0.72, 0.1), bold: green(0.84, 0.1), code: green(0.78, 0.1), linkBg: green(0.18, 0.04) }),
+	user: () => ({ fg: green(0.95, 0.12), bg: green(0.19, 0.06) }),
+	// Messages from other sessions: a yellower phosphor, apart from yours.
+	message: () => ({ fg: [0.9, 0.17, 115], bg: [0.17, 0.05, 115] }),
 	log: () => ({ fg: green(0.7, 0.08), code: green(0.78, 0.08), linkBg: green(0.26, 0.05) }),
 	warning: () => ({ fg: green(0.97, 0.1), bg: green(0.22, 0.07), code: green(0.98, 0.06), linkBg: green(0.3, 0.07) }),
 	error: () => ({ fg: [0.7, 0.22, 28], bg: [0.17, 0.06, 28], code: [0.84, 0.14, 28], linkBg: [0.26, 0.07, 28] }),
@@ -56,8 +58,9 @@ const base: Look = {
 		flash: green(1, 0),
 	}),
 	tool,
+	toolBash: tool,
+	toolRead: tool,
 }
 
 // A theme is a plugin (tasks d3, 4c1): /theme selects it in plugins/theme.ts.
-export const look = themeCards.apply('wopr', base)
 export default themePlugin(look)

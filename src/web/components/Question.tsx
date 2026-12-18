@@ -16,8 +16,6 @@ import { hrefs } from '../hrefs.ts'
 import { Icon } from './Icon.tsx'
 import { CardHeader } from './CardHeader.tsx'
 import { titles } from '../../common/titles.ts'
-import { themeCards } from '../../common/theme-cards.ts'
-import { oklch } from '../../common/oklch.ts'
 import { target } from '../target.ts'
 import { CardReference } from './CardReference.tsx'
 import { LinkedText } from './LinkedText.tsx'
@@ -132,24 +130,6 @@ export function Question(props: {
 				{(field, i) =>
 					field.type === 'choice' ? (
 						<div role="group" aria-label={field.label ?? form().text} ref={(el) => (fields[untrack(i)] = el)}>
-							<Show when={field.preview === 'theme' && form().skip}>
-								<div style={{ width: '100%' }}>
-									<For each={themeCards.preview(props.form.values[i()]!)}>
-										{(sample) => (
-											<div
-												style={{
-													color: oklch.toCss(sample.fg),
-													background: oklch.toCss(sample.bg),
-													'font-style': sample.italic ? 'italic' : 'normal',
-													padding: '0.3em 1ch',
-												}}
-											>
-												{sample.text}
-											</div>
-										)}
-									</For>
-								</div>
-							</Show>
 							{field.inline ? (
 								<span
 									style={{

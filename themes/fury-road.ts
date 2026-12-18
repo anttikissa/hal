@@ -1,7 +1,6 @@
 // Fury Road: copper dust against the blue of a desert night.
-import { themeCards } from '../src/common/theme-cards.ts'
 import { palette, themePlugin } from '../src/client/theme-palette.ts'
-const base = palette({
+export const look = palette({
 	screen: [0.13, 0.018, 245],
 	user: [
 		[0.8, 0.095, 50],
@@ -13,5 +12,4 @@ const base = palette({
 	edit: [0.76, 0.09, 260],
 	bash: [0.78, 0.09, 325],
 })
-export const look = themeCards.apply('fury-road', base)
 export default themePlugin(look)

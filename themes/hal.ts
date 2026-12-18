@@ -7,12 +7,11 @@
 // theme's values. Derived colors (quiet, blinkDim) are functions given
 // the field they replace first.
 
-import { themeCards } from '../src/common/theme-cards.ts'
 import { themePlugin } from '../src/client/theme-palette.ts'
 import { colors, type Look, type Style } from '../src/common/colors.ts'
 import { oklch, type Oklch } from '../src/common/oklch.ts'
 
-const base: Look = {
+export const look: Look = {
 	// The lightest dark background we design for: where a style has no
 	// bg of its own, its text is checked against this (4.5:1, 3:1 for
 	// marks; tasks/README.md, readable text).
@@ -62,6 +61,16 @@ const base: Look = {
 	plain: (): Style => ({ fg: [0.78, 0, 0], bg: [colors.bgL, 0, 0], title: [0.95, 0, 0] }),
 	// Thinking: neutral gray, distinct from replies through italic text.
 	thinking: (): Style => ({ ...colors.log(), bold: colors.log().code! }),
+	// User messages and the prompt input: cyan.
+	user: (): Style => ({ fg: [0.86, 0.16, 215], bg: [0.21, 0.06, 215], title: [0.935, 0.06, 212] }),
+	// Messages and commands from another session (task 9p): hot pink,
+	// apart from bash's magenta and the error red.
+	message: (): Style => ({
+		fg: [0.62, 0.18, 350],
+		bg: [colors.bgL, 0.08, 0],
+		title: [0.82, 0.18, 350],
+		output: [0.62, 0.18, 350],
+	}),
 	input: (): Style => ({ ...colors.user(), cursor: colors.user().fg! }),
 	// Log: neutral, moderately dim.
 	log: (): Style => ({ fg: [0.7, 0, 0], code: [0.78, 0, 0], linkBg: [0.3, 0, 0] }),
@@ -170,6 +179,7 @@ const base: Look = {
 	// A tool without its own entry (tool + camel-case name) uses the gray
 	// `tool`.
 	tool: (): Style => ({ fg: [colors.fgL, 0, 0], bg: [colors.bgL, 0, 0] }),
+	toolRead: (): Style => ({ fg: [colors.fgL, colors.fgC, 155], bg: [colors.bgL, colors.bgC, 155] }),
 	toolReadEntry: (): Style => colors.toolRead(),
 	toolGrep: (): Style => colors.toolRead(),
 	toolInspect: (): Style => colors.toolRead(),
@@ -178,6 +188,7 @@ const base: Look = {
 	toolWebSearch: (): Style => colors.toolRead(),
 	toolWait: (): Style => colors.toolRead(),
 	toolHelp: (): Style => colors.toolRead(),
+	toolBash: (): Style => ({ fg: [colors.fgL, colors.fgC, 320], bg: [colors.bgL, colors.bgC, 320] }),
 	toolEdit: (): Style => colors.toolBash(),
 	toolCommand: (): Style => colors.toolBash(),
 	toolCompact: (): Style => colors.toolBash(),
@@ -197,5 +208,4 @@ const base: Look = {
 }
 
 // A theme is a plugin (tasks d3, 4c1): /theme selects it in plugins/theme.ts.
-export const look = themeCards.apply('hal', base)
 export default themePlugin(look)
