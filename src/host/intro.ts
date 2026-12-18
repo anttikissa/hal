@@ -140,18 +140,21 @@ const yesNo = (name: string, text: string): Form => ({
 	text,
 	fields: [{ type: 'choice', name, options: ['Yes', 'No'], initial: 0 }],
 })
-const sample = [
-	'A poem for a machine made of words. Something short enough to hold in one breath.',
-	'Emily Dickinson gives a word a whole lifetime in six lines.',
-	'One line at a time, with a second between lines. Then her name.',
-]
-
-async function* samples(sessionId: string, text: string): AsyncGenerator<StreamEvent> {
-	yield* synthetic.typed(text)
+async function* thinking(): AsyncGenerator<StreamEvent> {
+	let sample = [
+		'A poem for a machine made of words. Something short enough to hold in one breath.',
+		'Emily Dickinson gives a word a whole lifetime in six lines.',
+		'One line at a time, with a second between lines. Then her name.',
+	]
 	for (let [i, line] of sample.entries()) {
 		yield { type: 'thinking', text: (i ? '\n\n' : '') + line }
 		await new Promise((done) => setTimeout(done, 4 * synthetic.pauseMs))
 	}
+	yield { type: 'done', reason: 'end' }
+}
+
+async function* recital(sessionId: string, text: string): AsyncGenerator<StreamEvent> {
+	yield* synthetic.typed(text)
 	yield* nativeTool
 		.expand(
 			{
@@ -161,11 +164,7 @@ async function* samples(sessionId: string, text: string): AsyncGenerator<StreamE
 				input: {
 					cmd: `BASH /* Recite A Word by Emily Dickinson */
 !!START
-for line in "A word is dead" "When it is said," "Some say." "I say it just" "Begins to live" "That day."; do
-  echo "$line"
-  sleep ${synthetic.pauseMs / 400}
-done
-echo "— Emily Dickinson"
+for line in "A word is dead" "When it is said," "Some say." "I say it just" "Begins to live" "That day."; do echo "$line"; sleep ${synthetic.pauseMs / 400}; done; echo "— Emily Dickinson"
 !!END`,
 				},
 			},
@@ -385,15 +384,16 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 	if (answered(run, 'toolCards') === undefined) {
 		if (
 			sessionId &&
-			!run.some((r) => r.type === 'assistant' && r.block.type === 'thinking' && r.block.text === sample.join('\n\n'))
+			!run.some((r) => r.type === 'user' && r.blocks.some((b) => b.type === 'tool_result' && b.id.startsWith('intro-')))
 		)
-			return { stream: samples(sessionId, say.join('\n\n')) }
-		return reply({
+			return { stream: recital(sessionId, say.join('\n\n')) }
+		return {
+			stream: thinking(),
 			ask: {
 				text: 'How verbose do you like your output? (/config changes it later)',
 				fields: [row('toolCards', 'Tool', 'tool'), row('thinkingCards', 'Thinking', 'thinking')],
 			},
-		})
+		}
 	}
 	let picked = (
 		[

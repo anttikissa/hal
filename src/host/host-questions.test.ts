@@ -214,8 +214,11 @@ test('intro resumes through profile, save and a native-search model without Brav
 	expect(sessions.open(id).model).toBe('hal/intro')
 	expect(c.views.get(id)!.items.find((i) => i.type === 'tool-result')?.output).toContain('That day.\n— Emily Dickinson')
 	expect(
-		c.views.get(id)!.items.some((i) => i.type === 'thinking') && c.views.get(id)!.items.some((i) => i.type === 'tool'),
-	).toBe(true)
+		c.views
+			.get(id)!
+			.items.map((i) => i.type)
+			.filter((t) => ['tool', 'tool-result', 'thinking'].includes(t)),
+	).toEqual(['tool', 'tool-result', 'thinking'])
 	expect(field(c, id)).toMatchObject({ inline: true, cards: 'tool' })
 	await reply(c, id, 'toolCards', 'long', 'theme')
 	expect(readFileSync(paths.configFile(), 'utf8')).toContain('long')
