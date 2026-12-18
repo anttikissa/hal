@@ -43,6 +43,7 @@ async function* stream(
 			effort: running.effort,
 			messages,
 			tools: defs,
+			maxTokens: sessions.open(id).maxTokens,
 			...(allowed && { allowHostedTools: false }),
 			image: await imageFit.prepare(id, model, messages, overhead, running.fitBytes, signal),
 			sessionId: id,

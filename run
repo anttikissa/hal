@@ -12,6 +12,10 @@ if [ ! -d "$dir/node_modules" ]; then
 	echo "Dependencies are missing ($dir/node_modules): running ./install first."
 	"$dir/install" || exit
 fi
+if [[ $1 == -p || $1 == --print ]]; then
+	rm -f "$HAL_TAB_FILE"
+	exec bun "$main" "$@"
+fi
 while true; do
 	# This start's time in ms since the epoch, for perf marks (src/common/
 	# perf.ts). Bash 3.2 (macOS) lacks EPOCHREALTIME: then it is empty

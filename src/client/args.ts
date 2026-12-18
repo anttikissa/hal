@@ -23,6 +23,10 @@ export type Args = (
 			keep?: true
 			noUser?: true
 			noTrust?: true
+			noDir?: true
+			maxTokens?: number
+			events?: true
+			image?: string
 			delivery?: Delivery
 	  }
 	| { kind: 'error'; message: string }
@@ -30,10 +34,11 @@ export type Args = (
 
 const help = `Usage:
   hal                         start the terminal client
-  hal -p <prompt>             run one prompt, print the reply
+  hal -p <prompt>             run one prompt, print the reply (- reads stdin)
     -d, --dir <dir>           working directory for the new tab; trusts its project
                               (instructions, skills, plugins) for this run
     --no-trust                leave project instructions, skills and plugins out
+    --no-dir                  run in an empty private directory, without a project
     -m, --model <model>       model to use
     --system-prompt <text>    replace the new session's system prompt
     --tools=bash,eval         restrict a new session to these tools and HELP;
@@ -42,6 +47,10 @@ const help = `Usage:
     --steer | --soft-steer | --queue
                               delivery to a busy session (default: soft-steer)
     --keep                    keep the new tab open; not with --session
+    --image <file>            attach JPEG, PNG, GIF or WebP (- reads JPEG stdin)
+    --max-tokens <n>          limit output tokens per provider request
+    --events                  print the session ID and turn events as
+                              ASON lines instead of the final answer
   hal -r [host]               connect to a remote Hal (default: the last one);
                               also works with -p to run one prompt remotely
   hal serve [--port <n>]      run the foreground headless host;
@@ -64,6 +73,10 @@ type Out = {
 	home?: string
 	noUser?: true
 	noTrust?: true
+	noDir?: true
+	maxTokens?: number
+	events?: true
+	image?: string
 	port?: number
 	count?: number
 	prompt?: string
@@ -136,6 +149,19 @@ command('-p, --print <prompt>', 'print', () => {
 	arg('--no-trust', (out) => {
 		out.noTrust = true
 	})
+	arg('--no-dir', (out) => {
+		out.noDir = true
+	})
+	arg('--image <file>', (out, file) => {
+		out.image = file
+	})
+	arg('--max-tokens <n>', (out, n) => {
+		out.maxTokens = Number(n)
+		if (!Number.isSafeInteger(out.maxTokens) || out.maxTokens < 1) fail('--max-tokens needs a positive integer')
+	})
+	arg('--events', (out) => {
+		out.events = true
+	})
 })
 arg('-r [host]', (out, host) => {
 	out.remote = host
@@ -171,7 +197,7 @@ function parse(argv: string[]): Args {
 			let inlineTools = token.startsWith('--tools=') ? token.slice('--tools='.length) : undefined
 			if (inlineTools !== undefined) token = '--tools'
 			let found = find(options, token) ?? (token.startsWith('-') ? find(commands, token) : undefined)
-			if (!found && token.startsWith('-')) fail(`unknown option ${token}`)
+			if (!found && token !== '-' && token.startsWith('-')) fail(`unknown option ${token}`)
 			if (!found) {
 				words.push(token)
 				continue
@@ -190,7 +216,8 @@ function parse(argv: string[]): Args {
 			let next = argv[i + 1]
 			let take = found.value && (!optional || (next !== undefined && !next.startsWith('-')))
 			let value = take ? argv[++i] : ''
-			if (found.value && !optional && (!value || value.startsWith('-'))) fail(`${token} needs ${found.value}`)
+			if (found.value && !optional && (!value || (value.startsWith('-') && !(value === '-' && token === '--image'))))
+				fail(`${token} needs ${found.value}`)
 			if (optional && take && !value) fail(`${token} needs ${found.value}`)
 			found.set!(out, value!)
 		}
@@ -223,6 +250,9 @@ function parse(argv: string[]): Args {
 		if (out.session && out.systemPrompt !== undefined) fail('--system-prompt cannot be used with --session')
 		if (out.session && out.noTrust) fail('--no-trust cannot be used with --session')
 		if (out.session && out.dir) fail('--dir cannot be used with --session; use /cd to change its directory')
+		if (out.image === '-' && out.prompt === '-') fail('choose one stdin input: prompt or image')
+		if (out.maxTokens && out.session) fail('--max-tokens cannot be used with --session')
+		if (out.noDir && (out.dir || out.session)) fail('--no-dir cannot be used with --dir or --session')
 		return out as Args
 	} catch (e) {
 		if (e instanceof UsageError) return { kind: 'error', message: e.message }

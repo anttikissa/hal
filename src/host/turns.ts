@@ -373,7 +373,7 @@ async function runTurn(id: string, model: string, running: Running, answers?: An
 			if (signal.aborted) continue
 			let cwd = sessions.open(id).cwd
 			for (let call of calls) {
-				let form = decided.has(call.id) ? undefined : approval.form(call, cwd, id)
+				let form = approval.pending(call, cwd, id, decided)
 				if (form) return turns.ask(id, form, call.id)
 			}
 			status.transition(id, { type: 'tools' })

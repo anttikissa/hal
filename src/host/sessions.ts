@@ -175,6 +175,8 @@ function claimId(now = new Date()): string {
 
 function create(init: {
 	cwd: string
+	noDir?: boolean
+	maxTokens?: number
 	model?: string
 	name?: string
 	autoclose?: boolean
@@ -186,6 +188,10 @@ function create(init: {
 	let selection = models.selection(init.model ?? models.defaultModel())
 	let allowed = init.tools && tools.normalize(init.tools)
 	let id = sessions.claimId()
+	if (init.noDir) {
+		init.cwd = paths.noDir(id)
+		init.projectTrust = false
+	}
 	let meta: SessionMeta = {
 		id,
 		cwd: init.cwd,
@@ -202,6 +208,7 @@ function create(init: {
 		...(init.interactive !== undefined && { interactive: init.interactive }),
 		...(init.projectTrust !== undefined && { projectTrust: init.projectTrust }),
 		...(allowed && { tools: allowed }),
+		...(init.maxTokens && { maxTokens: init.maxTokens }),
 		...(init.systemPrompt !== undefined && { systemPrompt: init.systemPrompt }),
 		...(selection.id === 'hal/tool' && { blocks: { ...toolBlocks } }),
 	}

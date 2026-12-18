@@ -8,6 +8,7 @@ import { settings } from '../common/settings.ts'
 import { paths } from './paths.ts'
 import { plugins } from './plugins.ts'
 import { sessions } from './sessions.ts'
+import { promptCache } from './prompt-cache.ts'
 import { systemPrompt } from './system-prompt.ts'
 import { tabs } from './tabs.ts'
 
@@ -132,7 +133,7 @@ function contents(cwd: string): string[] {
 // Unattended sessions (hal -p) have nobody to answer, so they never ask.
 // A tab that answered "Not now" is not asked again until its next /cd.
 function question(cwd: string, id?: string): Form | undefined {
-	if (id !== undefined && sessions.open(id).interactive === false) return
+	if (id !== undefined && (sessions.open(id).interactive === false || !promptCache.interactive(id))) return
 	let root = projectContext.root(cwd)
 	if (id !== undefined && projectContext.state.later.get(id) === root) return
 	if (projectContext.decision(root) !== undefined || !projectContext.contents(cwd).length) return

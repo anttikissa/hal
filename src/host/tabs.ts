@@ -308,6 +308,7 @@ function create(
 	trust?: boolean,
 	systemPrompt?: string,
 	tools?: string[],
+	options?: { noDir?: boolean; maxTokens?: number },
 ): string {
 	// A tab on hal/intro (the default model until config.ason sets one) is
 	// the welcome guide, which speaks first: no prompt needed to start it.
@@ -322,6 +323,8 @@ function create(
 	let projectTrust = trust === undefined ? undefined : trust && projectContext.root(dir)
 	let id = sessions.create({
 		cwd: dir,
+		noDir: options?.noDir,
+		maxTokens: options?.maxTokens,
 		autoclose,
 		interactive,
 		projectTrust,
@@ -432,8 +435,8 @@ function act(c: TabCommand, timezone?: string): Outcome {
 	let order = f.open.join('\n')
 	let outcome: Outcome = {}
 	if (c.type === 'tab-new') {
-		let tab = tabs.create(c.cwd, c.after, c.autoclose, c.interactive, timezone, c.trust, c.systemPrompt, c.tools)
-		let text = c.interactive === false ? projectContext.report(tab, c.trust) : undefined
+		let tab = tabs.create(c.cwd, c.after, c.autoclose, c.interactive, timezone, c.trust, c.systemPrompt, c.tools, c)
+		let text = !c.noDir && c.interactive === false ? projectContext.report(tab, c.trust) : undefined
 		outcome = { tab, ...(text && { reply: { type: 'warning', text } as const }) }
 	} else if (c.type === 'tab-close') {
 		outcome = { refused: tabs.close(c.sessionId) }

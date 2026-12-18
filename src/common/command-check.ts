@@ -134,9 +134,15 @@ function invalid(value: unknown): string | undefined {
 	}
 	if ((c.type === 'create' || c.type === 'tab-new') && c.autoclose !== undefined && typeof c.autoclose !== 'boolean')
 		return `${c.type}: autoclose must be a boolean`
-	for (let flag of ['interactive', 'trust'])
+	for (let flag of ['interactive', 'trust', 'noDir'])
 		if (c.type === 'tab-new' && c[flag] !== undefined && typeof c[flag] !== 'boolean')
 			return `tab-new: ${flag} must be a boolean`
+	if (
+		c.type === 'tab-new' &&
+		c.maxTokens !== undefined &&
+		(typeof c.maxTokens !== 'number' || !Number.isSafeInteger(c.maxTokens) || c.maxTokens < 1)
+	)
+		return 'tab-new: invalid maxTokens'
 	if (c.type === 'create') return str('cwd') ?? str('model', true) ?? str('name', true)
 	if (c.type === 'open-newest') return str('cwd', true)
 	if (

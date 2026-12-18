@@ -127,6 +127,9 @@ export type Command = (
 			autoclose?: boolean
 			interactive?: boolean
 			trust?: boolean
+			// An empty private directory without a project, instead of cwd.
+			noDir?: boolean
+			maxTokens?: number
 			systemPrompt?: string
 			tools?: string[]
 	  }

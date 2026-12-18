@@ -330,8 +330,12 @@ async function auth(count = 1): Promise<number> {
 // `hal -p` (task gw): joins the local or remote (`-r`) host, or hosts
 // without the web or recovery locally, and exits with the turn's outcome.
 async function printMode(job: Extract<Args, { kind: 'print' }>): Promise<void> {
+	if (job.prompt === '-') {
+		job.prompt = await Bun.stdin.text()
+		if (!job.prompt.trim()) throw new Error('Empty prompt on stdin')
+	}
 	if (job.remote !== undefined) process.exit(await mainRemote.runPrint(job))
-	let cwd = resolve(job.dir ?? process.cwd())
+	let cwd = job.noDir ? '/' : resolve(job.dir ?? process.cwd())
 	if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) {
 		process.stderr.write(`hal: ${cwd} is not a directory\n`)
 		process.exit(2)
@@ -348,6 +352,7 @@ async function printMode(job: Extract<Args, { kind: 'print' }>): Promise<void> {
 		local: (deliver) => host.connect(deliver),
 		onEvent: run.onEvent,
 	})
+	for (let signal of ['SIGTERM', 'SIGINT'] as const) process.on(signal, () => void run.cancel())
 	run.begin()
 	process.exit(await run.done)
 }

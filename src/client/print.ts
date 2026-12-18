@@ -5,8 +5,10 @@
 // recovering from reconnect snapshots if the link drops mid-turn.
 // Tasks: gw, 81y, tr.
 
+import { readFileSync } from 'fs'
 import { literal } from '../common/literal.ts'
 import { connection } from '../common/connection.ts'
+import { lines } from '../common/lines.ts'
 import type { Delivery, Event } from '../common/protocol.ts'
 import type { Snapshot } from '../common/snapshot.ts'
 import { summary } from '../common/summary.ts'
@@ -24,7 +26,19 @@ type Job = {
 	keep?: true
 	noUser?: true
 	noTrust?: true
+	noDir?: true
+	maxTokens?: number
+	events?: true
+	image?: string
 	delivery?: Delivery
+}
+
+const imageTypes: Record<string, string> = {
+	jpg: 'image/jpeg',
+	jpeg: 'image/jpeg',
+	png: 'image/png',
+	gif: 'image/gif',
+	webp: 'image/webp',
 }
 type Out = { out(text: string): void; err(text: string): void }
 
@@ -37,14 +51,19 @@ function remoteCwd(dir: string | undefined, base: string): string {
 
 // begin() once connected; tabs and home may arrive asynchronously afterward.
 // All requests use connection ids, preserving ordinary user provenance.
-function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; done: Promise<number> } {
+function run(
+	job: Job,
+	io: Out,
+): { onEvent(event: Event): void; begin(): void; cancel(): Promise<number>; done: Promise<number> } {
 	let finish!: (code: number) => void
 	let done = new Promise<number>((resolve) => (finish = resolve))
 	let id = '',
 		session = '',
 		modelId = '',
 		probeId = '',
-		promptId = ''
+		promptId = '',
+		attachId = '',
+		closeId = ''
 	let begun = false,
 		started = false,
 		settled = false,
@@ -63,18 +82,41 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 		io.err(`hal: ${why}\n`)
 		end(code)
 	}
-	let finishTurn = (status: string, reason?: string) => {
+	let canceling = false
+	let closeCanceled = () => {
+		if (job.keep) return end(130)
+		closeId = connection.nextId()
+		connection.send({ type: 'tab-close', sessionId: session, id: closeId })
+	}
+	let finishTurn = (status: string, reason?: string, event?: Event) => {
+		if (job.events)
+			io.out(lines.encode({ ...event, type: 'turn-end', sessionId: session, status, error: reason, text }))
+		if (canceling) return closeCanceled()
 		if (status === 'completed') {
-			io.out(`${summary.answer(text).trim()}\n`)
+			if (!job.events) io.out(`${summary.answer(text).trim()}\n`)
 			end(summary.asks(text) ? 3 : 0)
 		} else fail(`turn ${status}${reason ? `: ${reason}` : ''}`)
 	}
-	let submit = () => {
+	let submit = (marker?: string) => {
+		if (job.image && marker === undefined) {
+			let ext = job.image === '-' ? 'jpg' : job.image.split('.').pop()!.toLowerCase()
+			let mediaType = imageTypes[ext]
+			if (!mediaType) return fail(`--image: unsupported type .${ext}; use ${Object.keys(imageTypes).join(', ')}`, 2)
+			let data: string
+			try {
+				data = readFileSync(job.image === '-' ? 0 : job.image).toString('base64')
+			} catch (e: any) {
+				return fail(`--image: ${e?.message ?? e}`, 2)
+			}
+			attachId = connection.nextId()
+			return connection.send({ type: 'attach', sessionId: session, mediaType, data, id: attachId })
+		}
+		let prompt = marker ? `${marker}\n${job.prompt}` : job.prompt
 		promptId = connection.nextId()
 		connection.send({
 			type: 'submit',
 			sessionId: session,
-			text: job.tools ? literal.escape(job.prompt) : job.prompt,
+			text: job.tools ? literal.escape(prompt) : prompt,
 			id: promptId,
 			interactive: false,
 			delivery: job.delivery ?? 'soft-steer',
@@ -95,6 +137,7 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 				: undefined
 		if (!found) return fail(`no session ${value}`, 2)
 		session = found
+		if (job.events) io.out(lines.encode({ type: 'session', sessionId: session }))
 		id = connection.nextId()
 		connection.send({ type: 'open', sessionId: session, id })
 	}
@@ -130,13 +173,15 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 		if (cwd === undefined) return
 		id = connection.nextId()
 		// -d trusts its project for this run; --no-trust overrides (task tzr).
-		let trust = job.noTrust ? false : job.dir !== undefined || undefined
+		let trust = job.noDir || job.noTrust ? false : job.dir !== undefined || undefined
 		connection.send({
 			type: 'tab-new',
 			cwd,
 			interactive: false,
 			autoclose: !job.keep,
 			trust,
+			...(job.noDir && { noDir: true }),
+			...(job.maxTokens && { maxTokens: job.maxTokens }),
 			systemPrompt: job.systemPrompt,
 			tools: job.tools,
 			id,
@@ -148,7 +193,7 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 		launch()
 	}
 	let onEvent = (e: Event) => {
-		if (settled) return
+		if (settled || (canceling && !promptId && e.type !== 'ack' && e.type !== 'rejected')) return
 		if (e.type === 'home') {
 			remoteHome = e.path
 			launch()
@@ -168,12 +213,19 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 			return
 		}
 		if (e.type === 'warning') return io.err(`hal: ${e.text}\n`)
-		if (e.type === 'rejected' && e.id !== undefined && [id, modelId, probeId, promptId].includes(e.id))
+		if (
+			e.type === 'rejected' &&
+			e.id !== undefined &&
+			[id, modelId, probeId, promptId, attachId, closeId].includes(e.id)
+		)
 			return fail(e.reason, e.id === id && job.session ? 2 : 1)
+		if (e.type === 'ack' && e.id === closeId) return end(130)
+		if (canceling && !promptId) return
 		if (e.type === 'ack' && e.id === id && e.tab && !job.session) {
 			session = e.tab
+			if (job.events) io.out(lines.encode({ type: 'session', sessionId: session }))
 			connection.send({ type: 'open', sessionId: session })
-			return job.model && !job.tools ? opened() : undefined
+			return job.model && !job.tools && !job.noDir && !job.maxTokens ? opened() : undefined
 		}
 		// /model may say nothing, and its error follows its ack. The host
 		// answers a later command only after that error, so the probe's
@@ -184,8 +236,21 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 		}
 		if (e.type === 'ack' && e.id === probeId && !promptId) return submit()
 		if (!('sessionId' in e) || e.sessionId !== session) return
+		if (e.type === 'attached' && e.command === attachId && !promptId) return submit(e.marker)
 		if (e.type === 'snapshot' && promptId) return recover(e.snapshot)
-		if (e.type === 'snapshot' && !promptId && !modelId && (job.session || !job.model || job.tools)) {
+		if (
+			e.type === 'snapshot' &&
+			!promptId &&
+			!modelId &&
+			(job.session || !job.model || job.tools || job.noDir || job.maxTokens)
+		) {
+			if (
+				(job.noDir && e.snapshot.meta.projectTrust !== false) ||
+				(job.maxTokens && e.snapshot.meta.maxTokens !== job.maxTokens)
+			) {
+				connection.send({ type: 'tab-close', sessionId: session })
+				return fail('host did not apply print options; update and restart the host', 2)
+			}
 			if (job.tools && JSON.stringify(e.snapshot.meta.tools) !== JSON.stringify(job.tools)) {
 				connection.send({ type: 'tab-close', sessionId: session })
 				return fail('host did not apply --tools; update and restart the host', 2)
@@ -208,7 +273,14 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 			started = true
 			text = ''
 		} else if (!started) return
-		else if (e.type === 'stream' && e.event.type === 'tool_call') text = ''
+		if (
+			job.events &&
+			['turn-start', 'stream', 'output', 'tool-results', 'state', 'assistant-interrupted', 'turn-stats'].includes(
+				e.type,
+			)
+		)
+			io.out(lines.encode(e))
+		if (e.type === 'stream' && e.event.type === 'tool_call') text = ''
 		else if (e.type === 'stream' && e.event.type === 'text' && !e.event.naming) text += e.event.text
 		else if (e.type === 'output' && e.error) error = e.text
 		else if (e.type === 'question') io.err(`hal: waiting for an answer in Hal: ${e.form.text}\n`)
@@ -216,9 +288,20 @@ function run(job: Job, io: Out): { onEvent(event: Event): void; begin(): void; d
 		else if (e.type === 'state' && e.state.type === 'blocked' && e.state.reason !== 'question') {
 			if (!job.session && !job.keep) connection.send({ type: 'tab-close', sessionId: session })
 			fail(error || e.state.reason)
-		} else if (e.type === 'turn-end') finishTurn(e.status, e.error)
+		} else if (e.type === 'turn-end') finishTurn(e.status, e.error, e)
 	}
-	return { onEvent, begin, done }
+	// SIGTERM or SIGINT: pause the turn so its transcript ends cleanly, close
+	// the run's own tab, and exit once the host has both.
+	let cancel = () => {
+		if (settled || canceling) return done
+		if (!session || job.session) return (end(130), done)
+		canceling = true
+		if (promptId) connection.send({ type: 'pause', sessionId: session })
+		else closeCanceled()
+		setTimeout(() => end(130), 2000).unref()
+		return done
+	}
+	return { onEvent, begin, cancel, done }
 }
 
 // Runs one prompt over a remote WebSocket connection, stopping the

@@ -41,6 +41,7 @@ export interface SessionMeta {
 	// SPAWN's restrictions (task 0rc): lowercase tool names this session
 	// may call (omitted: all) and the template replacing SYSTEM.md.
 	tools?: string[]
+	maxTokens?: number
 	systemPrompt?: string
 	// Ids of background bash commands still running (task v0).
 	background?: string[]

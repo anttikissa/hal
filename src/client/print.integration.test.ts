@@ -1,5 +1,7 @@
 // Print-mode delivery against a real host with a controlled provider.
 import { expect, test } from 'bun:test'
+import { ason } from '../common/ason.ts'
+import { sessions } from '../host/sessions.ts'
 import { connection } from '../common/connection.ts'
 import { calls, client, created, until, useHost } from '../host/host-fixture.test.ts'
 import { host } from '../host/host.ts'
@@ -59,6 +61,43 @@ test('print queue waits for its own later turn, not the current final reply', as
 		calls[1]!.push({ type: 'text', text: 'own answer' }, { type: 'done', reason: 'end' })
 		expect(await run.done).toBe(0)
 		expect(out).toEqual(['own answer\n'])
+	} finally {
+		connection.send = send
+		conn.close()
+	}
+})
+
+test('unattended print reports its session, refuses approval and streams the answer', async () => {
+	let events: any[] = []
+	let run = print.run(
+		{ prompt: 'task', cwd: '/tmp', noDir: true, events: true, maxTokens: 8192, model: 'fake/m1' },
+		{ out: (s) => events.push(ason.parse(s)), err: () => {} },
+	)
+	let conn = host.connect(run.onEvent),
+		send = connection.send
+	connection.send = (c) => conn.send(c)
+	try {
+		run.begin()
+		await until(() => calls.length === 1)
+		let id = events[0].sessionId
+		expect(id).toBe(calls[0]!.input.sessionId)
+		expect(sessions.open(id).cwd).not.toBe('/tmp')
+		expect(sessions.open(id).projectTrust).toBe(false)
+		expect(calls[0]!.input.maxTokens).toBe(8192)
+		calls[0]!.push(
+			{
+				type: 'tool_call',
+				id: 't1',
+				name: 'tool',
+				input: { cmd: 'BASH /* Check approval */\n!!START\nrm -rf nonexistent-fixture\n!!END' },
+			},
+			{ type: 'done', reason: 'tool_use' },
+		)
+		await until(() => calls.length === 2)
+		expect(calls[1]!.input.messages.at(-1).blocks[0].output).toContain('needs approval')
+		calls[1]!.push({ type: 'text', text: 'done' }, { type: 'done', reason: 'end' })
+		expect(await run.done).toBe(0)
+		expect(events.at(-1)).toMatchObject({ type: 'turn-end', status: 'completed', text: 'done' })
 	} finally {
 		connection.send = send
 		conn.close()

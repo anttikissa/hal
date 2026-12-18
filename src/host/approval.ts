@@ -16,6 +16,7 @@ import type { Form } from '../common/forms.ts'
 import type { HistoryRecord } from '../common/replay.ts'
 import { settings } from '../common/settings.ts'
 import { saveSecret } from './tools/save_secret.ts'
+import { promptCache } from './prompt-cache.ts'
 
 type Mark = [number, number]
 
@@ -213,12 +214,20 @@ function form(call: ToolCallBlock, cwd?: string, sessionId?: string): Form | und
 	}
 }
 
-// The result the model gets for a call the human said no to.
-function declined(call: ToolCallBlock) {
+function pending(call: ToolCallBlock, cwd: string, id: string, decided: Map<string, boolean>) {
+	if (decided.has(call.id)) return
+	let form = approval.form(call, cwd, id)
+	if (!form || promptCache.interactive(id)) return form
+	decided.set(call.id, false)
+}
+
+function declined(call: ToolCallBlock, unattended = false) {
 	return {
 		type: 'tool_result' as const,
 		id: call.id,
-		output: 'The user declined to run this; it did not run.',
+		output: unattended
+			? 'Not run: it needs approval, and nobody can approve in this unattended session.'
+			: 'The user declined to run this; it did not run.',
 		isError: true,
 	}
 }
@@ -257,7 +266,7 @@ function releasable(open: { call?: string; from?: unknown; form: Form } | undefi
 function result(sessionId: string, call: ToolCallBlock, decided: Map<string, boolean>): ToolResultBlock | undefined {
 	if (call.name === 'save_secret' && decided.has(call.id))
 		return saveSecret.result(sessionId, call, decided.get(call.id)!)
-	if (decided.get(call.id) === false) return approval.declined(call)
+	if (decided.get(call.id) === false) return approval.declined(call, !promptCache.interactive(sessionId))
 	return undefined
 }
 
@@ -322,6 +331,7 @@ export const approval = {
 	dirs,
 	findings,
 	form,
+	pending,
 	declined,
 	unrun,
 	later,

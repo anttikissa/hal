@@ -89,6 +89,14 @@ function stateDir(): string {
 	return `${paths.home()}/state`
 }
 
+// hal -p --no-dir sessions: an empty, owner-only working directory, so
+// no project's instructions, skills or plugins apply.
+function noDir(id: string): string {
+	let dir = `${paths.sessionDir(id)}/work`
+	mkdirSync(dir, { recursive: true, mode: 0o700 })
+	return dir
+}
+
 // Credentials, tokens and private keys, and nothing else (task de):
 // owner-only, every file 0600, written through src/host/secrets.ts.
 function secretsDir(): string {
@@ -152,6 +160,7 @@ export const paths = {
 	imageDir,
 	fileDir,
 	stateDir,
+	noDir,
 	secretsDir,
 	authFile,
 	claudeSdkDir,

@@ -1,0 +1,11 @@
+{
+	title: 'Unattended print sessions for applications',
+	spec: 'hal -p --no-dir ignores the caller directory and uses a fresh private workspace without project trust. Exclude -d and -s. --events emits ASON lines identifying the saved session before submission, streaming its turn and reporting the outcome. --image attaches an image through Hal. --max-tokens bounds provider output. A canceled local print job stops its own session turn and keeps the transcript. Unattended prompts never wait for project trust or dangerous command approval; refuse the command and tell the model why. Interactive prompts still ask. Keep existing print defaults otherwise.',
+	status: 'planned',
+	notes: [
+		'Use -p - or --image - to pipe text or JPEG data without putting it in the process list. Use the same host and ordinary session history. Check both unattended session and prompt origin for trust; a CLI prompt can also target an existing interactive session. A shell wrapper must forward termination to the actual print process.',
+		'Check cancellation through the installed command with a slow synthetic turn. A pause acknowledgment comes before turn-end. Closing immediately can lose the last record when print hosts itself.'
+	],
+	needs: ['jmd', '419'],
+	foldInto: ['gw']
+}

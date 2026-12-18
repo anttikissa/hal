@@ -1,5 +1,5 @@
 {
-	version: 89,
+	version: 90,
 	changes: [
 		{
 			version: 2,
@@ -1736,6 +1736,21 @@
 					kind: 'compatible',
 					target: 'host/provider.ProviderRequest',
 					description: 'Adds optional allowHostedTools'
+				}
+			]
+		},
+		{
+			version: 90,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'common/protocol.Command',
+					description: 'Adds optional noDir and maxTokens to tab-new'
+				},
+				{
+					kind: 'compatible',
+					target: 'common/session.SessionMeta',
+					description: 'Adds optional maxTokens'
 				}
 			]
 		}
