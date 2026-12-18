@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import type { HistoryRecord } from '../common/replay.ts'
-import type { Answers } from '../common/forms.ts'
+import { forms, type Answers } from '../common/forms.ts'
+import { picker } from '../common/picker.ts'
 import { transcript, type Transcript } from '../common/transcript.ts'
 import { history } from './history.ts'
 import { host } from './host.ts'
@@ -184,7 +185,7 @@ async function reply(c: ReturnType<typeof client>, id: string, name: string, val
 	if (next) await until(() => field(c, id)?.name === next)
 }
 
-test('intro resumes through profile, save, model and secret search setup', async () => {
+test('intro resumes through profile, save and a native-search model without Brave setup', async () => {
 	let c = client(),
 		id = created(c)
 	c.conn.send({ type: 'submit', sessionId: id, text: '/intro' })
@@ -206,11 +207,11 @@ test('intro resumes through profile, save, model and secret search setup', async
 	expect(texts(c.views.get(id)!).join('\n')).toContain(`I saved your name to ${home}/USER.md.`)
 	let options = (field(c, id) as { options: string[] }).options
 	// Friendly names of the aliases a credential can use, never ids.
-	expect(options).toHaveLength(2)
+	expect(options).toContain('Continue without a model')
 	expect(options.join()).not.toContain('/')
-	await reply(c, id, 'model', options[0]!, 'search')
-	await reply(c, id, 'search', 'Yes', 'key')
-	await reply(c, id, 'key', 'secret-BRAVE-123', 'toolCards')
+	await reply(c, id, 'model', options[0]!, 'toolCards')
+	expect(texts(c.views.get(id)!).join('\n')).toContain('/model astra')
+	expect(sessions.open(id).model).toBe('hal/intro')
 	// Sample cards come first: a thinking card and a real ls -l.
 	expect(
 		c.views.get(id)!.items.some((i) => i.type === 'thinking') && c.views.get(id)!.items.some((i) => i.type === 'tool'),
@@ -224,19 +225,14 @@ test('intro resumes through profile, save, model and secret search setup', async
 	// Language comes last; it joins the saved profile.
 	await reply(c, id, 'language', 'US English')
 	await until(() => c.of('turn-end').length > 0)
-	expect(apiKeys.get('brave')).toBe('secret-BRAVE-123')
-	expect(statSync(paths.authFile()).mode & 0o777).toBe(0o600)
 	expect(readFileSync(`${home}/USER.md`, 'utf8')).toBe(
 		'<!-- This is a .gitignored file for any personal preferences, appended to system prompt. -->\n# User\n\nName: Rowan\nLanguage and tone: US English\n',
 	)
-	expect(readFileSync(history.file(id), 'utf8')).not.toContain('secret-BRAVE-123')
-	expect(JSON.stringify(c.events)).not.toContain('secret-BRAVE-123')
 	expect(sessions.open(id).model).toStartWith('anthropic/')
 	expect(readFileSync(paths.configFile(), 'utf8')).toContain(sessions.open(id).model)
 })
 
 test('with no credential the intro offers /login, pauses for it and goes on once signed in', async () => {
-	apiKeys.save('brave', 'existing-key')
 	let c = client(),
 		id = created(c)
 	c.conn.send({ type: 'submit', sessionId: id, text: '/intro' })
@@ -251,24 +247,59 @@ test('with no credential the intro offers /login, pauses for it and goes on once
 	expect(records.findLastIndex((r) => r.type === 'turn_end')).toBeLessThan(
 		records.findLastIndex((r) => r.type === 'command'),
 	)
-	await reply(c, id, 'key', 'test-key', 'toolCards')
+	await reply(c, id, 'key', 'test-key', 'model')
+	let q = transcript.question(c.views.get(id))!
+	let form = forms.start(q.id, q.form)
+	c.conn.send(forms.command(id, form, { type: 'submit', answers: forms.answers(form) }))
+	await until(() => c.of('models').length)
+	let event = c.of('models')[0]
+	let st = picker.receive(event)
+	st = picker.step(st, { key: 't', text: 'test-go' }, event.items).state
+	let pick = picker.command(id, st, { type: 'submit', item: st.selected, answers: {} })
+	expect(pick).toMatchObject({ type: 'answer', question: q.id, answers: { model: 'opencode-go/test-go' } })
+	c.conn.send(pick)
+	await until(() => field(c, id)?.name === 'search')
+	expect(sessions.open(id).model).toBe('hal/intro')
+	expect(field(c, id)).toMatchObject({ initial: 1, options: ['Yes', 'Maybe later'] })
+	await reply(c, id, 'search', 'Yes', 'key')
+	await reply(c, id, 'key', 'secret-BRAVE-123', 'toolCards')
+	expect(apiKeys.get('brave')).toBe('secret-BRAVE-123')
+	expect(statSync(paths.authFile()).mode & 0o777).toBe(0o600)
+	expect(readFileSync(history.file(id), 'utf8')).not.toContain('secret-BRAVE-123')
+	expect(JSON.stringify(c.events)).not.toContain('secret-BRAVE-123')
 	await reply(c, id, 'toolCards', 'short', 'theme')
 	await reply(c, id, 'theme', 'hal', 'language')
 	await reply(c, id, 'language', '')
 	await until(() => c.of('turn-end').some((e) => e.status === 'completed'))
 	expect(apiKeys.get('opencode-go')).toBe('test-key')
-	// No alias target runs on OpenCode Go: no model question, a pointer instead.
-	expect(texts(c.views.get(id)!).at(-1)).toContain('/model or Ctrl-M')
+	expect(sessions.open(id).model).toBe('opencode-go/test-go')
+	expect(readFileSync(paths.configFile(), 'utf8')).toContain('opencode-go/test-go')
+})
+
+test('continuing without a model skips Brave and leaves ELIZA available', async () => {
+	apiKeys.save('opencode-go', 'test-key')
+	let c = client(),
+		id = created(c)
+	c.conn.send({ type: 'submit', sessionId: id, text: '/intro' })
+	await reply(c, id, 'name', '', 'model')
+	await reply(c, id, 'model', 'Continue without a model', 'toolCards')
+	await reply(c, id, 'toolCards', 'short', 'theme')
+	await reply(c, id, 'theme', 'hal', 'language')
+	await reply(c, id, 'language', '')
+	await until(() => c.of('turn-end').some((e) => e.status === 'completed'))
+	expect(texts(c.views.get(id)!).at(-1)).toContain('Start ELIZA')
 	expect(sessions.open(id).model).toBe('hal/intro')
 })
 
 test('the Brave step never traps: Maybe later, an empty key or Escape moves on and says how to set it up later', async () => {
+	process.env.OPENCODE_API_KEY = 'test-key'
 	for (let skip of ['later', 'empty', 'escape']) {
 		let c = client(),
 			id = created(c)
 		c.conn.send({ type: 'submit', sessionId: id, text: '/intro' })
 		await reply(c, id, 'name', '', 'login')
-		await reply(c, id, 'login', 'Skip', 'search')
+		await reply(c, id, 'login', 'Skip', 'model')
+		await reply(c, id, 'model', 'opencode-go/test-go', 'search')
 		if (skip === 'later') await reply(c, id, 'search', 'Maybe later')
 		else {
 			await reply(c, id, 'search', 'Yes', 'key')

@@ -158,6 +158,7 @@ function modalLines(m: ModalState, width: number, height: number): { rows: strin
 				ansi.UNCOLOR +
 				ansi.UNINVERSE
 		}
+		if (m.tree?.rows[i]?.reason && i !== m.selected) row = ansi.sgr({ fg: colors.popup().neutralFg! }) + row
 		content.push(row)
 	}
 	// The footer sits at the bottom, below the list's empty rows.

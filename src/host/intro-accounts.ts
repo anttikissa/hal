@@ -1,6 +1,9 @@
 // What the intro (intro.ts) can offer: the accounts that can use a
 // provider, and the models those accounts and local servers can run.
 import { existsSync } from 'fs'
+import type { Form } from '../common/forms.ts'
+import { provider as anthropic } from './providers/anthropic.ts'
+import { provider as openai } from './providers/openai.ts'
 import { auth } from './auth.ts'
 import { models } from './models.ts'
 import { modelsDev } from './models-dev.ts'
@@ -68,4 +71,38 @@ function choices(providers: string[]): Map<string, string> {
 	return out
 }
 
-export const introAccounts = { accounts, choices }
+function question(options: Map<string, string>): Form {
+	let modelPicker = options.size ? 'Choose another model...' : 'Choose a model...'
+	return {
+		text: 'Which model should Hal use?',
+		fields: [
+			{
+				type: 'choice',
+				name: 'model',
+				options: [...options.keys(), modelPicker, 'Continue without a model'],
+				modelPicker,
+				initial: 0,
+			},
+		],
+	}
+}
+
+function selected(options: Map<string, string>, chosen?: string): string | undefined {
+	if (!chosen) return
+	if (options.has(chosen)) return options.get(chosen)
+	if (chosen.includes('/')) return chosen
+	return [...options.values()].find((id) =>
+		id.startsWith(/^claude/i.test(chosen) ? 'anthropic/' : /^gpt/i.test(chosen) ? 'openai/' : '-'),
+	)
+}
+
+function nativeSearch(model: string): boolean {
+	let [provider, id] = model.split('/')
+	return (
+		provider === 'agy' ||
+		(provider === 'openai' && openai.webSearch(id!)) ||
+		(provider === 'anthropic' && anthropic.webSearch(id!))
+	)
+}
+
+export const introAccounts = { accounts, choices, question, selected, nativeSearch }

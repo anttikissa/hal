@@ -28,6 +28,7 @@ export type Field = { help?: string } &
 				name: string
 				label?: string
 				options: string[]
+				modelPicker?: string
 				initial?: number
 				inline?: true
 				cards?: string
@@ -130,14 +131,15 @@ function invalid(value: unknown): string | undefined {
 
 // Why `answers` do not answer `form`, or undefined if they do. Answers
 // cross the wire, so the host checks them before recording anything.
-function check(form: Form, answers: unknown): string | undefined {
+function check(form: Form, answers: unknown, modelAllowed?: (value: string) => boolean): string | undefined {
 	if (!answers || typeof answers !== 'object' || Array.isArray(answers)) return 'answers must be an object'
 	let a = answers as Record<string, unknown>
 	for (let key of Object.keys(a)) if (!form.fields.some((f) => f.name === key)) return `no field named ${key}`
 	for (let f of form.fields) {
 		let v = a[f.name]
 		if (typeof v !== 'string') return `${f.name}: answer must be a string`
-		if (f.type === 'choice' && !f.options.includes(v)) return `${f.name}: not one of ${f.options.join(', ')}`
+		if (f.type === 'choice' && !f.options.includes(v) && !(f.modelPicker && modelAllowed?.(v)))
+			return `${f.name}: not one of ${f.options.join(', ')}`
 	}
 	return undefined
 }
@@ -374,6 +376,9 @@ function step(st: FormState, key: Key, now = Date.now()): { state: FormState; ac
 // or a pause for Escape.
 function command(sessionId: string, st: FormState, action: FormAction): unknown {
 	if (action.type === 'cancel') return { type: 'pause', sessionId }
+	let field = st.form.fields[0]
+	if (field?.type === 'choice' && field.modelPicker && action.answers[field.name] === field.modelPicker)
+		return { type: 'models', sessionId, question: st.id }
 	return { type: 'answer', sessionId, question: st.id, answers: action.answers }
 }
 

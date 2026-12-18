@@ -8,6 +8,7 @@
 // ordinary command, `/model <id>`. Shared by terminal and web; the list
 // itself comes from the host (the `models` event).
 
+import type { Event } from './protocol.ts'
 import { forms, type Key } from './forms.ts'
 import type { ModalAction, ModalState, TreeRow } from './modals.ts'
 import { fuzzy } from './fuzzy.ts'
@@ -43,6 +44,7 @@ function rows(
 	open: (path: string, auto: boolean) => boolean,
 	current: string,
 	names: Record<string, string>,
+	unavailable: Record<string, string>,
 	depth = 0,
 	out = { items: [] as string[], values: [] as string[], rows: [] as TreeRow[] },
 ) {
@@ -51,16 +53,17 @@ function rows(
 		if (!n.all.some((id) => kept.has(id))) return
 		let shown = open(n.path, !modelTree.bucket(n) || !node.all.some((id) => kept.has(id) && !n.all.includes(id)))
 		out.items.push(
-			`${indent}${shown ? '▼' : '▶'} ${n.name}${n.default ? ` (default: ${n.default.slice(n.default.indexOf('/') + 1)})` : ''}`,
+			`${indent}${shown ? '▼' : '▶'} ${n.name}${n.reason ? ` - ${n.reason}` : n.default ? ` (default: ${n.default.slice(n.default.indexOf('/') + 1)})` : ''}`,
 		)
 		out.values.push('')
 		out.rows.push({
 			path: n.path,
+			...(n.reason && { reason: n.reason }),
 			open: shown,
 			...(node.path ? { parent: node.path } : {}),
 			...(n.default ? { default: n.default } : {}),
 		})
-		if (shown) rows(n, kept, open, current, names, depth + 1, out)
+		if (shown) rows(n, kept, open, current, names, unavailable, depth + 1, out)
 	}
 	node.nodes.filter((n) => !modelTree.bucket(n)).forEach(category)
 	for (let { id, leaf, family } of node.ids) {
@@ -69,12 +72,13 @@ function rows(
 		// default (task r7r). The postfix follows the hierarchy; the full
 		// name and ID are details. A singleton such as Haiku needs only
 		// its short name.
+		let reason = unavailable[id]
 		let name = names[id]
 		let label = id.startsWith('hal/') ? id : family ? leaf : name ? titles.shortName(id, name) : id
-		out.items.push(`${indent}${id === current ? '✓ ' : '  '}${label}`)
+		out.items.push(`${indent}${id === current ? '✓ ' : '  '}${label}${reason && !node.reason ? ` - ${reason}` : ''}`)
 		// Rows outside a family still need the effort cell (task r7r).
 		out.values.push(family ? `\t${name ?? ''}\t${id}` : id.startsWith('hal/') ? `\t${name ?? ''}\t` : '\t\t')
-		out.rows.push({ id, parent: node.path })
+		out.rows.push({ id, parent: node.path, ...(reason && { reason }) })
 	}
 	node.nodes.filter(modelTree.bucket).forEach(category)
 	return out
@@ -84,6 +88,7 @@ function rows(
 // `select` (a category path or model id) if it is shown.
 function refilter(st: ModalState, ids: string[], names: Record<string, string> = {}, select?: string): ModalState {
 	let t = st.tree ?? { rows: [], open: [], current: '' }
+	if (t.question) ids = ids.filter((id) => !id.startsWith('hal/'))
 	let input = (st.form?.values[0] ?? '').trim()
 	let colon = ids.includes(input) ? -1 : input.lastIndexOf(':')
 	let query = colon < 0 ? input : input.slice(0, colon)
@@ -94,12 +99,20 @@ function refilter(st: ModalState, ids: string[], names: Record<string, string> =
 	let shown = query
 		? (p: string, auto: boolean) => !closed.includes(p) && (auto || opened.includes(p))
 		: (p: string) => t.open.includes(p)
-	let built = rows(modelTree.tree(ids, t.current), new Set(ranked), shown, t.current, names)
+	let built = rows(
+		modelTree.tree(ids, t.current, t.unavailable),
+		new Set(ranked),
+		shown,
+		t.current,
+		names,
+		t.unavailable ?? {},
+	)
 	built.rows = built.rows.map(
 		(row) =>
 			t.rows.find(
 				(old) =>
 					(row.id ? old.id === row.id : old.path === row.path) &&
+					old.reason === row.reason &&
 					old.open === row.open &&
 					old.default === row.default &&
 					old.parent === row.parent,
@@ -120,6 +133,7 @@ function refilter(st: ModalState, ids: string[], names: Record<string, string> =
 		let best = (text: (r: TreeRow) => string | undefined) => {
 			let found = { i: -1, score: -1, preferred: false }
 			built.rows.forEach((r, i) => {
+				if (r.reason) return
 				let s = text(r) === undefined ? undefined : fuzzy.score(text(r)!, q)
 				let p = !!r.id && preferred.has(r.id)
 				if (s !== undefined && (s > found.score || (s === found.score && p && !found.preferred)))
@@ -157,13 +171,16 @@ function selection(st: ModalState, previous?: number): ModalState {
 	let row = t.rows[st.selected]
 	let shownId = row?.id ?? row?.default ?? t.current
 	let effortKeys = !!t.capabilities?.[shownId]?.levels.length
-	let hint = row?.id
-		? `${effortKeys ? '←→: effort · ' : ''}enter: pick`
-		: `←→: close/open · enter: ${row?.default ? 'pick default' : 'open'}`
+	let hint =
+		row?.reason && row.id
+			? row.reason
+			: row?.id
+				? `${effortKeys ? '←→: effort · ' : ''}enter: pick`
+				: `←→: close/open · enter: ${row?.default ? 'pick default' : 'open'}`
 	let level = picker.label(st, shownId)
 	// A chevron shows only where ←/→ can still move; the level keeps its
 	// column when the left one is gone.
-	if (row?.id && level)
+	if (row?.id && !row.reason && level)
 		effortCell(
 			st.selected,
 			`${picker.canAdjust(st, 'left') ? '‹ ' : '  '}${level}${picker.canAdjust(st, 'right') ? ' ›' : ''}`,
@@ -177,6 +194,25 @@ function selection(st: ModalState, previous?: number): ModalState {
 	return { ...st, title, ...(values && { values }), hint: `${hint} · esc: close` }
 }
 
+function receive(event: Event & { type: 'models' }, previous?: ModalState) {
+	if (event.refresh && previous?.tree)
+		return picker.refresh(
+			{ ...previous, tree: { ...previous.tree, unavailable: event.unavailable } },
+			event.items,
+			event.names,
+			event.capabilities,
+		)
+	return picker.open(
+		event.question ? '' : event.current,
+		event.items,
+		event.names,
+		event.capabilities,
+		event.effort,
+		event.unavailable,
+		event.question,
+	)
+}
+
 // The picker over `ids`, on the current model, its categories open.
 function open(
 	current: string,
@@ -184,6 +220,8 @@ function open(
 	names: Record<string, string> = {},
 	capabilities?: Record<string, EffortCapability>,
 	selectedEffort?: string,
+	unavailable?: Record<string, string>,
+	question?: string,
 ): ModalState {
 	let st = {
 		...modals.open({
@@ -194,7 +232,18 @@ function open(
 	}
 	let open = modelTree.ancestors(modelTree.tree(ids, current), current)
 	return picker.refilter(
-		{ ...st, tree: { rows: [], open, current, capabilities, ...(selectedEffort && { effort: selectedEffort }) } },
+		{
+			...st,
+			tree: {
+				rows: [],
+				open,
+				current,
+				capabilities,
+				unavailable,
+				question,
+				...(selectedEffort && { effort: selectedEffort }),
+			},
+		},
 		ids,
 		names,
 	)
@@ -232,6 +281,7 @@ function step(
 	let t = st.tree
 	let row = t?.rows[st.selected]
 	let plain = !key.ctrl && !key.alt && !key.cmd && !key.shift
+	if (row?.id && row.reason && ['enter', 'left', 'right'].includes(key.key)) return { state: st }
 	if (t && row?.id && plain && (key.key === 'left' || key.key === 'right')) {
 		let id = row.id
 		let cap = t.capabilities?.[id]
@@ -288,14 +338,24 @@ function command(
 	sessionId: string,
 	st: ModalState,
 	action: Extract<ModalAction, { type: 'submit' }>,
-): { type: 'submit'; sessionId: string; text: string } | undefined {
+):
+	| { type: 'submit'; sessionId: string; text: string }
+	| { type: 'answer'; sessionId: string; question: string; answers: { model: string }; text?: never }
+	| undefined {
 	let row = action.item === undefined ? undefined : st.tree?.rows[action.item]
 	let id = row?.id ?? row?.default
-	if (id === undefined) return undefined
+	if (id === undefined || row?.reason) return undefined
 	let cap = st.tree?.capabilities?.[id]
 	let selected = st.tree?.searchEffort ?? picker.level(st, id)
 	if (st.tree?.searchEffort === undefined && selected !== undefined && selected === (cap?.policy ?? cap?.default))
 		selected = 'default'
+	if (st.tree?.question)
+		return {
+			type: 'answer',
+			sessionId,
+			question: st.tree.question,
+			answers: { model: selected && selected !== 'default' ? `${id}:${selected}` : id },
+		}
 	return { type: 'submit', sessionId, text: `/model ${id}${selected === undefined ? '' : `:${selected}`}` }
 }
 // The level the picker's effort draft gives `id`: its nearest one.
@@ -324,10 +384,24 @@ function effortWidth(st: ModalState): number {
 	return widest
 }
 function canAdjust(st: ModalState, direction: 'left' | 'right'): boolean {
+	if (st.tree?.rows[st.selected]?.reason) return false
 	let id = st.tree?.rows[st.selected]?.id
 	let cap = id ? st.tree?.capabilities?.[id] : undefined
 	if (!id || !cap?.levels.length) return false
 	let selected = picker.level(st, id) ?? cap.policy ?? cap.default
 	return selected === undefined || selected !== cap.levels[direction === 'left' ? 0 : cap.levels.length - 1]
 }
-export const picker = { rank, refilter, selection, refresh, open, step, command, level, label, canAdjust, effortWidth }
+export const picker = {
+	receive,
+	rank,
+	refilter,
+	selection,
+	refresh,
+	open,
+	step,
+	command,
+	level,
+	label,
+	canAdjust,
+	effortWidth,
+}

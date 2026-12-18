@@ -32,9 +32,11 @@ export type FlaggedCall = { block: string; href?: string; title: string; ms: num
 // by itself (common/picker.ts rows) unless in `closed`, or if in
 // `opened`. A category row's `open` says how it is shown now. `current`
 // is the session's model.
-export type TreeRow = { id?: string; path?: string; parent?: string; default?: string; open?: boolean }
+export type TreeRow = { reason?: string; id?: string; path?: string; parent?: string; default?: string; open?: boolean }
 export type Tree = {
 	rows: TreeRow[]
+	question?: string
+	unavailable?: Record<string, string>
 	open: string[]
 	closed?: string[]
 	opened?: string[]

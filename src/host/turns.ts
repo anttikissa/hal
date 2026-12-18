@@ -457,7 +457,7 @@ async function runTurn(id: string, model: string, running: Running, answers?: An
 	else
 		status.transition(id, end.status === 'error' ? { type: 'end', error: end.error ?? 'turn failed' } : { type: 'end' })
 	// After the turn's own records, so what it starts lands below them.
-	if (end.status === 'paused' && capped !== undefined) replied?.after?.()
+	if (end.status === 'completed' || (end.status === 'paused' && capped !== undefined)) replied?.after?.()
 	if (contextTransitions.apply(id)) return
 	subagents.report(id)
 	if (end.status === 'completed') {

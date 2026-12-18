@@ -32,9 +32,7 @@ function pick(event: Event & { type: 'models' }): void {
 	if (event.refresh && !app.state.modal?.tree) return
 	let id = event.sessionId
 	appModals.open(
-		event.refresh
-			? picker.refresh(app.state.modal!, event.items, event.names, event.capabilities)
-			: picker.open(event.current, event.items, event.names, event.capabilities, event.effort),
+		picker.receive(event, app.state.modal),
 		(action, modal) => picker.command(id, modal, action),
 		(modal, key) => picker.step(modal, key, event.items, event.names),
 	)

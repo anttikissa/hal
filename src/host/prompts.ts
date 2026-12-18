@@ -28,6 +28,7 @@ import { drafts } from './drafts.ts'
 import { history } from './history.ts'
 import { historyTail } from './history-tail.ts'
 import { amendHistory } from './amend-history.ts'
+import { models } from './models.ts'
 import { naming } from './naming.ts'
 import { notify } from './notify.ts'
 import { tools } from './tools.ts'
@@ -381,7 +382,7 @@ function reply(id: string, question: string, answers: Answers): string | undefin
 	// A command's question may be open beside a turn blocked on login.
 	if (!open || open.id !== question || (!open.from && turns.state.running.has(id)))
 		return 'that question is not open (answered already?)'
-	let problem = forms.check(open.form, answers)
+	let problem = forms.check(open.form, answers, models.allowed)
 	if (problem) return problem
 	if (open.from) {
 		problem = commands.all().get(open.from.command)?.checkAnswers?.(open.from.args, answers)

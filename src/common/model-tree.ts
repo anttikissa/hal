@@ -42,6 +42,7 @@ export type Node = {
 	ids: { id: string; leaf: string; family: boolean }[]
 	all: string[]
 	default?: string
+	reason?: string
 }
 
 // Where `id` goes: its category path and its label there. A direct
@@ -52,7 +53,7 @@ export type Node = {
 // non-chat and family-less models (image, realtime, o3) under
 // provider/other. A dated snapshot hides behind its undated alias unless
 // it is `keep`, the session's model.
-function tree(ids: string[], keep = ''): Node {
+function tree(ids: string[], keep = '', unavailable: Record<string, string> = {}): Node {
 	let all = new Set(ids)
 	let placed = ids.flatMap((id) => {
 		let parts = id.split('/')
@@ -110,19 +111,27 @@ function tree(ids: string[], keep = ''): Node {
 		let inner = n.nodes.filter((c) => !bucket(c)).flatMap(finish)
 		let later = n.nodes.filter(bucket).flatMap(finish)
 		n.all = [...inner, ...n.ids.map((i) => i.id), ...later]
+		let usable = n.all.filter((id) => !unavailable[id])
+		if (!usable.length && n.all.length) n.reason = unavailable[n.all[0]!]!
+		n.nodes.sort((a, b) => Number(!!a.reason) - Number(!!b.reason))
 		let preferred = modelAliases.select(
 			({ 'z-ai': 'glm', moonshotai: 'kimi', typesafe: 'jev' } as Record<string, string>)[n.name] ?? n.name,
-			n.all,
+			usable,
 		)
 		// A provider has a default only through an alias (anthropic: opus);
 		// a bucket has none, so Enter opens it.
 		n.default = bucket(n)
 			? undefined
-			: (preferred ?? (!modelAliases.families[n.name] && n.path.includes('/') ? n.all[0] : undefined))
-		n.ids.sort((a, b) => Number(b.id === n.default) - Number(a.id === n.default))
+			: (preferred ?? (!modelAliases.families[n.name] && n.path.includes('/') ? usable[0] : undefined))
+		n.ids.sort(
+			(a, b) =>
+				Number(!!unavailable[a.id]) - Number(!!unavailable[b.id]) ||
+				Number(b.id === n.default) - Number(a.id === n.default),
+		)
 		return n.all
 	}
 	root.nodes.forEach(finish)
+	root.nodes.sort((a, b) => Number(!!a.reason) - Number(!!b.reason))
 	return root
 }
 

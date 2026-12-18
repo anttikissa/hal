@@ -1,0 +1,11 @@
+{
+	title: 'Choose an accessible model before optional search setup',
+	spec: 'Terminal and web share one model picker. Put available choices first. Gray unavailable models and explain missing sign-in or known plan exclusions. Keep categories browsable but never select unavailable models through a default, search, key or tap. Use account catalogs when known; do not infer exclusions from a failed lookup. In the intro, Choose another model opens this picker even for providers without a shortcut. Escape returns to the question. A pick answers the question, including effort; like a shortcut it sets the default and switches this tab only at the end. Ctrl-M and /model keep their usual behavior. Teach Ctrl-M and /model with opus, astra and neon immediately after selection. Continue without a model leaves the scripted games and ELIZA available. Omit Brave setup without a model or with native search (including agy). Otherwise offer optional Brave Search, including for OpenCode Go, defaulting to Maybe later.',
+	status: 'done',
+	notes: [
+		'Intro answers belong to wizard questions only: /login and Brave both use a field called key. Commit the chosen model after the closing reply completes so the switch cannot interrupt the turn.',
+		'Replace the Optional label on the name question with (Leave blank to stay anonymous.).'
+	],
+	needs: ['vc', '0x'],
+	foldInto: ['vc', '0x']
+}

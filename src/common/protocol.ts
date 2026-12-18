@@ -100,7 +100,7 @@ export type Command = (
 	| { type: 'complete'; sessionId: string; text: string }
 	// Ctrl-M: the models to pick from; answered, to this client only,
 	// with `models`. Nothing is recorded.
-	| { type: 'models'; sessionId: string }
+	| { type: 'models'; sessionId: string; question?: string }
 	// The text of paste `name` ([paste/<name>]) of this session's
 	// prompts; answered, to this client only, with `paste-text`.
 	| { type: 'paste-text'; sessionId: string; name: string }
@@ -370,6 +370,8 @@ export type Event =
 	| {
 			type: 'models'
 			sessionId: string
+			question?: string
+			unavailable?: Record<string, string>
 			current: string
 			effort?: string
 			capabilities?: Record<string, EffortCapability>

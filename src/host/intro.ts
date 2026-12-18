@@ -19,7 +19,7 @@ import { provider } from './provider.ts'
 import { sessions } from './sessions.ts'
 import { slash } from './slash.ts'
 import { theme } from './commands/theme.ts'
-import type { Reply } from './synthetic.ts'
+import { synthetic, type Reply } from './synthetic.ts'
 
 // Example answers the language field rotates through, most useful
 // first: tones (some like the Claude and ChatGPT style presets),
@@ -147,7 +147,8 @@ Short shows a card's title row and a few rows in the terminal, the title row alo
 
 // The sample cards: this thinking, then `ls -l` run for real, so the
 // card question has something to preview on.
-async function* samples(sessionId: string): AsyncGenerator<StreamEvent> {
+async function* samples(sessionId: string, text: string): AsyncGenerator<StreamEvent> {
+	yield* synthetic.typed(text)
 	yield { type: 'thinking', text: sample }
 	yield* nativeTool
 		.expand(
@@ -214,6 +215,8 @@ function said(records: HistoryRecord[], text: string): boolean {
 function run(records: HistoryRecord[], answers?: Answers, sessionId?: string): Reply {
 	records = replay.current(records)
 	records = records.slice(records.findLastIndex((r) => r.type === 'reset') + 1)
+	let commands = new Set(records.flatMap((r) => (r.type === 'question' && r.from ? [r.id] : [])))
+	records = records.filter((r) => r.type !== 'answer' || !commands.has(r.question))
 	let reply = step(records, answers, sessionId)
 	return reply.ask ? { ...reply, ask: { ...reply.ask, skip: true } } : reply
 }
@@ -229,7 +232,7 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 		return v === undefined ? {} : { initial: v }
 	}
 	let ask: Form = {
-		text: 'What should I call you? (Optional)',
+		text: 'What should I call you? (Leave blank to stay anonymous.)',
 		fields: [{ type: 'text', name: 'name', placeholder: 'Dave', ...known('Name') }],
 	}
 	// Local servers answer before the model question (task vc).
@@ -328,30 +331,23 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 
 	let options = introAccounts.choices(loggedIn.providers)
 	let chosen = answered(run, 'model')
-	if (options.size && chosen === undefined)
+	if ((options.size || loggedIn.names.length) && chosen === undefined)
 		return reply({
 			say: `${loggedIn.names.length ? `Available logins: ${loggedIn.names.join(', ')}.` : 'Ollama runs models on this computer.'}${said(run, subscriptionsPrefix) ? '' : ` ${subscriptions()}`}`,
-			ask: {
-				text: 'Which model should Hal use?',
-				fields: [{ type: 'choice', name: 'model', options: [...options.keys(), 'Other'], initial: 0 }],
-			},
+			ask: introAccounts.question(options),
 		})
-	let model =
-		chosen === undefined
-			? undefined
-			: (options.get(chosen) ??
-				[...options.values()].find((id) =>
-					id.startsWith(/^claude/i.test(chosen) ? 'anthropic/' : /^gpt/i.test(chosen) ? 'openai/' : '-'),
-				))
+	let model = introAccounts.selected(options, chosen)
+	let tip =
+		'To change models later, press Ctrl-M or type `/model <model>`. Short names work too: `/model opus`, `/model astra`, `/model neon`.'
+	if (model && !said(run, tip)) say.push(tip)
 
 	let search = answered(run, 'search')
 	let later = 'If you change your mind, run /intro again to set up Brave Search.'
-	if (!apiKeys.get('brave') && search === undefined)
+	if (model && !introAccounts.nativeSearch(model) && !apiKeys.get('brave') && search === undefined)
 		return reply({
-			say: 'Recommended: [Brave Search](https://api-dashboard.search.brave.com/register) adds uniform web search for all models. Its $5 monthly free credit covers about 1,000 searches. OpenAI and Anthropic models also have their native web search.',
 			ask: {
-				text: 'Set up a Brave Search key?',
-				fields: [{ type: 'choice', name: 'search', options: ['Yes', 'Maybe later'], initial: 0 }],
+				text: 'Set up optional web search with Brave Search?',
+				fields: [{ type: 'choice', name: 'search', options: ['Yes', 'Maybe later'], initial: 1 }],
 			},
 		})
 	if (search === 'Maybe later' && !apiKeys.get('brave') && !said(run, later)) say.push(later)
@@ -361,6 +357,7 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 		let key = answers?.key ?? (replied(run, 'key') ? '' : undefined)
 		if (key === undefined)
 			return reply({
+				say: 'Get an API key from [Brave Search](https://api-dashboard.search.brave.com/register).',
 				ask: {
 					text: 'Paste your Brave Search API key (it will not be shown or saved in conversation history). Empty skips.',
 					fields: [{ type: 'secret', name: 'key', label: 'Brave Search API key' }],
@@ -384,7 +381,7 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 	})
 	if (answered(run, 'toolCards') === undefined) {
 		if (sessionId && !run.some((r) => r.type === 'assistant' && r.block.type === 'thinking' && r.block.text === sample))
-			return { stream: samples(sessionId) }
+			return { stream: samples(sessionId, say.join('\n\n')) }
 		return reply({
 			ask: {
 				text: 'How verbose do you like your output? (/config changes it later)',
@@ -439,13 +436,14 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 			},
 		})
 	store('Language and tone', 'language')
-	if (model) {
-		config.init()
-		config.state.data!.model = model
-		liveFiles.save(config.state.data!)
-		if (sessionId) slash.change(sessionId, { model })
-	}
 	return reply({
+		after: () => {
+			if (!model) return
+			config.init()
+			config.state.data!.model = model
+			liveFiles.save(config.state.data!)
+			if (sessionId) slash.change(sessionId, { model })
+		},
 		say: `${closing} A few tips:
 
 Escape pauses a turn; ${sendKeys.name('queue')} queues a message for later.
@@ -468,9 +466,7 @@ function next(
 ): string {
 	let now = model
 		? `This tab now uses ${chosen}, also the default for new tabs.`
-		: !loggedIn.names.length
-			? 'No model can answer yet: after /login, /model or Ctrl-M picks one.'
-			: 'This tab still runs the intro: /model or Ctrl-M picks any model.'
+		: 'Try "Start ELIZA" or "tic-tac-toe". To choose a model later, press Ctrl-M or type /model.'
 	// Not signed in (environment keys aside): the close always says how.
 	if (!loggedIn.stored)
 		now += hasAgy()

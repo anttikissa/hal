@@ -311,7 +311,16 @@ export function Picker(props: { modal: ModalState | undefined }) {
 								role="option"
 								id={`modal-item-${i()}`}
 								aria-selected={i() === props.modal?.selected ? 'true' : 'false'}
-								class={props.modal?.tree ? 'row model-row' : props.modal?.values ? 'row' : undefined}
+								aria-disabled={
+									props.modal?.tree?.rows[i()]?.reason && props.modal.tree.rows[i()]?.id ? 'true' : undefined
+								}
+								class={
+									props.modal?.tree
+										? ['row model-row', { 'popup-note': !!props.modal.tree.rows[i()]?.reason }]
+										: props.modal?.values
+											? 'row'
+											: undefined
+								}
 								style={
 									props.modal?.tree
 										? props.modal.values?.[i()]

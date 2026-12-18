@@ -262,14 +262,18 @@ async function models(id: string): Promise<Event & { type: 'models' }> {
 	// Lists arriving while the picker is open update it in place (task 0x).
 	void modelList.warm().then(async () => {
 		let fresh = await slash.listing(id)
-		if (fresh.items.join() !== event.items.join()) host.broadcast(id, { ...fresh, refresh: true })
+		if (
+			fresh.items.join() !== event.items.join() ||
+			JSON.stringify(fresh.unavailable) !== JSON.stringify(event.unavailable)
+		)
+			host.broadcast(id, { ...fresh, refresh: true })
 	})
 	return event
 }
 
 async function listing(id: string): Promise<Event & { type: 'models' }> {
 	let current = sessions.open(id).model
-	let items = await modelList.list(current)
+	let { items, unavailable } = modelList.catalog(modelList.list(current))
 	let capabilities = Object.fromEntries(
 		items.flatMap((model) => {
 			let cap = modelEffort.describe(model)
@@ -282,6 +286,7 @@ async function listing(id: string): Promise<Event & { type: 'models' }> {
 		current,
 		effort: sessions.open(id).effort,
 		capabilities,
+		unavailable,
 		items,
 		names: modelList.names(items),
 	}

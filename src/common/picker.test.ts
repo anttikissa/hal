@@ -31,6 +31,14 @@ test('whole words rank above parts of words', () => {
 
 const key = (k: string, text?: string): Key => (text === undefined ? { key: k } : { key: k, text })
 const tree = [...ids, 'openai/gpt-6-terra', 'openai/gpt-6-astra', 'openai/gpt-5.5', 'openrouter/moonshotai/kimi-k2']
+test('an unavailable search result cannot answer the intro model question', () => {
+	let id = 'openai/gpt-6-astra'
+	let st = type(picker.open('', tree, {}, {}, undefined, { [id]: 'Sign in to use' }, 'q1'), 'astra')
+	let item = st.tree!.rows.findIndex((r) => r.id === id)
+	expect(st.tree!.rows[item]?.reason).toBe('Sign in to use')
+	expect(picker.step({ ...st, selected: item }, key('enter'), tree).action).toBeUndefined()
+})
+
 function type(st: ReturnType<typeof picker.open>, s: string) {
 	for (let c of s) st = picker.step(st, key(c, c), tree).state
 	return st

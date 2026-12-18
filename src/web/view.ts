@@ -64,9 +64,7 @@ function onEvent(st: ViewState, event: Event): ViewState {
 	}
 	if (event.type === 'models') {
 		if (event.sessionId !== st.transcript?.meta.id || (event.refresh && !st.modal?.tree)) return st
-		let modal = event.refresh
-			? picker.refresh(st.modal!, event.items, event.names, event.capabilities)
-			: picker.open(event.current, event.items, event.names, event.capabilities, event.effort)
+		let modal = picker.receive(event, st.modal)
 		return { ...st, modal, models: event.items, names: event.names ?? {} }
 	}
 	if (event.type === 'restart-ask') return { ...st, modal: modals.restart(event.scope, event.calls) }

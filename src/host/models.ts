@@ -39,6 +39,8 @@ import { blocks } from '../common/blocks.ts'
 import { modelAliases } from '../common/model-aliases.ts'
 import { settings } from '../common/settings.ts'
 import { existsSync } from 'fs'
+import { agyAccounts } from './agy-accounts.ts'
+import { provider as openai } from './providers/openai.ts'
 import { apiKeys } from './api-keys.ts'
 import { auth, type Kind } from './auth.ts'
 import { diag } from './diag.ts'
@@ -98,6 +100,36 @@ async function ask(name: string, list: (signal: AbortSignal) => Promise<string[]
 function list(current: string): string[] {
 	void models.warm()
 	return [...new Set([current, models.selection(models.defaultModel()).id, ...models.known()])]
+}
+
+function catalog(items: string[]) {
+	let unavailable: Record<string, string> = {}
+	let providers = new Map<string, string>()
+	for (let [name, p] of Object.entries(provider.state.providers)) {
+		if (p.available?.() === false) providers.set(name, name === 'agy' ? 'Install agy to use' : 'Sign in to use')
+		else if (name === 'agy' && !agyAccounts.list().length) providers.set(name, 'Sign in to use')
+	}
+	let plan = models.cached('openai')
+	if (plan && openai.subscription()) {
+		let included = new Set(plan.ids)
+		items = [...new Set([...items, ...models.fallback('openai').map((id) => 'openai/' + id)])]
+		for (let id of items)
+			if (id.startsWith('openai/') && !included.has(id)) unavailable[id] = 'Not included in your plan'
+	}
+	for (let id of items) {
+		let reason = providers.get(id.split('/')[0]!)
+		if (reason) unavailable[id] = reason
+	}
+	return { items, unavailable }
+}
+
+function allowed(value: string): boolean {
+	try {
+		let { id } = models.selection(value)
+		return !id.startsWith('hal/') && models.known().includes(id) && !models.catalog([id]).unavailable[id]
+	} catch {
+		return false
+	}
 }
 
 // Asks every provider for its list; settles when all have answered,
@@ -327,6 +359,8 @@ export const models = {
 	qualified(model: string, selected?: string): string {
 		return selected === undefined ? model : `${model}:${selected}`
 	},
+	catalog,
+	allowed,
 	fallback,
 	known,
 	valid,

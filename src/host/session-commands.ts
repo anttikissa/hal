@@ -116,7 +116,9 @@ function act(client: Client, c: Command & { sessionId: string }): Outcome | Prom
 		refused = status.stateOf(c.sessionId).type === 'paused' ? undefined : work.pause(c.sessionId)
 	else if (c.type === 'answer') refused = prompts.reply(c.sessionId, c.question, c.answers)
 	else if (c.type === 'models')
-		void slash.models(c.sessionId).then((e) => host.state.clients.has(client) && client.deliver(e))
+		void slash
+			.models(c.sessionId)
+			.then((e) => host.state.clients.has(client) && client.deliver(c.question ? { ...e, question: c.question } : e))
 	else if (c.type === 'paste-text') return { reply: blobs.pasteText(c.sessionId, c.name) }
 	else if (c.type === 'history') {
 		let answer = (page: Page): Outcome => {
