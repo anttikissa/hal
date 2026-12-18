@@ -74,7 +74,7 @@ function choices(providers: string[]): Map<string, string> {
 function question(options: Map<string, string>): Form {
 	let modelPicker = options.size ? 'Choose another model...' : 'Choose a model...'
 	return {
-		text: 'Which model should Hal use?',
+		text: 'Which model should Hal use by default?',
 		fields: [
 			{
 				type: 'choice',
