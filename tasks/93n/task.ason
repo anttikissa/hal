@@ -4,7 +4,8 @@
 	status: 'done',
 	notes: [
 		"Theme colors are the user's; never change them without explicit approval.",
-		"The theme question shows sample cards (user, thinking, read, plugin, bash, message, reply) in the highlighted theme's own colors, from colors.* in the terminal and the theme classes on the web (src/common/theme-samples.ts). Bash and read texts are the user's."
+		"The theme question shows sample cards (user, thinking, read, plugin, bash, message, reply) in the highlighted theme's own colors, from colors.* in the terminal and the theme classes on the web (src/common/theme-samples.ts). Bash and read texts are the user's.",
+		"Intro theme samples: the host reads each bundled theme's look (never a theme's default export) and sends per-option colors with the field, so both clients follow the highlighted option; /theme shows none."
 	],
 	needs: [],
 	foldInto: ['vc', 'd3', '4c1']

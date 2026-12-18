@@ -443,6 +443,7 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 							options: names,
 							initial: Math.max(0, names.indexOf(initial)),
 							preview: 'theme',
+							samples: theme.samples(names),
 						},
 					],
 				},

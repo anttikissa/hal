@@ -8,6 +8,7 @@
 
 import type { HistoryRecord } from './replay.ts'
 import { placeholders, type Shown } from './placeholders.ts'
+import type { Sample } from './theme-samples.ts'
 
 export type Field = { help?: string } &
 	// One line of text; may be left empty, or prefilled by the host.
@@ -21,6 +22,7 @@ export type Field = { help?: string } &
 		// move between fields. `cards`: a card kind (card.kinds) whose cards
 		// start as the chosen option while the form is open: a live preview.
 		// `preview: 'theme'`: the terminal shows the chosen theme meanwhile.
+		// `samples`: cards in each option's colors, shown for the chosen one.
 		// `outcomes`: Markdown per option, what choosing it does, shown
 		// under the options for the chosen one.
 		| {
@@ -33,6 +35,7 @@ export type Field = { help?: string } &
 				inline?: true
 				cards?: string
 				preview?: 'theme'
+				samples?: Record<string, Sample[]>
 				outcomes?: string[]
 		  }
 	)
@@ -102,6 +105,11 @@ function invalid(value: unknown): string | undefined {
 			if (field.cards !== undefined && typeof field.cards !== 'string')
 				return `${field.name}: cards must be a card kind`
 			if (field.preview !== undefined && field.preview !== 'theme') return `${field.name}: preview must be 'theme'`
+			if (
+				field.samples !== undefined &&
+				(typeof field.samples !== 'object' || !Object.values(field.samples).every(Array.isArray))
+			)
+				return `${field.name}: samples need a list per option`
 			if (
 				field.outcomes !== undefined &&
 				(!Array.isArray(field.outcomes) ||

@@ -20,7 +20,9 @@ import {
 import { basename, dirname, join, relative, resolve } from 'path'
 import type { SlashCommand } from '../commands.ts'
 import { paths } from '../paths.ts'
-import { plugins } from '../plugins.ts'
+import { plugins, type Loaded } from '../plugins.ts'
+import { themeSamples, type Sample } from '../../common/theme-samples.ts'
+import { colors } from '../../common/colors.ts'
 
 const themesDir = () => join(import.meta.dir, '../../../themes')
 const file = () => join(plugins.dir(), 'theme.ts')
@@ -107,7 +109,43 @@ async function preview(name?: string): Promise<void> {
 	await plugins.preview(file(), name === none ? undefined : join(themesDir(), `${name}.ts`))
 }
 
-export const theme = { none, names, active, select, migrate, initDefault, file, preview }
+// Themes shipped with Hal; only these get sample cards.
+const BUNDLED = ['deckard', 'fury-road', 'hal', 'nostromo', 'solarized-night', 'wopr']
+
+// Sample cards per bundled theme in `names`, each read with only that
+// theme's look applied; the theme shown now comes back before anything
+// paints.
+function samples(names: string[]): Record<string, Sample[]> {
+	let st = plugins.state
+	let shown = st.preview ? st.preview.entry : st.files.get(file())
+	let out: Record<string, Sample[]> = {}
+	plugins.imports()
+	if (shown) plugins.mute(shown, true)
+	try {
+		for (let name of names.filter((n) => n === none || BUNDLED.includes(n))) {
+			let entry: Loaded = { path: join(themesDir(), `${name}.ts`), hash: '', hooks: [], open: true }
+			try {
+				if (name !== none) {
+					let api = plugins.api(entry)
+					for (let [key, value] of Object.entries(require(entry.path).look as object))
+						if (typeof value === 'function') api.around(colors, key as never, value as never)
+						else api.set(colors, key as never, value as never)
+				}
+				delete entry.open
+				out[name] = themeSamples.styles()
+			} catch (e: any) {
+				plugins.report(`theme samples ${entry.path}: ${e?.stack ?? e}`)
+			} finally {
+				plugins.deactivate(entry)
+			}
+		}
+	} finally {
+		if (shown) plugins.mute(shown, false)
+	}
+	return out
+}
+
+export const theme = { none, names, active, select, migrate, initDefault, file, preview, samples }
 
 export const command: SlashCommand = {
 	help: () =>
