@@ -10,7 +10,7 @@ if_changed=""
 [ "${1:-}" = --if-changed ] && { if_changed=1; shift; }
 app="${1:-$HOME/Applications/Hal.app}"
 bun="$(command -v bun || echo "$HOME/.bun/bin/bun")"
-hash="$( (cat "$mac/build" "$mac/Hal.swift"; echo "$checkout $bun") | shasum | cut -d' ' -f1)"
+hash="$( (cat "$mac/build" "$mac/Hal.swift" "$mac/Hal.icns"; echo "$checkout $bun") | shasum | cut -d' ' -f1)"
 
 if [ -n "$if_changed" ] && [ "$(cat "$app/Contents/Resources/source-hash" 2>/dev/null)" = "$hash" ]; then
 	exit 0
@@ -21,6 +21,7 @@ tmp="$(mktemp -d "${TMPDIR:-/tmp}/hal-app.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 contents="$tmp/Hal.app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources"
+cp "$mac/Hal.icns" "$contents/Resources/"
 swiftc -O -o "$contents/MacOS/Hal" "$mac/Hal.swift"
 cat > "$contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -29,6 +30,7 @@ cat > "$contents/Info.plist" <<EOF
 	<key>CFBundleName</key><string>Hal</string>
 	<key>CFBundleIdentifier</key><string>local.hal.Hal</string>
 	<key>CFBundleExecutable</key><string>Hal</string>
+	<key>CFBundleIconFile</key><string>Hal.icns</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>0.1</string>
 	<key>LSMinimumSystemVersion</key><string>13.3</string>

@@ -201,7 +201,7 @@ function fetch(req: Request, srv: Server<Data>): Response | Promise<Response | u
 			{ headers: { 'content-type': 'application/manifest+json', 'cache-control': 'no-store' } },
 		)
 	}
-	if (get && (pathname === '/icon-192.png' || pathname === '/icon-512.png'))
+	if (get && (pathname === '/favicon.png' || pathname === '/icon-192.png' || pathname === '/icon-512.png'))
 		return new Response(Bun.file(`${import.meta.dir}/../web${pathname}`), {
 			headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' },
 		})
