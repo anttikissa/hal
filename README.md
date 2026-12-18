@@ -9,20 +9,26 @@ The main selling points:
 - Respects the terminal: no hijacked mouse or scrolling. `ctrl-c`,
   `ctrl-z`, copy and paste and links work as they should.
 - Basic editing amenities work: select with `shift`, `tab` to indent.
+- Spotted a typo and the model's already working? Press the up arrow,
+  fix your prompt and press enter. Hal carries on as if you'd written
+  it that way in the first place. If a tool could have changed
+  something, Hal keeps the history and sends your correction as a
+  follow-up.
 - Excellent in the terminal. Where the terminal falls short, the web
   UI picks up the torch.
-- Works out of the box with Claude, ChatGPT and OpenCode Go
-  subscriptions, plus many API keys. New providers are easy to add.
+- Works with Claude, ChatGPT, Google AI and OpenCode Go subscriptions,
+  plus many API keys. New providers are easy to add.
 - Micro-optimized where it matters: no typing lag, near-instant
   startup even with 100+ tabs.
-- No dependencies where we can avoid them: starting `hal` loads about
-  33k lines of TS and no third-party packages. Claude subscriptions
-  load Anthropic's official `@anthropic-ai/claude-agent-sdk` on first
-  use. Fewer supply-chain attacks are a happy side effect.
-- Small: about 48k lines in total.
+- Starting `hal` loads no third-party packages. SolidJS and the Claude
+  Agent SDK load when you need them.
 - Run any number of sessions as tabs in one terminal, no extra tools
   needed. Connect as many terminal or web clients as you like, and
   sessions survive process exit or restart.
+- [Code Mode](tasks/hkf/task.ason) built in, using the
+  [EVAL tool](src/host/tools/eval.ts#L19-L41). Runs in a separate Bun
+  process without a sandbox. (If the model wants to take over your
+  computer, it already has the means to do it.)
 - Hot-reloadable plugins that can do anything. Failing that, Hal
   modifies its own source code. That's how it's developed: "update
   yourself, `ctrl-r` to restart, observe changes" is my normal workflow.
@@ -33,47 +39,20 @@ Hal is developed on Mac first, Linux servers second. Windows is
 untested. Linux desktop users may dislike some default keybindings,
 especially in the browser.
 
-Hal is written by and mostly tested with Claude Opus 5.5 and GPT-6.1
-Sol. Other models, even local ones, work in quick tests, but expect
-some rough edges.
+I develop Hal with the latest Neon, Opus and Astra models. I added
+support for the newest Fable models, but I don't use them daily
+because my subscription doesn't include them. It might work.
+Other models, even local ones, work in quick tests, but expect some
+rough edges.
 
-# Claude subscriptions (Agent SDK)
+For Gemini Neon, install the Antigravity CLI and run `/login agy`
+in Hal. For Claude, run `/login claude`. Both use the official
+interfaces: Google's `agy acp` and Anthropic's Claude Agent SDK.
 
-`/login claude` connects a Claude subscription through Anthropic's
-official `@anthropic-ai/claude-agent-sdk`. Each account gets its own
-owner-only login folder (`CLAUDE_CONFIG_DIR`) under
-`<home>/secrets/claude-sdk/<id>/` and signs in through Claude Code's
-own `claude auth login` (Hal shows the `claude.ai` link and forwards
-the pasted code directly to `claude`, so Hal never collects, reads or
-stores claude.ai tokens). You can add several accounts for rotation
-and `/account` switching.
-
-**Quota warning (~3x 5-hour burn):** Anthropic meters Claude Agent SDK
-traffic at roughly 3x the 5-hour subscription quota per API-equivalent
-dollar compared to interactive Claude Code. On a 66-run paired coding
-benchmark (Opus 5.5, medium effort), Hal over the Agent SDK was 31%
-faster than interactive Claude Code (16.5 s vs 23.9 s) and used 56%
-fewer API-equivalent token dollars ($0.069 vs $0.158 per task), yet
-still burned 56% more of the 5-hour subscription window (14% vs 9%
-across 22 tasks). A controlled attribution check showed the Agent SDK
-label alone accounts for the ~3x meter multiplier (9.4 vs 3.0
-percentage points per API dollar, -68%).
-
-If Claude subscription quota is your main constraint, keep this in mind
-when choosing between:
-
-- **Interactive Claude Code:** best Claude subscription mileage (no
-  3x SDK multiplier on your 5-hour window).
-- **Hal + ChatGPT or Antigravity (`agy`):** full Hal workflow, no 3x
-  SDK multiplier.
-- **Hal + Claude subscription (Agent SDK):** official path with full
-  Hal features (tabs, `/compact`, `/rebase`, `/edit`, account
-  rotation), at ~3x the 5-hour quota burn per dollar vs interactive
-  Claude Code.
-- **Hal + Claude API key** (`/login claude-key` or `ANTHROPIC_API_KEY`):
-  direct Messages API with Hal's 56% lower token use, but billed at
-  pay-per-token API rates (far more expensive than a subscription
-  unless spending included API credits).
+If you have several accounts, Hal automatically switches to the next
+one when you run out of quota. I've disabled this for Google AI just
+to be on the safe side with their terms of service. You can still
+switch accounts with `/account`.
 
 # Install
 
@@ -153,45 +132,25 @@ for "find"/"filter") to ask a quick question, do a side quest, or try
 another approach with the same context. If you fork while the parent
 is working, the fork starts idle to avoid conflicting tool calls.
 
-# Rebase and edit
-
-Rewrite session history, or ask the model to do it. (E.g. "rebase this
-session, delete the part after I made decision Y", or "rebase, drop
-unnecessary stuff to get context usage under 30k tokens".) Takes
-inspiration from `git rebase -i`. `/rebase undo` to go back.
-
-You can edit the previous prompt (arrow up on terminal, or edit icon on
-web), even while Hal is working (it will be paused once you start
-editing) and it'll start again with the edited prompt as if nothing
-else ever happened. Of course you can undo that too: `/edit undo`.
-
 # Compact
 
-<!-- TODO: review this -->
-Compaction lets a session go on with less context. The current model
-writes a summary of the earlier conversation: goal, constraints,
-progress, decisions, next steps and critical context. Your latest
-messages and the latest work stay verbatim after it.
+By default Hal nudges the model to compact its context at 150k, 200k
+and 250k tokens. If you run out of context, Hal compacts it
+automatically. You can also use `/compact` whenever you like.
 
-Use `/compact`, or `/compact <focus>` to guide the summary, e.g.
-`/compact preserve the design decisions`. The model can call `COMPACT`
-itself. When a provider says the prompt is too long, Hal compacts the
-same way and tries again. If the summary fails, the context stays as it
-was. `/compact undo` restores the previous context while keeping later
-work.
+If you have your own ideas about how to keep a session going for
+days, try asking Hal:
 
-Hal nudges the model to compact at 150k, 200k and 250k tokens. These
-are reminders, not forced compaction.
-
-The transcript and full history stay intact: only what the model sees
-shrinks. You can still browse the original discussion, and the model
-can recover details with `READ_ENTRY`.
+- "Write me a plugin that replaces autocompact. At 250k tokens, write
+  a handoff, pass it to `/clear` and keep going."
+- "Write me a plugin that automatically uses `/rebase` to drop
+  irrelevant memories and dead ends from the current session. Keep
+  the context under 100k tokens."
 
 # Server
 
-I run Hal on a Linux box and use it with the web interface. You can
-get a decent app-like experience (including notifications) if you save
-it as a home screen app. (Tested on iPhone, not on Android.)
+I run Hal on a Linux box and use the web app on my iPhone daily.
+Save it to your home screen and you get notifications too.
 
 There's a bundled skill, `hal-server-install`. So far it is tested on
 CentOS and Caddy.
@@ -202,11 +161,44 @@ A Hal plugin can wrap any function in the codebase or override any
 value. Write custom tools, providers, commands, themes, or pretty much
 anything as a plugin.
 
-The plugin API changes during development. Its integer version and
-change history live in `plugin-api.ason`; see
-[API versioning](tasks/q03/api-version.md). The loader does not yet use
-this ledger to adapt older plugins.
+Drop a plugin into `<Hal home>/plugins/` to load it automatically.
+See [Writing plugins](tasks/sgp/plugins.md) and
+[API versioning](tasks/q03/api-version.md).
 
-Drop a plugin into `<Hal home>/plugins/` to load it automatically. See
-[Writing plugins](tasks/sgp/plugins.md) for portable imports, syncing, and
-optional file-local formatter and observer hooks.
+# Other features
+
+- On a Mac, `./install` offers to install Hal.app, which gives the
+  web app its own window.
+- If you connect to a remote Hal with `hal -r`, use `/sync` to keep
+  your `USER.md`, settings and plugins in sync between the two machines.
+- `/cards` controls how much you see of the model's thinking and tool
+  calls. Try `/cards thinking short` and `/cards tool long`.
+- Ever wondered what it's like to be an LLM? `/model hal/tool` puts
+  you in front of the HAL 9001 Tool Protocol Server. Type tool calls
+  yourself and see exactly what the model sees. Try `HELP` first.
+  The commands run on your machine for real.
+- [Brave Search](src/host/tools/brave.ts#L12-L16) and
+  [image generation](src/host/tools/image.ts#L22-L32) for any model.
+- Decision models for classifying large numbers of items. I've had
+  good results with `jev`.
+- `/schedule` runs prompts later or at regular intervals. "Every
+  Monday morning, check what's changed upstream."
+- On the web, click the edit icon to fix a prompt. `/edit undo` if
+  you change your mind.
+- `/rebase` is like `git rebase -i` for session history. You can also
+  just tell Hal "rebase this session, drop everything after we decided
+  to use SQLite". `/rebase undo` to go back.
+
+# How Hal is written
+
+I use a simple task manager called `tsk`. It writes a file for each
+feature we add and keeps track of which tasks depend on which.
+
+The original idea was that when Hal gets too big and bloated, I can
+rewrite it from scratch using the [tasks](tasks/). In the meantime
+they've grown into a sort of living spec for Hal.
+
+Some tasks also include detailed docs and other artifacts. See
+[how Hal picks session IDs](tasks/tn/task.ason),
+[how `/rebase` works](tasks/3zz/rebase.md) or even
+[the individual frames of the terminal spinner](tasks/hcv/frames.txt).
