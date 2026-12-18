@@ -30,7 +30,7 @@ function modelParts(list: ReplayBlock[]): any[] {
 			if (b.signature?.startsWith(PREFIX)) pending = b.signature.slice(PREFIX.length)
 		} else if (b.type === 'text') {
 			if (b.text) parts.push({ text: b.text })
-		} else {
+		} else if (b.type === 'tool_call') {
 			let part: any = { functionCall: { id: b.id, name: b.name, args: b.input } }
 			if (pending ?? !signed) part.thoughtSignature = pending ?? SKIP
 			pending = undefined

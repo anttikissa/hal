@@ -1,5 +1,5 @@
 {
-	version: 91,
+	version: 92,
 	changes: [
 		{
 			version: 2,
@@ -1766,6 +1766,32 @@
 					kind: 'compatible',
 					target: 'common/blocks.ToolResultBlock',
 					description: 'Optional readOnly records the final decision after nested calls'
+				}
+			]
+		},
+		{
+			version: 92,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'host/anthropic.replays',
+					description: 'Adds the function'
+				},
+				{
+					kind: 'compatible',
+					target: 'host/anthropic.toMessages',
+					description: 'Adds optional argument hosted'
+				},
+				{
+					kind: 'compatible',
+					target: 'common/blocks.HostedToolBlock',
+					description: 'Adds optional fields signature, signatureBlob and provider'
+				},
+				{
+					kind: 'breaking',
+					target: 'common/blocks.ReplayBlock',
+					description: 'Now includes HostedToolBlock',
+					port: 'Skip blocks with type hosted_tool'
 				}
 			]
 		}

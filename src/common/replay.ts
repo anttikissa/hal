@@ -322,6 +322,8 @@ function toMessages(records: HistoryRecord[]): Message[] {
 		} else if (r.type === 'assistant') {
 			if (r.block.type === 'hosted_tool') {
 				facts.push({ source: r.n ?? i + 1, text: replayText.hosted(r.block), hosted: true })
+				let { presentation: _p, presentationError: _e, ...b } = r.block
+				if (b.signature) push({ role: 'assistant', blocks: [b] })
 				continue
 			}
 			let b = r.block

@@ -103,6 +103,8 @@ export type UserText = TextBlock & Sender
 export type UserBlock = UserText | ToolResultBlock | ImageBlock
 // A tool the provider ran itself: shown as a finished tool card, never
 // executed by Hal. Replay tells its input and output in a user-side note.
+// `signature`: the provider's own blocks for it (search page content),
+// opaque and sent back only to `provider`, like a thinking signature.
 export type HostedToolBlock = ToolDisplay & {
 	type: 'hosted_tool'
 	id: string
@@ -111,10 +113,13 @@ export type HostedToolBlock = ToolDisplay & {
 	output: string
 	isError?: boolean
 	ms?: number
+	signature?: string
+	signatureBlob?: string
+	provider?: string
 }
 export type AssistantBlock = TextBlock | ThinkingBlock | ToolCallBlock | HostedToolBlock
-// Providers receive hosted tool evidence as notes, never as native calls.
-export type ReplayBlock = Exclude<AssistantBlock, HostedToolBlock>
+// A hosted tool reaches providers only as its signature; others skip it.
+export type ReplayBlock = AssistantBlock
 
 // `cache`: an earlier request's input ended after this many of the
 // message's blocks; a provider may mark it for prompt caching (task g5j).
@@ -204,7 +209,7 @@ function apply(turn: Turn, event: StreamEvent): void {
 			break
 		case 'hosted_tool': {
 			let { ts: _ts, ...block } = event
-			turn.blocks.push(block)
+			turn.blocks.push(block.signature ? { ...block, provider: turn.provider } : block)
 			break
 		}
 		case 'usage':

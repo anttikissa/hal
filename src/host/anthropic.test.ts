@@ -367,12 +367,13 @@ test('native search is offered to allowlisted models and becomes a hosted card w
 	reply = () => new Response(recording, { headers: { 'content-type': 'text/event-stream' } })
 	let turn = blocks.collect(await run(), 'anthropic')
 	expect(turn.end).toEqual({ type: 'done', reason: 'end' })
-	expect(turn.blocks[0]).toEqual({
+	expect(turn.blocks[0]).toMatchObject({
 		type: 'hosted_tool',
 		id: 'srvtoolu_01Ngy267NcSomnQgRzd2G7wD',
 		name: 'web_search',
 		input: { query: 'VALO Hotel Helsinki' },
 		output: 'Sources:\nhttps://valo.fi/en/hotel/\nhttps://valo.fi/en/',
+		provider: 'anthropic',
 	})
 	expect(turn.blocks[1]).toMatchObject({
 		type: 'text',

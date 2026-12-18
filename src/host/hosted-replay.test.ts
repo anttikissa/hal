@@ -32,9 +32,13 @@ for (let [name, adapter] of Object.entries({ anthropic, openai })) {
 			expect(text).not.toContain(search.id)
 			expect(text).toContain('Tools available')
 		}
-		// As assistant text the model copied it and faked searches.
-		let said = JSON.stringify(messages.filter((m) => m.role === 'assistant'))
-		expect(said).not.toContain(search.input.query as string)
+		// The provider that ran the search gets its result blocks back, so
+		// the model can read the pages again (session 79-org).
+		let own = JSON.stringify(name === 'anthropic' ? anthropic.toMessages(req, true) : openai.input(req))
+		if (name === 'anthropic') {
+			expect(own).toContain('"type":"server_tool_use"')
+			expect(own).toContain('"encrypted_content":"trimmed"')
+		} else expect(own).not.toContain(search.id)
 		expect(
 			messages
 				.filter((m) => m.role === 'assistant')

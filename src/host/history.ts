@@ -335,7 +335,7 @@ async function* record(
 // the turn's model and effort. A thinking signature goes to a blob.
 function blockRecord(id: string, running: Running, i: number): NewRecord & { ts?: string } {
 	let block = running.turn.blocks[i]!
-	if (block.type === 'thinking' && block.signature) {
+	if ((block.type === 'thinking' || block.type === 'hosted_tool') && block.signature) {
 		let { signature, ...rest } = block
 		block = { ...rest, signatureBlob: blobs.storeOutput(id, signature).blob }
 	}

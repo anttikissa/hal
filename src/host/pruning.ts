@@ -57,6 +57,10 @@ function argumentsOf(value: unknown, ref: string): unknown {
 
 function omit(id: string, r: HistoryRecord): HistoryRecord {
 	let ref = `${id}/${r.n}`
+	if (r.type === 'assistant' && r.block.type === 'hosted_tool') {
+		let { signature: _s, signatureBlob: _b, ...block } = r.block
+		return { ...r, block }
+	}
 	if (r.type === 'assistant' && r.block.type === 'tool_call')
 		return {
 			...r,
@@ -89,7 +93,9 @@ function omit(id: string, r: HistoryRecord): HistoryRecord {
 function heavy(r: HistoryRecord): boolean {
 	return (
 		(r.type === 'user' && r.blocks.some((b) => b.type === 'image' || b.type === 'tool_result')) ||
-		(r.type === 'assistant' && r.block.type === 'tool_call')
+		(r.type === 'assistant' &&
+			(r.block.type === 'tool_call' ||
+				(r.block.type === 'hosted_tool' && !!(r.block.signature ?? r.block.signatureBlob))))
 	)
 }
 

@@ -50,23 +50,35 @@ function userBlock(b: UserBlock, req: ProviderRequest): unknown {
 	return { type: 'tool_result', tool_use_id: b.id, content, ...(b.isError ? { is_error: true } : {}) }
 }
 
-// Only thinking signed by this provider can be sent back; foreign or
-// unsigned thinking is dropped (the API rejects it).
-function assistantBlock(b: ReplayBlock): unknown {
+// Whether thinking and hosted results that `provider` signed can go back
+// on this wire. A plugin provider on the same API adds itself here.
+function replays(provider?: string): boolean {
+	return provider === 'anthropic'
+}
+
+// Only blocks signed by this provider can be sent back; foreign or
+// unsigned thinking is dropped (the API rejects it). A hosted search goes
+// back as its own server_tool_use and result blocks only when the request
+// offers web search (`hosted`); otherwise its user-side note stands alone.
+function assistantBlock(b: ReplayBlock, hosted = false): unknown {
 	if (b.type === 'text') return { type: 'text', text: b.text }
 	if (b.type === 'tool_call') return { type: 'tool_use', id: b.id, name: b.name, input: b.input }
-	if (b.provider !== 'anthropic' || !b.signature) return undefined
+	if (!anthropic.replays(b.provider) || !b.signature) return undefined
+	if (b.type === 'hosted_tool') return hosted ? JSON.parse(b.signature) : undefined
 	let data = redactedData(b.signature)
 	return data !== undefined
 		? { type: 'redacted_thinking', data }
 		: { type: 'thinking', thinking: b.text, signature: b.signature }
 }
 
-function toMessages(req: ProviderRequest): any[] {
+function toMessages(req: ProviderRequest, hosted = false): any[] {
 	let out: any[] = []
 	let earlier: any
 	for (let m of req.messages) {
-		let content: any[] = m.role === 'user' ? m.blocks.map((b) => userBlock(b, req)) : m.blocks.map(assistantBlock)
+		let content: any[] =
+			m.role === 'user'
+				? m.blocks.map((b) => userBlock(b, req))
+				: m.blocks.map((b) => anthropic.assistantBlock(b, hosted))
 		if (m.role === 'user')
 			content.push(
 				...m.blocks.flatMap((b) =>
@@ -77,8 +89,8 @@ function toMessages(req: ProviderRequest): any[] {
 		let keep = (b: any) => b && (b.type !== 'text' || b.text !== '')
 		// The old input ended at its last block sent: foreign thinking and
 		// empty text drop out, as they did then.
-		if (m.cache) earlier = content.slice(0, m.cache).findLast(keep)
-		content = content.filter(keep)
+		if (m.cache) earlier = content.slice(0, m.cache).flat().findLast(keep)
+		content = content.flat().filter(keep)
 		// The API rejects text after tool_use (task a0z: Sources follow a
 		// round's calls); calls go last, the rest keeps its order.
 		if (m.role === 'assistant')
@@ -107,11 +119,16 @@ function body(req: ProviderRequest, webSearch = true): Record<string, unknown> {
 	let maxTokens = req.maxTokens ?? anthropic.maxTokens
 	let system: unknown[] = []
 	if (req.system) system.push({ type: 'text', text: req.system, cache_control: ephemeral })
+	let search =
+		webSearch &&
+		req.allowHostedTools !== false &&
+		!!req.tools?.some((t) => t.name === 'tool') &&
+		catalog.webSearch(req.model)
 	let b: Record<string, unknown> = {
 		model: req.model,
 		max_tokens: maxTokens,
 		stream: true,
-		messages: anthropic.toMessages(req),
+		messages: anthropic.toMessages(req, search),
 	}
 	if (system.length) b.system = system
 	if (req.tools?.length)
@@ -122,13 +139,7 @@ function body(req: ProviderRequest, webSearch = true): Record<string, unknown> {
 				? { strict: true, input_schema: { ...t.inputSchema, additionalProperties: false } }
 				: { input_schema: t.inputSchema }),
 		}))
-	if (
-		webSearch &&
-		req.allowHostedTools !== false &&
-		req.tools?.some((t) => t.name === 'tool') &&
-		catalog.webSearch(req.model)
-	)
-		(b.tools as unknown[]).push({ type: 'web_search_20250305', name: 'web_search' })
+	if (search) (b.tools as unknown[]).push({ type: 'web_search_20250305', name: 'web_search' })
 	if (adaptive(req.model)) b.thinking = { type: 'adaptive', display: 'summarized' }
 	else if (/^claude-(opus|sonnet)/.test(req.model) && maxTokens > MIN_THINKING) {
 		b.thinking = {
@@ -255,19 +266,24 @@ async function* parse(messages: AsyncIterable<SseMessage>): AsyncGenerator<Strea
 					yield { type: 'signature', value: JSON.stringify({ redacted: b.data }) }
 				else if (b?.type === 'web_search_tool_result') {
 					let results: any[] = Array.isArray(b.content) ? b.content : []
-					let urls = results.map((r) => r?.url).filter((u): u is string => typeof u === 'string')
 					let failed = !Array.isArray(b.content)
+					let urls = results.map((r) => r?.url).filter((u): u is string => typeof u === 'string')
 					let output = failed
 						? `Web search failed: ${b.content?.error_code ?? 'unknown error'}\n${m.data}`
 						: urls.length
 							? ['Sources:', ...urls].join('\n')
 							: ''
+					let input = searches.get(b.tool_use_id) ?? {}
+					// The model reads page content only from these blocks, its
+					// encrypted_content; replay sends them back (assistantBlock).
+					let signature = JSON.stringify([{ type: 'server_tool_use', id: b.tool_use_id, name: 'web_search', input }, b])
 					yield {
 						type: 'hosted_tool',
 						id: b.tool_use_id,
 						name: 'web_search',
-						input: searches.get(b.tool_use_id) ?? {},
+						input,
 						output,
+						signature,
 						...(failed && { isError: true }),
 					}
 				}
@@ -346,6 +362,7 @@ export const anthropic = {
 	maxTokens: 64_000,
 	thinkingBudget: 10_000,
 	userBlock,
+	replays,
 	assistantBlock,
 	toMessages,
 	body,

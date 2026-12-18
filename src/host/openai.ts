@@ -60,7 +60,7 @@ function assistantItem(b: ReplayBlock): unknown {
 			: undefined
 	if (b.type === 'tool_call')
 		return { type: 'function_call', call_id: b.id, name: b.name, arguments: provider.requestJson(b.input) }
-	if (b.provider !== 'openai' || !b.signature) return undefined
+	if (b.type === 'hosted_tool' || b.provider !== 'openai' || !b.signature) return undefined
 	let encrypted: unknown
 	try {
 		encrypted = JSON.parse(b.signature)?.encrypted_content

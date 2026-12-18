@@ -1,6 +1,13 @@
 // Provider input rebuilt from a session's history: its messages for the
 // next request, and a single-round model turn recorded back into it.
-import { blocks, type DoneEvent, type ErrorEvent, type StreamEvent, type ThinkingBlock } from '../common/blocks.ts'
+import {
+	blocks,
+	type DoneEvent,
+	type ErrorEvent,
+	type HostedToolBlock,
+	type StreamEvent,
+	type ThinkingBlock,
+} from '../common/blocks.ts'
 import { modelNotices } from '../common/model-notices.ts'
 import { replay } from '../common/replay.ts'
 import { cacheMarker } from '../common/cache-marker.ts'
@@ -35,11 +42,9 @@ async function messages(id: string, budget: { overhead?: number; window?: number
 	for (let text of neighbors.notes(id, sessions.open(id).cwd)) history.append(id, { type: 'notice', text })
 	let settingsNote = config.told(id)
 	if (settingsNote) history.append(id, { type: 'notice', text: settingsNote })
-	// A thinking block as the provider sent it: its signature back from its blob.
-	let signed = ({ signatureBlob, ...b }: ThinkingBlock): ThinkingBlock => ({
-		...b,
-		signature: blobs.text(id, signatureBlob!),
-	})
+	// A thinking or hosted block as the provider sent it: its signature back from its blob.
+	let signed = <B extends ThinkingBlock | HostedToolBlock>({ signatureBlob, ...b }: B): B =>
+		({ ...b, signature: blobs.text(id, signatureBlob!) }) as B
 	let records = pruning.project(
 		id,
 		history.context(id),
@@ -52,7 +57,9 @@ async function messages(id: string, budget: { overhead?: number; window?: number
 							b.type === 'text' && /\[(?:paste|file)[/ ]/.test(b.text) ? { ...b, text: blobs.expand(id, b.text) } : b,
 						),
 					}
-				: r.type === 'assistant' && r.block.type === 'thinking' && r.block.signatureBlob !== undefined
+				: r.type === 'assistant' &&
+					  (r.block.type === 'thinking' || r.block.type === 'hosted_tool') &&
+					  r.block.signatureBlob !== undefined
 					? { ...r, block: signed(r.block) }
 					: r,
 		(current) => promptCache.project(id, current),
