@@ -67,7 +67,7 @@ const [starts, setStarts] = createSignal<ReadonlyMap<string, string>>(new Map())
 // from its newest rows: rows a long turn added while it was shown would
 // otherwise all be built again (ADEMark A11 took 10 s to switch).
 export function reopened(id: string): void {
-	if (scroll.state.places.has(id) || !starts().has(id)) return
+	if (scroll.savedReading(id) || !starts().has(id)) return
 	let next = new Map(starts())
 	next.delete(id)
 	setStarts(next)
@@ -131,6 +131,7 @@ export function Transcript(props: {
 	}
 	onSettled(() => {
 		let dispose = scroll.init(el, slide)
+		scroll.state.atEnd = () => start() + limit >= all().length
 		scroll.state.showEnd = () => {
 			if (all().length > start() + limit) {
 				scroll.quiet(() => {
@@ -141,6 +142,7 @@ export function Transcript(props: {
 		}
 		scroll.state.end = jumpEnd
 		return () => {
+			scroll.state.atEnd = undefined
 			scroll.state.showEnd = undefined
 			scroll.state.end = undefined
 			dispose()

@@ -129,8 +129,8 @@ function reveal(): void {
 	flush()
 	let card = document.querySelector('.Transcript .rows > .target')
 	if (!card) return
-	scroll.reading()
 	card.scrollIntoView({ block: 'start' })
+	scroll.navigated()
 	let box = card.getBoundingClientRect(),
 		frame = scroll.state.el?.getBoundingClientRect()
 	if (!frame || box.bottom <= frame.top || box.top >= frame.bottom) return

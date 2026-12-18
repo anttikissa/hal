@@ -163,7 +163,8 @@ browserTest('a bottom reader stays at the bottom as content and composer change'
 	try {
 		await server.serve()
 		web.start()
-		let id = tabs.create('/tmp')
+		let id = tabs.create('/tmp'),
+			other = tabs.create('/tmp')
 		await b.call('Network.setCookie', { ...(await cookieParts()), url: base() })
 		await b.call('Emulation.setDeviceMetricsOverride', {
 			width: 1200,
@@ -208,6 +209,39 @@ browserTest('a bottom reader stays at the bottom as content and composer change'
 			return gaps
 		})()`)
 		expect(gaps.every((gap: number) => gap <= 1)).toBe(true)
+		let switchTo = async (target: string) => {
+			let link = `document.querySelector('.track a[href="/${target}"]')`
+			await b.waitFor(`!!${link}`)
+			await b.evaluate(`${link}.click()`)
+			await b.waitFor(`location.pathname === '/${target}'`)
+			await b.evaluate(frames)
+		}
+		let transcript = `document.querySelector('.Transcript')`
+		let distance = `((t) => t.scrollHeight - t.clientHeight - t.scrollTop)(${transcript})`
+		for (let offset of [3, 50, 51]) {
+			await b.evaluate(`${transcript}.scrollTop += ${distance} - ${offset}`)
+			await b.evaluate(frames)
+			let top = await b.evaluate(`${transcript}.scrollTop`)
+			await b.evaluate(`${transcript}.querySelector('.Card:last-of-type').style.minHeight = '${4500 + offset}px'`)
+			await b.evaluate(frames)
+			if (offset === 51) {
+				expect(await b.evaluate(`${transcript}.scrollTop`)).toBe(top)
+				break
+			}
+			expect(await b.evaluate(distance)).toBe(offset)
+			await switchTo(other)
+			await switchTo(id)
+			await b.waitFor(`!!document.querySelector('.Card.assistant')`)
+			expect(await b.evaluate(distance)).toBe(offset)
+		}
+		await b.evaluate(`${transcript}.scrollTop += ${distance} - 51`)
+		await b.evaluate(frames)
+		await b.evaluate(`${transcript}.querySelector('.Card:last-of-type').style.minHeight = ''`)
+		await b.evaluate(frames)
+		let clamped = await b.evaluate(`${transcript}.scrollTop`)
+		await b.evaluate(`${transcript}.querySelector('.Card:last-of-type').style.minHeight = '4000px'`)
+		await b.evaluate(frames)
+		expect(await b.evaluate(`${transcript}.scrollTop`)).toBe(clamped)
 		await b.evaluate(`document.querySelector('.Transcript').scrollTop -= 1500`)
 		await b.waitFor(`!!document.querySelector('.to-bottom button')`)
 		await b.evaluate(`document.querySelector('.to-bottom button').click()`)

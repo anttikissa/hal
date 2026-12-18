@@ -3,22 +3,42 @@
 // output below a reader cannot displace the text above it.
 type Box = Pick<HTMLElement, 'scrollTop' | 'clientHeight' | 'scrollHeight'>
 type Place = { key: string | undefined; offset: number; fallback: number }
-let lastLiveTop = 0
-let live = true
+type Following = { following: number }
+type Position = Following | { reading: true }
+let position: Position = { following: 0 }
+let lastTop = 0,
+	lastEnd = 0
+function measure(el: Box) {
+	lastTop = el.scrollTop
+	lastEnd = el.scrollHeight - el.clientHeight
+}
+function navigated(el = scroll.state.el) {
+	if (!el) return
+	let distance = gap(el)
+	position = distance <= 50 && scroll.state.atEnd?.() ? { following: distance } : { reading: true }
+	measure(el)
+}
+function moved(el: HTMLElement) {
+	let end = el.scrollHeight - el.clientHeight
+	let top = el.scrollTop
+	let towardBottom = 'following' in position && position.following === 0 && top > lastTop
+	if (!towardBottom && end === lastEnd && top !== lastTop && top >= 0 && top <= end + 1) return navigated(el)
+	measure(el)
+}
 function gap(el: Box) {
 	return Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop)
 }
 function bottom(smooth = false) {
-	scroll.state.showEnd?.()
-	live = true
-	let el = scroll.state.el
-	if (el) {
-		if (gap(el) > 0) el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'instant' })
-		lastLiveTop = el.scrollTop
-	}
+	position = { following: 0 }
+	follow(smooth)
 }
-function follow() {
-	if (live) bottom()
+function follow(smooth = false) {
+	let el = scroll.state.el
+	if (!el || !('following' in position)) return
+	scroll.state.showEnd?.()
+	let top = Math.max(0, el.scrollHeight - el.clientHeight - position.following)
+	if (el.scrollTop !== top) el.scrollTo({ top, behavior: smooth ? 'smooth' : 'instant' })
+	measure(el)
 }
 // A far jump: the transcript fades out, jumps with scrolling off (iOS
 // momentum outlives scrollTop writes and would carry the view back),
@@ -50,7 +70,7 @@ function land(jump: () => void) {
 	})
 }
 function reading() {
-	live = false
+	position = { reading: true }
 }
 function atTop() {
 	let el = scroll.state.el
@@ -85,12 +105,14 @@ function keep(change: () => void) {
 	if (!shift) return
 	el.style.overflow = 'hidden'
 	el.scrollTop += shift
+	measure(el)
 	requestAnimationFrame(() => (el.style.overflow = ''))
 }
 function prepend(change: () => void) {
 	let el = scroll.state.el,
 		row = el?.querySelector('.rows > [data-scroll-key]')
-	if (!el || !row || live || (el.scrollTop > 0 && CSS.supports('overflow-anchor', 'auto'))) return quiet(change)
+	if (!el || !row || 'following' in position || (el.scrollTop > 0 && CSS.supports('overflow-anchor', 'auto')))
+		return quiet(change)
 	let y = row.getBoundingClientRect().top
 	quiet(change)
 	if (row.isConnected) {
@@ -102,13 +124,8 @@ function prepend(change: () => void) {
 // settles or earlier history arrives near the top.
 function init(el: HTMLElement, slide: () => void) {
 	scroll.state.el = el
-	live = true
 	let rows = el.querySelector(':scope > .rows')!
-	let hold = () => {
-		if (!live) return
-		bottom()
-	}
-	let commits = new MutationObserver(hold)
+	let commits = new MutationObserver(() => follow())
 	commits.observe(rows, { childList: true, subtree: true, characterData: true })
 	// iOS keeps the scroll position past the end when the view grows (the
 	// keyboard closes): blank space stays under the last line until a
@@ -118,7 +135,8 @@ function init(el: HTMLElement, slide: () => void) {
 		if (!moving && el.scrollTop > end + 1) {
 			el.scrollTop = end
 		}
-		hold()
+		if ('following' in position) follow()
+		else measure(el)
 	}
 	let observer = new ResizeObserver(resized)
 	observer.observe(rows)
@@ -148,7 +166,7 @@ function init(el: HTMLElement, slide: () => void) {
 		arm()
 	}
 	let scrolled = () => {
-		if (!live || el.scrollTop < lastLiveTop - 1) live = gap(el) < 2
+		moved(el)
 		if (moving) arm()
 		slide()
 	}
@@ -176,11 +194,17 @@ function init(el: HTMLElement, slide: () => void) {
 		scroll.state.el = null
 	}
 }
+function savedReading(id: string) {
+	let place = scroll.state.places.get(id)
+	return !!place && !('following' in place)
+}
 function save(id: string) {
 	let el = scroll.state.el
 	if (!el) return
-	if (gap(el) < 2) {
-		scroll.state.places.delete(id)
+	moved(el)
+	if ('following' in position) {
+		if (position.following) scroll.state.places.set(id, position)
+		else scroll.state.places.delete(id)
 		return
 	}
 	let row = seen(el)
@@ -194,23 +218,28 @@ function restore(id: string) {
 	let el = scroll.state.el,
 		place = scroll.state.places.get(id)
 	if (!el) return
-	if (!place) return bottom()
-	live = false
+	if (!place || 'following' in place) {
+		position = place ?? { following: 0 }
+		return follow()
+	}
+	reading()
 	let row = place.key && el.querySelector<HTMLElement>(`[data-scroll-key="${CSS.escape(place.key)}"]`)
 	if (row) el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - place.offset
 	else el.scrollTop = place.fallback
+	measure(el)
 }
 export const scroll = {
 	awayPx: 200,
 	nearTop: 800,
 	state: {
+		atEnd: undefined as (() => boolean) | undefined,
 		showEnd: undefined as (() => void) | undefined,
 		end: undefined as (() => void) | undefined,
 		moving: undefined as (() => boolean) | undefined,
 		pageReady: undefined as (() => void) | undefined,
 		el: null as HTMLElement | null,
 		quiet: false,
-		places: new Map<string, Place>(),
+		places: new Map<string, Place | Following>(),
 	},
 	gap,
 	bottom,
@@ -220,11 +249,13 @@ export const scroll = {
 	undim,
 	land,
 	reading,
+	navigated,
 	atTop,
 	quiet,
 	keep,
 	prepend,
 	init,
+	savedReading,
 	save,
 	restore,
 }

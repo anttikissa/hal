@@ -60,8 +60,7 @@ function backgroundStep(): void {
 // away from its bottom, whose place a fresh tail would not hold.
 function busy(id: string): boolean {
 	let view = app.state.cached.get(id)
-	let place = scroll.state.places.get(id)
-	return follow.busy(id) || !!view?.editing || !!view?.form || !!place
+	return follow.busy(id) || !!view?.editing || !!view?.form || scroll.savedReading(id)
 }
 
 function unfollow(id: string): void {

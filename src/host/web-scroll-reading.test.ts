@@ -77,17 +77,18 @@ browserTest(
 				await b.evaluate(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`)
 				expect(await b.evaluate(`Math.abs(reading.getBoundingClientRect().top - readingTop)`)).toBeLessThanOrEqual(1)
 			}
-			// 20px above the bottom is above it: growth below leaves the view.
 			await b.evaluate(`(async () => {
 				let t = document.querySelector('.Transcript');
 				t.scrollTop = t.scrollHeight-t.clientHeight-20;
 				await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-				window.last = [...t.querySelectorAll('.Card')].at(-1);
-				window.lastTop = last.getBoundingClientRect().top;
 				let p = document.createElement('div'); p.style.height = '200px'; t.querySelector('.rows').append(p);
 				await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 			})()`)
-			expect(await b.evaluate(`Math.abs(last.getBoundingClientRect().top - lastTop)`)).toBeLessThanOrEqual(1)
+			expect(
+				await b.evaluate(
+					`((t) => t.scrollHeight - t.clientHeight - t.scrollTop)(document.querySelector('.Transcript'))`,
+				),
+			).toBe(20)
 		} finally {
 			release()
 			finish()
