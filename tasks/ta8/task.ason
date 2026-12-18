@@ -1,7 +1,10 @@
 {
 	title: 'Greet once and demonstrate live cards with a poem',
-	spec: 'Only the automatic welcome introduces Hal. /intro marks a new run and asks for a name directly, including on rerun. Skipping Brave moves on silently. Before card preferences, run a one-line Bash loop to recite A Word, one line per second, with Emily Dickinson credited underneath. After the tool result, stream a scripted analysis of the poem word by word, about ten lines in three paragraphs over about five seconds. Short and Long preview those cards. Keep the scripted pacing switch effective in tests.',
+	spec: 'Only the automatic welcome introduces Hal. /intro marks a new run and asks for a name directly, including on rerun. Skipping Brave moves on silently. Before card preferences, say "Now let\'s write some poetry." Pause two seconds, then run a one-line Bash loop to recite A Word, one line per second, with Emily Dickinson credited underneath. After the tool result, stream a scripted analysis of the poem word by word, about ten lines in three paragraphs over about five seconds. Short and Long preview those cards. Keep the scripted pacing switch effective in tests.',
 	status: 'done',
+	notes: [
+		'Start the loop with an empty line to separate the command from the verse.'
+	],
 	needs: ['vc', '5zq', '0nk'],
 	foldInto: ['vc', '5zq', '0nk']
 }

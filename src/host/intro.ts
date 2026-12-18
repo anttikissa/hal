@@ -156,7 +156,8 @@ where is that word living now?`
 }
 
 async function* recital(sessionId: string, text: string): AsyncGenerator<StreamEvent> {
-	yield* synthetic.typed(text)
+	yield* synthetic.typed([text, "Now let's write some poetry."].filter(Boolean).join('\n\n'))
+	await Bun.sleep(5 * synthetic.pauseMs)
 	yield* nativeTool
 		.expand(
 			{
@@ -166,7 +167,7 @@ async function* recital(sessionId: string, text: string): AsyncGenerator<StreamE
 				input: {
 					cmd: `BASH /* Recite A Word by Emily Dickinson */
 !!START
-for line in "A word is dead" "When it is said," "Some say." "I say it just" "Begins to live" "That day."; do echo "$line"; sleep ${synthetic.pauseMs / 400}; done; echo "— Emily Dickinson"
+for line in "" "A word is dead" "When it is said," "Some say." "I say it just" "Begins to live" "That day."; do echo "$line"; sleep ${synthetic.pauseMs / 400}; done; echo "— Emily Dickinson"
 !!END`,
 				},
 			},
