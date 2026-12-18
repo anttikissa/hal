@@ -62,6 +62,26 @@ test('a question, then editing, then completion choices outrank the key hints', 
 	expect(help(text)).toBe('enter: submit, esc: pause')
 })
 
+test('the question and footer agree on what Enter does at each field', () => {
+	let form = {
+		text: 'Verbosity?',
+		fields: ['Tool', 'Thinking'].map((name) => ({
+			type: 'choice' as const,
+			name,
+			inline: true as const,
+			options: ['short', 'long'],
+		})),
+	}
+	let v = view({ type: 'blocked', reason: 'question' }, '', [{ type: 'question', id: 'q', form }])
+	let st = forms.start('q', form)
+	for (let action of ['next', 'submit']) {
+		let lines = frame.build({ ...v, form: st }, 120).lines.map(strip)
+		expect(lines.some((line) => line.startsWith(`Enter: ${action}`))).toBe(true)
+		expect(lines.at(-1)).toContain(`enter: ${action}`)
+		st = forms.step(st, { key: 'enter' }).state
+	}
+})
+
 test('the chrome keeps its height: choices, a question and working change only the help row', () => {
 	let idle = view({ type: 'idle' }, '/c')
 	let base = chrome(idle)

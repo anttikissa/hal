@@ -11,5 +11,6 @@ export const look = palette({
 	read: [0.78, 0.075, 145],
 	edit: [0.77, 0.07, 275],
 	bash: [0.77, 0.08, 330],
+	cardBackgrounds: { read: [0.25, 0.045, 145], bash: [0.25, 0.05, 330], message: [0.25, 0.045, 85] },
 })
 export default themePlugin(look)

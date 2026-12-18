@@ -286,6 +286,10 @@ function focusOn(st: FormState, focus: number): FormState {
 	return { ...st, focus, cursor: st.values[focus]!.length }
 }
 
+function enterAction(st: FormState) {
+	return st.focus === st.form.fields.length - 1 ? 'submit' : 'next'
+}
+
 // What `key` does to the form. Enter moves to the next field and on
 // the last one submits; Tab, Shift-Tab, up and down move between
 // fields; Escape cancels (the client pauses the session). A choice's
@@ -296,7 +300,6 @@ function focusOn(st: FormState, focus: number): FormState {
 function step(st: FormState, key: Key, now = Date.now()): { state: FormState; action?: FormAction } {
 	if (forms.settleIn(st, now)) return { state: { ...st, settling: now } }
 	let field = st.form.fields[st.focus]!
-	let last = st.focus === st.form.fields.length - 1
 	let plain = !key.ctrl && !key.alt && !key.cmd
 	let value = st.values[st.focus]!
 	if (field.type === 'choice' && plain) {
@@ -319,7 +322,7 @@ function step(st: FormState, key: Key, now = Date.now()): { state: FormState; ac
 			return { state: st, action: { type: 'cancel' } }
 		case 'enter':
 			if (!plain) return { state: st }
-			return last
+			return forms.enterAction(st) === 'submit'
 				? { state: st, action: { type: 'submit', answers: forms.answers(st) } }
 				: { state: forms.focusOn(st, st.focus + 1) }
 		case 'tab':
@@ -415,6 +418,7 @@ export const forms = {
 	set,
 	answers,
 	focusOn,
+	enterAction,
 	step,
 	command,
 	cards,

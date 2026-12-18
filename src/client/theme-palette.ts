@@ -13,6 +13,7 @@ type Palette = {
 	read: Oklch
 	edit: Oklch
 	bash: Oklch
+	cardBackgrounds?: { read: Oklch; bash: Oklch; message: Oklch }
 }
 export function palette(p: Palette): Look {
 	const surface: Oklch = [0.2, p.screen[1], p.screen[2]]
@@ -28,7 +29,7 @@ export function palette(p: Palette): Look {
 		user: () => card(...p.user),
 		assistant: () => ({ ...text(p.reply), cursor: p.reply, cursorIdle: gray }),
 		thinking: () => text(gray),
-		message: () => card(p.accent),
+		message: () => card(p.accent, p.cardBackgrounds?.message),
 		plain: () => card([0.89, 0.045, p.user[0][2]]),
 		info: () => card(gray),
 		error: () => card(colors.red),
@@ -38,8 +39,8 @@ export function palette(p: Palette): Look {
 		fork: () => card(p.accent),
 		commitCard: () => card(p.edit),
 		tool: () => card(gray),
-		toolRead: () => card(p.read),
-		toolBash: () => card(p.bash),
+		toolRead: () => card(p.read, p.cardBackgrounds?.read),
+		toolBash: () => card(p.bash, p.cardBackgrounds?.bash),
 		status: () => ({ fg: gray, highlight: p.accent }),
 		tab: (base) => ({ ...base(), activeFg: p.accent, inactiveFg: gray, pausedFg: gray, jobsFg: p.bash }),
 		help: () => ({ key: p.accent, description: gray, update: colors.yellow }),
