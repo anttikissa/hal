@@ -203,7 +203,8 @@ anthropic, google, opencode-go, openrouter, then the rest), then the
 family when two or more of a direct provider's models share one (opus,
 gpt, kimi…; the leaf is the rest of the name, `5-5` shown as `5.5`), or
 the vendor for a reseller (openrouter/moonshotai/kimi-k2). A family
-lists its two newest versions' flagships; the rest wait in a closed
+lists its two newest versions' flagships. For GPT Astra, Sol, Terra and
+Luna, it lists the newest version of each instead. The rest wait in a closed
 `older` inside it, and a provider's non-chat and family-less models in
 a closed `other`, both last. ▶/▼ mark closed/open categories; it opens
 with the current model's categories open and selected (a `✓` marks it;

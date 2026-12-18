@@ -48,8 +48,8 @@ export type Node = {
 // Where `id` goes: its category path and its label there. A direct
 // provider's models group by family when two or more share one; a
 // reseller's (openrouter/vendor/model) by vendor. A family lists its two
-// newest versions' flagship variants (gpt 6 and 5.6; gemini 4 and 3.8),
-// the rest under family/older. A provider with families lists
+// newest versions' flagships, except named GPT tiers show their own
+// newest version. The rest go under family/older. A provider with families lists
 // non-chat and family-less models (image, realtime, o3) under
 // provider/other. A dated snapshot hides behind its undated alias unless
 // it is `keep`, the session's model.
@@ -97,7 +97,17 @@ function tree(ids: string[], keep = '', unavailable: Record<string, string> = {}
 			let top = [...new Set(n.ids.map((i) => version(i.leaf)).filter((v) => !isNaN(v)))]
 				.sort((a, b) => b - a)
 				.slice(0, 2)
-			let flagship = (i: Node['ids'][number]) => top.includes(version(i.leaf)) && !minor(n.name, i.leaf)
+			let latest = new Map<number, number>()
+			if (n.name === 'gpt') {
+				for (let { leaf } of n.ids) {
+					let t = tier(leaf)
+					if (t && t <= tiers.length && version(leaf) > (latest.get(t) ?? -1)) latest.set(t, version(leaf))
+				}
+			}
+			let flagship = ({ leaf }: Node['ids'][number]) => {
+				let newest = latest.get(tier(leaf))
+				return newest === undefined ? top.includes(version(leaf)) && !minor(n.name, leaf) : version(leaf) === newest
+			}
 			let rest = n.ids.filter((i) => !flagship(i))
 			n.ids = n.ids.filter(flagship)
 			if (rest.length) n.nodes.push({ name: OLDER, path: `${n.path}/${OLDER}`, nodes: [], ids: rest, all: [] })

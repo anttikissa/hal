@@ -172,6 +172,9 @@ test('dated snapshots hide; versions past a family two newest wait under older',
 
 test('a family lists its flagships; variants and non-chat models wait in closed buckets, last', () => {
 	let all = [
+		'openai/gpt-6.3-astra',
+		'openai/gpt-6.2-astra',
+		'openai/gpt-6.1-terra',
 		'openai/gpt-6-sol',
 		'openai/gpt-6-luna',
 		'openai/gpt-5.6-sol',
@@ -186,10 +189,11 @@ test('a family lists its flagships; variants and non-chat models wait in closed 
 	let st = picker.open('openai/gpt-6-sol', all)
 	let text = rows(st).join('\n')
 	expect(text).toMatch(/gpt-6-luna$/m)
-	expect(text).toMatch(/gpt-5\.6-sol$/m)
-	expect(text).not.toMatch(/gpt-5\.5$|mini|daybreak|image|realtime|o3|embedding/m)
+	expect(text).toMatch(/gpt-6\.3-astra$/m)
+	expect(text).toMatch(/gpt-6\.1-terra$/m)
+	expect(text).not.toMatch(/6\.2-astra|5\.6-sol|gpt-5\.5$|mini|daybreak|image|realtime|o3|embedding/m)
 	expect(st.items.findIndex((r) => r.trim() === '▶ older')).toBeGreaterThan(
-		st.items.findIndex((r) => r.endsWith('gpt-5.6-sol')),
+		st.items.findIndex((r) => r.endsWith('gpt-6-luna')),
 	)
 	expect(st.items.at(-1)!.trim()).toBe('▶ other')
 	// A bucket has no default: Enter opens it.
