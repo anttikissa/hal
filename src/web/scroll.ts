@@ -8,9 +8,14 @@ type Position = Following | { reading: true }
 let position: Position = { following: 0 }
 let lastTop = 0,
 	lastEnd = 0
-function measure(el: Box) {
+// The row the reader sees and its place, as of the last measure: rows
+// above it that resize later (an image loads) must not move it.
+let anchor: { row: HTMLElement; y: number } | undefined
+function measure(el: HTMLElement) {
 	lastTop = el.scrollTop
 	lastEnd = el.scrollHeight - el.clientHeight
+	let row = 'reading' in position ? seen(el) : undefined
+	anchor = row && { row, y: row.getBoundingClientRect().top - el.getBoundingClientRect().top }
 }
 function navigated(el = scroll.state.el) {
 	if (!el) return
@@ -135,8 +140,16 @@ function init(el: HTMLElement, slide: () => void) {
 		if (!moving && el.scrollTop > end + 1) {
 			el.scrollTop = end
 		}
-		if ('following' in position) follow()
-		else measure(el)
+		if ('following' in position) return follow()
+		let shift = anchor?.row.isConnected
+			? anchor.row.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.y
+			: 0
+		if (shift) {
+			el.style.overflow = 'hidden'
+			el.scrollTop += shift
+			requestAnimationFrame(() => (el.style.overflow = ''))
+		}
+		measure(el)
 	}
 	let observer = new ResizeObserver(resized)
 	observer.observe(rows)
