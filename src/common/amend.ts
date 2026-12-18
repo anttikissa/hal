@@ -64,7 +64,7 @@ function at(t: Transcript, key: string): { editing: Editing; command?: unknown }
 	let command = states.busy(t.state) ? { type: 'pause', sessionId } : undefined
 	let editing: Editing = { sessionId, original: literal.escape(item.text), target: key, aside: true, paused: !!command }
 	let after = t.items.slice(i + 1)
-	editing.changed = after.some((x) => x.type === 'tool' && !toolDetails.harmless(x.name, x.input))
+	editing.changed = after.some((x) => x.type === 'tool' && !(x.readOnly ?? toolDetails.harmless(x.name, x.input)))
 	if (t.items.findLast(mine) !== item) {
 		editing.rewind = Number(key.split('.')[0])
 		editing.later = after.filter((x) => !['turn-end', 'divider', 'tool-result', 'image'].includes(x.type)).length
@@ -99,7 +99,7 @@ function begin(t: Transcript | undefined): { editing: Editing; command?: unknown
 	let later = t.items.slice(t.items.indexOf(last) + 1)
 	// A slash command since then: Up recalls it, as in a shell.
 	if (later.some((i) => i.type === 'command' && i.from === undefined)) return undefined
-	let changed = later.some((i) => i.type === 'tool' && !toolDetails.harmless(i.name, i.input))
+	let changed = later.some((i) => i.type === 'tool' && !(i.readOnly ?? toolDetails.harmless(i.name, i.input)))
 	return {
 		editing: { sessionId, original: literal.escape(last.text), target: last.key, changed, paused: true },
 		command: { type: 'pause', sessionId },

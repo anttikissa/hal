@@ -57,7 +57,9 @@ function present(call: ToolCallBlock, result?: ToolResultBlock): ToolPresentatio
 	return {
 		title: said ? `${name(tool)} ${said}` : name(tool),
 		blocks,
-		readOnly: tool.readOnly === true,
+		...(call.name === 'eval'
+			? { readOnly: result?.readOnly ?? (call.input.readOnly === true ? true : undefined) }
+			: { readOnly: tool.readOnly === true }),
 		...(tool.card?.hue !== undefined && { hue: tool.card.hue }),
 	}
 }

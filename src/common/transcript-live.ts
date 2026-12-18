@@ -3,6 +3,7 @@
 // following live events shows what a later snapshot would. Tasks: ca, 6eq.
 
 import { commandCards } from './command-cards.ts'
+import { toolPresentation } from './tool-presentation.ts'
 import { blocks } from './blocks.ts'
 import type { Event } from './protocol.ts'
 import type { LiveTurn } from './snapshot.ts'
@@ -84,7 +85,12 @@ function fold(t: Transcript | undefined, event: Event): Transcript | undefined {
 			)
 			if (!grown) return item
 			changed = true
-			return { ...item, partial: grown.output, ...(grown.from && { partialFrom: grown.from }) }
+			return {
+				...item,
+				...(item.name === 'eval' && { readOnly: toolPresentation.liveAccess(event.chunk) ?? item.readOnly }),
+				partial: grown.output,
+				...(grown.from && { partialFrom: grown.from }),
+			}
 		})
 		return changed ? { ...t, items } : t
 	}
@@ -175,11 +181,13 @@ function fold(t: Transcript | undefined, event: Event): Transcript | undefined {
 		let jobs = transcriptLive.jobKeys(t)
 		let jobOutput = t.jobOutput
 		let done = transcriptLive.settle(t.items, t.live).map((item): Item => {
-			if (item.type !== 'tool' || !event.results.some((r) => r.id === item.id)) return item
+			if (item.type !== 'tool') return item
+			let result = event.results.find((r) => r.id === item.id)
+			if (!result) return item
 			if (jobs.has(item.key) && !jobOutput?.[item.id])
 				jobOutput = { ...jobOutput, [item.id]: { output: item.partial ?? '', from: item.partialFrom ?? 0 } }
 			let { partial: _p, partialFrom: _f, ...rest } = item
-			return rest
+			return result.readOnly === undefined ? rest : { ...rest, readOnly: result.readOnly }
 		})
 		let items = [
 			...done,
@@ -289,7 +297,13 @@ function attach(t: Transcript, outputs: (Streamed & { id: string })[]): Transcri
 	let items = t.items.map((item) => {
 		let p = item.type === 'tool' ? partial.get(item.id) : undefined
 		if (!p || item.type !== 'tool') return item
-		if (!jobs.has(item.key)) return { ...item, partial: p.output, ...(p.from && { partialFrom: p.from }) }
+		if (!jobs.has(item.key))
+			return {
+				...item,
+				...(item.name === 'eval' && { readOnly: toolPresentation.liveAccess(p.output) }),
+				partial: p.output,
+				...(p.from && { partialFrom: p.from }),
+			}
 		jobOutput = { ...jobOutput, [item.id]: { output: p.output, from: p.from } }
 		return item
 	})

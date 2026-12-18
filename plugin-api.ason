@@ -1,5 +1,5 @@
 {
-	version: 90,
+	version: 91,
 	changes: [
 		{
 			version: 2,
@@ -1751,6 +1751,21 @@
 					kind: 'compatible',
 					target: 'common/session.SessionMeta',
 					description: 'Adds optional maxTokens'
+				}
+			]
+		},
+		{
+			version: 91,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'host/tools.readOnly',
+					description: 'BASH and EVAL accept readOnly declarations for parallel execution'
+				},
+				{
+					kind: 'compatible',
+					target: 'common/blocks.ToolResultBlock',
+					description: 'Optional readOnly records the final decision after nested calls'
 				}
 			]
 		}

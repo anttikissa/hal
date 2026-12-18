@@ -62,7 +62,10 @@ function call(item: Item & { type: 'tool' }, width: number, fold: Verbosity, loo
 					item.presentation?.title ??
 					toolDetails.headline(item.name, item.input, look.result?.output).text,
 			)
-	let style = itemView.toolStyle(item.name, look.result?.presentation ?? item.presentation)
+	let style = itemView.toolStyle(
+		toolDetails.look(item, look.result?.presentation),
+		look.result?.presentation ?? item.presentation,
+	)
 	let head = ansi.heading(
 		toolView.linked([toolView.unsafe(strings.clipVisual(prefix + title, hw), item, hw)], look.wait)[0]!,
 		style,

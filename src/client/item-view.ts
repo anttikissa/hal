@@ -13,6 +13,7 @@ import type { ToolPresentation } from '../common/tool-presentation.ts'
 import { forms, type Quote } from '../common/forms.ts'
 import { settings } from '../common/settings.ts'
 import { strings } from '../common/strings.ts'
+import { toolDetails } from '../common/tool-details.ts'
 import { titles } from '../common/titles.ts'
 import { transcript, type Item as Keyed, type Shown as Item } from '../common/transcript.ts'
 import { ansi } from './ansi.ts'
@@ -72,7 +73,10 @@ function bare({ fg, title }: Style): Style {
 // whether attached to its call or drawn separately.
 function itemStyle(item: Item, tool?: string): Style | undefined {
 	if (item.type === 'tool-result' && tool) {
-		let { fg, bg, output } = itemView.toolStyle(tool, item.presentation)
+		let { fg, bg, output } = itemView.toolStyle(
+			item.readOnly === undefined ? tool : item.readOnly ? 'read' : 'bash',
+			item.presentation,
+		)
 		if (!fg || !bg) return { fg: (item.isError ? colors.error() : colors.log()).fg! }
 		return { fg: item.isError ? colors.error().fg! : (output ?? colors.toolOutput(fg)), bg }
 	}
@@ -91,7 +95,7 @@ function itemStyle(item: Item, tool?: string): Style | undefined {
 		case 'thinking':
 			return { fg: colors.thinking().fg! }
 		case 'tool':
-			return itemView.toolStyle(item.name, item.presentation)
+			return itemView.toolStyle(toolDetails.look(item), item.presentation)
 		case 'tool-result':
 			return { fg: (item.isError ? colors.error() : colors.log()).fg! }
 		case 'turn-end':

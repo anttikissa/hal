@@ -4,6 +4,8 @@ import { tmpdir } from 'os'
 import { toolPresentation } from '../../common/tool-presentation.ts'
 import { useHost } from '../host-fixture.test.ts'
 import { sessions } from '../sessions.ts'
+import { prompts } from '../prompts.ts'
+import { nativeTool } from '../native-tool.ts'
 import { tools } from '../tools.ts'
 import { tool } from './eval.ts'
 
@@ -25,6 +27,41 @@ beforeEach(() => {
 
 afterEach(() => {
 	rmSync(dir, { recursive: true, force: true })
+})
+
+test('a nested write revokes the whole read-only chain before the result, even if the script discards its output', async () => {
+	let check = async (code: string, readOnly: boolean) => {
+		let call = {
+			type: 'tool_call' as const,
+			id: 'outer',
+			...nativeTool.resolve(`EVAL { readOnly: true }\n!!START\n${code}\n!!END`),
+		}
+		expect(tools.readOnly(call.name, call.input)).toBe(true)
+		let stream = ''
+		let result = await tools.run(
+			call,
+			ctx(undefined, dir, (chunk) => (stream += chunk)),
+		)
+		expect(result.isError).toBeUndefined()
+		expect(toolPresentation.liveAccess(stream)).toBe(readOnly)
+		expect(result.presentation?.readOnly).toBe(readOnly)
+		let ts = new Date().toISOString()
+		expect(
+			prompts.harmless([
+				{ type: 'assistant', block: call, ts },
+				{ type: 'user', blocks: [result], ts },
+			]),
+		).toBe(readOnly)
+		return result.output
+	}
+	expect(await check(`return tools.eval("return bash('echo ok', {readOnly:true})", {readOnly:true})`, true)).toContain(
+		'ok',
+	)
+	let output = await check(`await tools.eval("await write('saved', 'ok')", {readOnly:true}); return 'finished'`, false)
+	expect(readFileSync(`${dir}/saved`, 'utf8')).toBe('ok')
+	expect(output).toContain('finished')
+	expect(output).toContain('EDIT')
+	expect(await check(`await bash('echo ok')`, false)).toContain('BASH')
 })
 
 // Invariant (task v99): EVAL code never blocks the host's event loop.

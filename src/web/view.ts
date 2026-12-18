@@ -398,9 +398,11 @@ function show(item: ItemShown, full = false, bash = false, presentation?: ToolPr
 			let look =
 				p?.hue !== undefined
 					? `tool-hue-${(Math.round(p.hue / 5) * 5) % 360}`
-					: p?.readOnly !== undefined
-						? `tool-${p.readOnly ? 'read' : 'bash'}`
-						: `tool-${item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
+					: item.name === 'eval' || item.name === 'bash'
+						? 'tool-' + toolDetails.look(item, p)
+						: p?.readOnly !== undefined
+							? `tool-${p.readOnly ? 'read' : 'bash'}`
+							: `tool-${item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
 			let kind = `tool ${look}`
 			return { kind, text: toolDetails.headline(item.name, item.input).text }
 		}

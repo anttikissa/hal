@@ -3,6 +3,7 @@
 // in a child process (eval-child.ts), so it can never block the host's
 // event loop; SDK calls, tool() and host() are answered over IPC.
 import { ason } from '../../common/ason.ts'
+import { toolPresentation } from '../../common/tool-presentation.ts'
 import { autoclose } from '../autoclose.ts'
 import { evalCard } from '../eval-card.ts'
 import { evalSdk, type EvalRunState } from '../eval-sdk.ts'
@@ -22,13 +23,14 @@ Use READ and EDIT for file operations, including multi-file edits.
 Use EVAL for computation, filtering, aggregation and programmatic edits. Prefer EVAL over Bash or Python for these.
 
 EVAL runs async JS/TS in a child process; only the return value and console.* output enter context.
-EVAL /* <purpose> */
+EVAL /* <purpose> */ { readOnly? }?
 !!START
 <code>
 !!END
+- readOnly: true promises no side effects on any repetition. Hal may run it in parallel. Declare nested BASH and EVAL reads too.
 - Every allowed Hal tool is an async function in scope (also on tools.* and functions.*), returning text:
 	read('dir')  read('a.ts:1-80')  read('a.ts', 'b.ts')  edit(path, old, next)  edit([{ path, old, new }])
-	edit({ path, delete: true })  write(path, content)  grep(pattern, { in?, glob?, files? })  bash(cmd, { timeout?, modifies? })
+	edit({ path, delete: true })  write(path, content)  grep(pattern, { in?, glob?, files? })  bash(cmd, { readOnly?, timeout?, modifies? })  tools.eval(code, { readOnly? })
 	mcp()  mcp.server()  mcp.server.tool(args)
 - Prefer edit()/write() over nested tool() calls. read() lists directories or returns numbered lines (N: ...); bash() returns stdout ([exit N] only on non-zero exit).
 - Use Promise.all for parallel reads. A single expression returns its value; otherwise write a body and return. Example:
@@ -42,11 +44,11 @@ return await Promise.all(files.map(f => read(f)))
 
 const parameters = {
 	type: 'object',
-	properties: { code: { type: 'string' }, description: { type: 'string' } },
+	properties: { readOnly: { type: 'boolean' }, code: { type: 'string' }, description: { type: 'string' } },
 	required: ['code'],
 }
 
-const syntax = { usage: ['EVAL', '!!START', '<code>', '!!END'], block: 'code', resolve }
+const syntax = { usage: ['EVAL { readOnly? }?', '!!START', '<code>', '!!END'], block: 'code', resolve }
 
 const childPath = `${import.meta.dir}/../eval-child.ts`
 
@@ -77,7 +79,11 @@ async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<To
 		calls: [],
 		commits: [],
 		images: [],
-		onSubCall: (ev) => ctx.onOutput?.(evalCard.liveChunk(ev)),
+		onSubCall: (ev) => {
+			if (ev.op === 'start' && state.calls.length === 1 && ev.call.readOnly)
+				ctx.onOutput?.(toolPresentation.access(true))
+			ctx.onOutput?.(evalCard.liveChunk(ev))
+		},
 	}
 	let result = Promise.withResolvers<ToolOutput>()
 	let settled = false

@@ -51,6 +51,7 @@ export type Shown = { originSession?: string } &
 		| { type: 'thinking'; text: string; ts?: string; model?: string; effort?: string }
 		| (ToolDisplay & {
 				type: 'tool'
+				readOnly?: boolean
 				id: string
 				name: string
 				input: Record<string, unknown>
@@ -61,6 +62,7 @@ export type Shown = { originSession?: string } &
 		  })
 		| (ToolDisplay & {
 				type: 'tool-result'
+				readOnly?: boolean
 				id: string
 				output: string
 				isError?: boolean
@@ -247,6 +249,7 @@ function commitItem(c: CommitBlock, ts?: string): Shown {
 }
 function resultItem(b: ToolResultBlock, ts?: string): Shown {
 	let item: Shown = { type: 'tool-result', id: b.id, output: b.output }
+	if (b.readOnly !== undefined) item.readOnly = b.readOnly
 	if (b.isError) item.isError = true
 	if (b.diff !== undefined) item.diff = b.diff
 	if (b.presentation !== undefined) item.presentation = b.presentation
@@ -379,6 +382,14 @@ function fromSnapshot(snapshot: Snapshot): Transcript {
 				),
 			)
 		else items.push(...transcript.recordItems(r, items.length))
+	}
+	let calls = new Map<string, Item & { type: 'tool' }>()
+	for (let item of items) {
+		if (item.type === 'tool') calls.set(item.id, item)
+		if (item.type === 'tool-result' && item.readOnly !== undefined) {
+			let call = calls.get(item.id)
+			if (call) call.readOnly = item.readOnly
+		}
 	}
 	let promptKey = items[prompt ?? -1]?.key
 	items = commandCards.joined(transcriptOrder.order(items))

@@ -344,7 +344,22 @@ const fullCommand = (name: string, input: Record<string, unknown>): boolean =>
 
 const harmless = (name: string, input: Record<string, unknown>): boolean =>
 	readOnly.has(name) ||
+	((name === 'bash' || name === 'eval') &&
+		input.readOnly === true &&
+		!(Array.isArray(input.modifies) && input.modifies.length)) ||
 	(name === 'command' && typeof input.command === 'string' && /^\s*\/(?:rename|help)(?:\s|$)/.test(input.command))
+
+function look(
+	item: Pick<Extract<Item, { type: 'tool' }>, 'name' | 'input' | 'readOnly' | 'presentation'>,
+	presentation = item.presentation,
+): string {
+	if (item.name !== 'eval' && item.name !== 'bash') return item.name
+	let read =
+		item.readOnly ??
+		presentation?.readOnly ??
+		(item.name === 'bash' || item.input.readOnly === true ? toolDetails.harmless(item.name, item.input) : undefined)
+	return read === undefined ? 'tool' : read ? 'read' : 'bash'
+}
 
 // What a wait title names (task zd8), as text and links: each job (t248)
 // or session id links to its card or tab, then its description when
@@ -380,4 +395,4 @@ function waiting(
 	return parts
 }
 
-export const toolDetails = { fullCommand, value, headline, lines, unsafe, limit, readOnly, harmless, waiting }
+export const toolDetails = { look, fullCommand, value, headline, lines, unsafe, limit, readOnly, harmless, waiting }

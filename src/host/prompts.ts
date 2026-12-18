@@ -244,12 +244,17 @@ function edit(id: string, message: string, text: string, command?: string, held 
 // tool call except read-only ones (tools.readOnly). Provider-hosted
 // tools (such as agy's own shell/file tools) are treated as effectful.
 function harmless(records: HistoryRecord[]): boolean {
-	return records.every(
-		(r) =>
-			r.type !== 'assistant' ||
-			(r.block.type !== 'tool_call' && r.block.type !== 'hosted_tool') ||
-			(r.block.type === 'tool_call' && tools.readOnly(r.block.name, r.block.input)),
-	)
+	let results = new Map<string, boolean>()
+	for (let r of records)
+		if (r.type === 'user')
+			for (let b of r.blocks) if (b.type === 'tool_result' && b.readOnly !== undefined) results.set(b.id, b.readOnly)
+	return records.every((r) => {
+		if (r.type !== 'assistant') return true
+		let b = r.block
+		if (b.type !== 'tool_call') return b.type !== 'hosted_tool'
+		if (b.name === 'eval' || b.name === 'bash') return results.get(b.id) === true
+		return tools.readOnly(b.name, b.input)
+	})
 }
 
 // Records inbox messages (and a new prompt `extra`) as one prompt, its

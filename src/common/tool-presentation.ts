@@ -96,6 +96,15 @@ function check(value: unknown, output = ''): void {
 	}
 }
 
+function access(readOnly: boolean): string {
+	return `${livePrefix}${JSON.stringify({ readOnly })}\n`
+}
+
+function liveAccess(partial?: string): boolean | undefined {
+	if (partial?.includes(access(false))) return false
+	if (partial?.includes(access(true))) return true
+}
+
 function encodeLiveCall(ev: LiveCallEvent): string {
 	return `${livePrefix}${JSON.stringify(ev)}\n`
 }
@@ -199,4 +208,14 @@ function replace(
 	}
 }
 
-export const toolPresentation = { check, text, replace, encodeLiveCall, parseLiveCalls, callMeta, showsError }
+export const toolPresentation = {
+	access,
+	liveAccess,
+	check,
+	text,
+	replace,
+	encodeLiveCall,
+	parseLiveCalls,
+	callMeta,
+	showsError,
+}

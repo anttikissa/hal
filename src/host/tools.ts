@@ -15,6 +15,7 @@ import type { CommitBlock, ToolCallBlock, ToolResultBlock } from '../common/bloc
 import { toolDetails } from '../common/tool-details.ts'
 import { toolPresentation, type ToolPresentation } from '../common/tool-presentation.ts'
 import { toolPresentations } from './tool-presentation.ts'
+import { toolAccess } from './tool-access.ts'
 import { nativeTool } from './native-tool.ts'
 import { blobs } from './blobs.ts'
 import type { ToolDef } from './provider.ts'
@@ -36,6 +37,7 @@ export type ToolContext = CallContext & {
 	callId?: string
 	endTurn?: () => void
 	onOutput?: (chunk: string) => void
+	onEffect?: (reason: string, declaredBy?: string) => void
 	// A background job keeps onOutput's stream past the call; call the end.
 	holdOutput?: () => () => void
 	// Override output caps for intermediate sub-calls (EVAL codemode).
@@ -214,8 +216,10 @@ async function run(call: ToolCallBlock, ctx: ToolContext): Promise<ToolResultBlo
 	let key = `${ctx.sessionId}:${call.id}`
 	tools.running.set(key, { call, controller })
 	ctx = { ...ctx, signal: AbortSignal.any([ctx.signal, controller.signal]) }
+	let finish: ((result: ToolResultBlock) => void) | undefined
 	let stack = false
 	try {
+		finish = toolAccess.track(call, ctx)
 		let copied = pruning.copied(call.input)
 		if (copied)
 			throw new Error(
@@ -295,6 +299,7 @@ async function run(call: ToolCallBlock, ctx: ToolContext): Promise<ToolResultBlo
 				result.outputBlob = blob
 			},
 		)
+	finish?.(result)
 	if (result.presentation && result.output && (!result.isError || toolPresentation.showsError(result.presentation))) {
 		if (result.presentation.calls) {
 			let lines = result.output.split('\n').length

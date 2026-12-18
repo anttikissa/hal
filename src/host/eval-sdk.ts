@@ -1,7 +1,8 @@
 // Host-side JS SDK for EVAL codemode (task hkf): resolves direct tool
 // calls, guessed aliases and MCP paths into Hal tool inputs, logs misses
 // to diag.log, throws teaching errors and records sub-calls for cards.
-import { blocks, type CommitBlock, type ToolCallBlock, type ToolResultBlock } from '../common/blocks.ts'
+import { blocks, type CommitBlock, type ToolCallBlock } from '../common/blocks.ts'
+import { toolAccess } from './tool-access.ts'
 import { approval } from './approval.ts'
 import { blobs } from './blobs.ts'
 import { diag } from './diag.ts'
@@ -11,6 +12,8 @@ import { tools, type Tool, type ToolContext } from './tools.ts'
 
 export type EvalRunState = {
 	calls: SubCall[]
+	reads?: Set<Promise<void>>
+	writer?: Promise<void>
 	commits: CommitBlock[]
 	images: { mediaType: string; data: string; source?: string }[]
 	onSubCall?: (ev: SubCallEvent) => void
@@ -38,7 +41,7 @@ const signatures: Record<string, string> = {
 	edit: 'edit(path, old, next) | edit({ path, old, new, count? }) | edit([{ path, old, new }, ...])',
 	write: 'write(path, content, description?) | write({ path, content })',
 	grep: 'grep(pattern, { in?, glob?, context?, files? }?)',
-	bash: 'bash(command, { timeout?, modifies?, description? }?)',
+	bash: 'bash(command, { readOnly?, timeout?, modifies?, description? }?)',
 	mcp: 'mcp() | mcp.server() | mcp.server.tool(args?)',
 	inspect: "inspect(what?, scope?, fields?) | inspect('tabs') | inspect('12-abc')",
 	brave: 'brave(query, { num? }?)',
@@ -91,7 +94,7 @@ function logMiss(ctx: ToolContext, expr: string, detail: string): void {
 }
 
 function allowedTools(ctx: ToolContext): Tool<unknown>[] {
-	return tools.allowed(ctx.sessionId).filter((t) => t.name !== 'eval')
+	return tools.allowed(ctx.sessionId)
 }
 
 function signature(name: string, tool?: Tool<unknown>): string {
@@ -410,17 +413,7 @@ async function runCall(call: ToolCallBlock, ctx: ToolContext, state: EvalRunStat
 		readOnly: tools.readOnly(call.name, call.input),
 		...(call.name === 'bash' && call.input.background === true && { background: true }),
 	}
-	state.calls.push(entry)
-	state.onSubCall?.({ op: 'start', call: entry })
-	let start = performance.now()
-	let result: ToolResultBlock = await tools.run(call, {
-		...ctx,
-		onOutput: undefined,
-		holdOutput: undefined,
-		maxChars: evalSdk.intermediateMaxChars,
-		maxLines: Infinity,
-	})
-	entry.ms = Math.round(performance.now() - start)
+	let result = await toolAccess.nested(call, ctx, state, entry, evalSdk.intermediateMaxChars)
 	if (result.commits?.length) state.commits.push(...result.commits)
 	for (let img of blocks.resultImages(result)) {
 		let stored = blobs.read(ctx.sessionId, img.blob)

@@ -43,6 +43,7 @@ export type ToolCallBlock = ToolDisplay & {
 // shown as its own card after the result; providers never see them.
 export type ToolResultBlock = ToolDisplay & {
 	type: 'tool_result'
+	readOnly?: boolean
 	id: string
 	output: string
 	outputBlob?: string

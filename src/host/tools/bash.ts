@@ -12,10 +12,11 @@ const summary = 'run a shell command'
 const help = (vars: Record<string, string>) => `## BASH
 
 Run a shell command. To edit files, prefer EDIT.
-BASH /* <purpose> */ { timeout?, background?, unsafeToStop?, modifies? }?
+BASH /* <purpose> */ { readOnly?, timeout?, background?, unsafeToStop?, modifies? }?
 !!START
 <command>
 !!END
+	readOnly: true           promises no side effects on any repetition; Hal may run it in parallel
 	timeout: number = 120     seconds (600 when background)
 	background?: boolean      run asynchronously; the result arrives as a message from 'bash t<number>'
 	unsafeToStop?: boolean    stopping halfway might leave broken state (disk partitioning, database migrations)
@@ -41,6 +42,7 @@ const parameters = {
 	properties: {
 		command: { type: 'string' },
 		description: { type: 'string' },
+		readOnly: { type: 'boolean' },
 		timeout: { type: 'number' },
 		background: { type: 'boolean' },
 		unsafeToStop: { type: 'boolean' },
@@ -53,7 +55,7 @@ const syntax = {
 	positional: ['command'],
 	block: 'command',
 	aliases: { cmd: 'command' },
-	usage: ['BASH { timeout?, background?, unsafeToStop?, modifies? }?', '!!START', '<command>', '!!END'],
+	usage: ['BASH { readOnly?, timeout?, background?, unsafeToStop?, modifies? }?', '!!START', '<command>', '!!END'],
 }
 
 async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput> {
