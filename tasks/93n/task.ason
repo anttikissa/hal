@@ -1,0 +1,7 @@
+{
+	title: 'Offer six previewable themes after language and pause before model handoff',
+	spec: 'After sign-in name the accounts, explain /login for more providers or accounts and automatic rotation at usage limits. After verbosity save language and tone, then offer optional colors (default No, Escape skips). Show the active theme or hal. Ship only deckard (blue-green prompts, purple thinking, orange replies), hal, nostromo, solarized-night, wopr and fury-road. Show live sample prompts, thinking, read-only and potentially modifying tools, blue tools, inter-tab messages and Hal replies above the choices on web and terminal. Samples reflect actual theme colors without executing tools. Keep /theme available. End with Escape and queue shortcuts, Ctrl-C and Ctrl-R, help and web login hints. Wait three seconds before handing off by selected model name and asking what the user wants next. Retain the no-model path.',
+	status: 'done',
+	needs: [],
+	foldInto: ['vc', 'd3', '4c1']
+}

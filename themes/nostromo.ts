@@ -1,8 +1,9 @@
 // Alien (1979): amber text, green phosphor for you, brown-black screen.
+import { themeCards } from '../src/common/theme-cards.ts'
 import { themePlugin } from '../src/client/theme-palette.ts'
-import { colors, type Look } from '../src/common/colors.ts'
+import type { Look } from '../src/common/colors.ts'
 
-export const look: Look = {
+const base: Look = {
 	screen: [0.15, 0.015, 85],
 	fgL: 0.84,
 	fgC: 0.17,
@@ -17,7 +18,6 @@ export const look: Look = {
 		linkFg: [0.9, 0.17, 80],
 		linkBg: [0.28, 0.06, 75],
 	}),
-	user: () => ({ fg: [0.87, 0.2, 145], bg: [0.2, 0.05, 145] }),
 	warning: () => ({ fg: [0.9, 0.17, 100], bg: [0.21, 0.05, 100], code: [0.94, 0.12, 100], linkBg: [0.28, 0.06, 100] }),
 	error: () => ({ fg: [0.7, 0.22, 30], bg: [0.2, 0.08, 30], code: [0.82, 0.15, 30], linkBg: [0.25, 0.07, 30] }),
 	page: (base) => ({
@@ -33,4 +33,5 @@ export const look: Look = {
 }
 
 // A theme is a plugin (tasks d3, 4c1): /theme selects it in plugins/theme.ts.
+export const look = themeCards.apply('nostromo', base)
 export default themePlugin(look)

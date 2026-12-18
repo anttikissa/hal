@@ -3,6 +3,14 @@ import { settings } from '../common/settings.ts'
 import { itemView } from './item-view.ts'
 import { toolView } from './tool-view.ts'
 
+test('short command output fits next to the time only with room for its reference', () => {
+	let item = { type: 'output', text: 'Signed in', ts: new Date().toISOString(), key: '17' } as const
+	let rows = (headerWidth: number) =>
+		itemView.itemLines(item, 40, false, undefined, undefined, undefined, [], { headerWidth })
+	expect(rows(15)).toHaveLength(1)
+	expect(rows(14)).toHaveLength(2)
+})
+
 test('an image block’s label links to the image', () => {
 	let item = { type: 'image', blob: 'abc123def456', mediaType: 'image/png', bytes: 27000, key: '~0' } as const
 	let url = `http://localhost:${settings.webPort()}/blob/s-1/abc123def456`

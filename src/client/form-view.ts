@@ -6,6 +6,7 @@ import { colors, type Style } from '../common/colors.ts'
 import { oklch } from '../common/oklch.ts'
 import { strings } from '../common/strings.ts'
 import { titles } from '../common/titles.ts'
+import { themeCards } from '../common/theme-cards.ts'
 import { ansi } from './ansi.ts'
 import { itemView } from './item-view.ts'
 import { markdownView } from './markdown-view.ts'
@@ -76,6 +77,21 @@ function fieldLines(
 		}
 		// A choice's options stand in a column under its label.
 		if (field.type === 'choice') {
+			if (field.preview === 'theme' && st.form.skip) {
+				for (let sample of themeCards.preview(value)) {
+					for (let line of ansi.wrap(sample.text, width))
+						rows.push(
+							ansi.sgr({ fg: sample.fg, bg: sample.bg }) +
+								(sample.italic ? '\x1b[3m' : '') +
+								line +
+								' '.repeat(Math.max(0, width - strings.visLen(line))) +
+								(sample.italic ? '\x1b[23m' : '') +
+								ansi.UNCOLOR +
+								ansi.sgr(style),
+						)
+				}
+				rows.push('')
+			}
 			if (field.label) rows.push(strings.clipVisual(head.trimEnd(), width))
 			// The chosen one is marked and lit like a picker's selection.
 			let indent = field.label ? '  ' : ''

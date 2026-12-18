@@ -41,24 +41,24 @@ test('/theme writes a portable selector the loader applies live; <none>, the bui
 	expect(field.options[field.initial]).toBe('<none>')
 	// Answering the question switches, like /theme <name>.
 	let n = a.of('output').length
-	a.conn.send({ type: 'answer', sessionId: id, question: a.of('question').at(-1)!.id, answers: { theme: 'classic' } })
+	a.conn.send({ type: 'answer', sessionId: id, question: a.of('question').at(-1)!.id, answers: { theme: 'deckard' } })
 	await until(() => a.of('output').length > n)
 	expect(a.of('output').at(-1)!.error).toBeFalsy()
 	let text = readFileSync(file(), 'utf8')
 	expect(text).toContain('export const portable = true\n')
 	expect(text).toContain(
-		`export { default } from '${relative(realpathSync(plugins.dir()), realpathSync(themes))}/classic.ts'\n`,
+		`export { default } from '${relative(realpathSync(plugins.dir()), realpathSync(themes))}/deckard.ts'\n`,
 	)
 	field = await ask()
-	expect(field.options[field.initial]).toBe('classic')
+	expect(field.options[field.initial]).toBe('deckard')
 	await plugins.init()
 	await watchLive(plugins.dir())
 	try {
 		await until(() => colors.page().canvas?.join() !== canvas?.join())
-		let classic = colors.page().canvas?.join()
-		await say('/theme tron')
-		expect(selected()).toBe('tron')
-		await until(() => colors.page().canvas?.join() !== classic)
+		let deckard = colors.page().canvas?.join()
+		await say('/theme nostromo')
+		expect(selected()).toBe('nostromo')
+		await until(() => colors.page().canvas?.join() !== deckard)
 		await say('/theme <none>')
 		expect(existsSync(file())).toBe(false)
 		await until(() => colors.page().canvas?.join() === canvas?.join())
@@ -67,7 +67,7 @@ test('/theme writes a portable selector the loader applies live; <none>, the bui
 	}
 	let nope = await say('/theme nope')
 	expect(nope.error).toBe(true)
-	expect(nope.text).toContain('classic')
+	expect(nope.text).toContain('deckard')
 })
 
 test('a color-theme.ts link into themes/ becomes theme.ts with the same theme, leaving the target alone', async () => {
@@ -87,7 +87,7 @@ test('/theme never replaces a custom theme.ts or an unknown symlink', async () =
 	let { say } = session()
 	mkdirSync(plugins.dir(), { recursive: true })
 	writeFileSync(file(), '// mine\nexport default () => {}\n')
-	let out = await say('/theme tron')
+	let out = await say('/theme nostromo')
 	expect(out.error).toBe(true)
 	expect(out.text).toContain('own file')
 	expect(readFileSync(file(), 'utf8')).toContain('mine')

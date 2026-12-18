@@ -220,16 +220,22 @@ test('intro resumes through profile, save and a native-search model without Brav
 			.filter((t) => ['tool', 'tool-result', 'thinking'].includes(t)),
 	).toEqual(['tool', 'tool-result', 'thinking'])
 	expect(field(c, id)).toMatchObject({ inline: true, cards: 'tool' })
-	await reply(c, id, 'toolCards', 'long', 'theme')
+	await reply(c, id, 'toolCards', 'long', 'language')
 	expect(readFileSync(paths.configFile(), 'utf8')).toContain('long')
-	// The theme answer writes the portable selector at once.
-	await reply(c, id, 'theme', 'wopr', 'language')
-	expect(readFileSync(`${home}/plugins/theme.ts`, 'utf8')).toContain("themes/wopr.ts'")
-	// Language comes last; it joins the saved profile.
-	await reply(c, id, 'language', 'US English')
+	await reply(c, id, 'language', 'US English', 'customize')
+	expect(field(c, id)).toMatchObject({ initial: 1 })
+	await reply(c, id, 'customize', 'Yes', 'theme')
+	expect(field(c, id)).toMatchObject({
+		options: ['deckard', 'fury-road', 'hal', 'nostromo', 'solarized-night', 'wopr'],
+	})
+	await reply(c, id, 'theme', 'wopr')
 	await until(() => c.of('turn-end').length > 0)
 	expect(readFileSync(`${home}/USER.md`, 'utf8')).toBe(
 		'<!-- This is a .gitignored file for any personal preferences, appended to system prompt. -->\n# User\n\nName: Rowan\nLanguage and tone: US English\n',
+	)
+	expect(readFileSync(`${home}/plugins/theme.ts`, 'utf8')).toContain("themes/wopr.ts'")
+	expect(texts(c.views.get(id)!).at(-1)).toEndWith(
+		`Now, I'll hand this session over to ${options[0]}.\n\nWhat would you like to do next?`,
 	)
 	expect(sessions.open(id).model).toStartWith('anthropic/')
 	expect(readFileSync(paths.configFile(), 'utf8')).toContain(sessions.open(id).model)
@@ -270,9 +276,9 @@ test('with no credential the intro offers /login, pauses for it and goes on once
 	expect(statSync(paths.authFile()).mode & 0o777).toBe(0o600)
 	expect(readFileSync(history.file(id), 'utf8')).not.toContain('secret-BRAVE-123')
 	expect(JSON.stringify(c.events)).not.toContain('secret-BRAVE-123')
-	await reply(c, id, 'toolCards', 'short', 'theme')
-	await reply(c, id, 'theme', 'hal', 'language')
-	await reply(c, id, 'language', '')
+	await reply(c, id, 'toolCards', 'short', 'language')
+	await reply(c, id, 'language', '', 'customize')
+	await reply(c, id, 'customize', 'No')
 	await until(() => c.of('turn-end').some((e) => e.status === 'completed'))
 	expect(apiKeys.get('opencode-go')).toBe('test-key')
 	expect(sessions.open(id).model).toBe('opencode-go/test-go')
@@ -286,9 +292,9 @@ test('continuing without a model skips Brave and leaves ELIZA available', async 
 	c.conn.send({ type: 'submit', sessionId: id, text: '/intro' })
 	await reply(c, id, 'name', '', 'model')
 	await reply(c, id, 'model', 'Continue without a model', 'toolCards')
-	await reply(c, id, 'toolCards', 'short', 'theme')
-	await reply(c, id, 'theme', 'hal', 'language')
-	await reply(c, id, 'language', '')
+	await reply(c, id, 'toolCards', 'short', 'language')
+	await reply(c, id, 'language', '', 'customize')
+	await reply(c, id, 'customize', 'No')
 	await until(() => c.of('turn-end').some((e) => e.status === 'completed'))
 	expect(texts(c.views.get(id)!).at(-1)).toContain('Start ELIZA')
 	expect(sessions.open(id).model).toBe('hal/intro')
@@ -310,8 +316,8 @@ test('Maybe later, an empty key or Escape leaves Brave setup silently', async ()
 			else await reply(c, id, 'key', '  ')
 		}
 		await reply(c, id, 'toolCards', 'short')
-		await reply(c, id, 'theme', 'hal')
-		await reply(c, id, 'language', '')
+		await reply(c, id, 'language', '', 'customize')
+		await reply(c, id, 'customize', 'No')
 		await until(() => c.of('turn-end').some((e) => e.status === 'completed'))
 		expect(texts(c.views.get(id)!).join('\n')).not.toContain('run /intro again to set up Brave Search')
 		// Login was skipped: the close points to /login.
@@ -330,9 +336,9 @@ test('/intro switches a tab back to hal/intro and asks for a name directly', asy
 	expect(sessions.open(id).model).toBe('hal/intro')
 	await reply(c, id, 'name', '', 'login')
 	await reply(c, id, 'login', 'Skip', 'toolCards')
-	await reply(c, id, 'toolCards', 'short', 'theme')
-	await reply(c, id, 'theme', 'hal', 'language')
-	await reply(c, id, 'language', '')
+	await reply(c, id, 'toolCards', 'short', 'language')
+	await reply(c, id, 'language', '', 'customize')
+	await reply(c, id, 'customize', 'No')
 	await until(() => c.of('turn-end').some((e) => e.status === 'completed'))
 	expect(texts(c.views.get(id)!).at(-1)).toContain('/intro')
 	// A rerun offers the saved name.
@@ -345,10 +351,10 @@ test('/intro switches a tab back to hal/intro and asks for a name directly', asy
 	profile.save({ 'Language and tone': 'Terse' })
 	await reply(c, id, 'name', '', 'login')
 	await reply(c, id, 'login', 'Skip', 'toolCards')
-	await reply(c, id, 'toolCards', 'short', 'theme')
-	await reply(c, id, 'theme', 'hal', 'language')
+	await reply(c, id, 'toolCards', 'short', 'language')
 	expect(field(c, id)).toMatchObject({ initial: 'Terse' })
 	c.conn.send({ type: 'pause', sessionId: id })
+	await reply(c, id, 'customize', 'No')
 	await until(() => c.of('turn-end').filter((e) => e.status === 'completed').length === 2)
 	expect(profile.text()).toBe(
 		'<!-- This is a .gitignored file for any personal preferences, appended to system prompt. -->\n# User\n\nLanguage and tone: Terse\n',

@@ -131,7 +131,6 @@ const closing = "You're all set."
 const restart = 'Starting the intro.'
 const hasAgy = (): boolean =>
 	Boolean(Object.hasOwn(provider.state.providers, 'agy') && provider.state.providers.agy?.available?.())
-const subscriptionsPrefix = 'Hal works with your Claude,'
 const subscriptions = (): string =>
 	hasAgy()
 		? 'Hal works with your Claude, ChatGPT, OpenCode Go and Antigravity (agy) subscriptions: /login signs in. API keys work too, in environment variables or through /login.'
@@ -341,7 +340,9 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 	let chosen = answered(run, 'model')
 	if ((options.size || loggedIn.names.length) && chosen === undefined)
 		return reply({
-			say: `${loggedIn.names.length ? `Available logins: ${loggedIn.names.join(', ')}.` : 'Ollama runs models on this computer.'}${said(run, subscriptionsPrefix) ? '' : ` ${subscriptions()}`}`,
+			say: loggedIn.names.length
+				? `Signed in to ${loggedIn.names.join(', ')}.\n\nLater, you can use /login to add other providers or more accounts with the same provider. Hal can switch accounts automatically when you reach a usage limit.`
+				: 'Ollama runs models on this computer.',
 			ask: introAccounts.question(options),
 		})
 	let model = introAccounts.selected(options, chosen)
@@ -409,33 +410,6 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 		for (let [kind, v] of picked) config.state.data![card.setting(kind)] = v
 		liveFiles.save(config.state.data!)
 	}
-	// The theme (task 4c1): the answer writes plugins/theme.ts, which the
-	// plugin loader applies at once; a rerun starts from the active one,
-	// a first run from hal. Only the answer itself selects, so a later
-	// /theme is not undone.
-	let current = theme.active()
-	let initial = current.name === theme.none ? 'hal' : (current.name ?? '')
-	if (answered(run, 'theme') === undefined)
-		return reply({
-			ask: {
-				text: 'Which color theme? (/theme changes it later)',
-				fields: [
-					{
-						type: 'choice',
-						name: 'theme',
-						options: theme.names(),
-						initial: Math.max(0, theme.names().indexOf(initial)),
-						preview: 'theme',
-					},
-				],
-			},
-		})
-	if (answers?.theme && answers.theme !== current.name) {
-		let refused = theme.select(answers.theme)
-		if (refused) say.push(refused)
-	}
-	// Language comes last: the scripted intro can't switch language
-	// mid-way, so asking earlier would promise what it can't do.
 	let language = answered(run, 'language')
 	if (language === undefined)
 		return reply({
@@ -444,44 +418,70 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 				fields: [{ type: 'text', name: 'language', placeholder: intro.languages(), ...known('Language and tone') }],
 			},
 		})
-	store('Language and tone', 'language')
-	return reply({
+	let customize = answered(run, 'customize')
+	if (customize === undefined) {
+		store('Language and tone', 'language')
+		return reply({
+			ask: {
+				text: 'Would you like to customize the colors before we get started?',
+				fields: [{ type: 'choice', name: 'customize', options: ['Yes', 'No'], initial: 1 }],
+			},
+		})
+	}
+	if (customize === 'Yes') {
+		let current = theme.active()
+		let names = theme.names().filter((name) => name !== theme.none)
+		let initial = current.name === theme.none ? 'hal' : (current.name ?? '')
+		if (answered(run, 'theme') === undefined)
+			return reply({
+				ask: {
+					text: 'Which color theme would you like? You can change it later with /theme.',
+					fields: [
+						{
+							type: 'choice',
+							name: 'theme',
+							options: names,
+							initial: Math.max(0, names.indexOf(initial)),
+							preview: 'theme',
+						},
+					],
+				},
+			})
+		if (answers?.theme && answers.theme !== current.name) {
+			let refused = theme.select(answers.theme)
+			if (refused) say.push(refused)
+		}
+	}
+	say.push(`${closing} A few tips:
+
+Escape pauses a turn. ${sendKeys.name('queue')} queues a message for later.
+
+Press Ctrl-C to quit (or Ctrl-R to reload if you're hacking on Hal itself).
+
+/help lists commands. /keys lists keyboard shortcuts. /intro runs this guide again.
+
+The web client is at ${settings.webUrl()}. /auth gives you the login code.`)
+	if (!loggedIn.stored) say.push('Use /login to sign in with a subscription or add an API key.')
+	if (!model)
+		return reply({ say: 'Try "Start ELIZA" or "tic-tac-toe". To choose a model later, press Ctrl-M or type /model.' })
+	let label = models.names([model])[model] ?? chosen ?? model
+	return {
+		stream: handoff(say.join('\n\n'), label),
 		after: () => {
-			if (!model) return
 			config.init()
 			config.state.data!.model = model
 			liveFiles.save(config.state.data!)
 			if (sessionId) slash.change(sessionId, { model })
 		},
-		say: `${closing} A few tips:
-
-Escape pauses a turn; ${sendKeys.name('queue')} queues a message for later.
-
-/help lists commands and /keys lists shortcuts; /intro runs this guide again.
-
-The web client is at ${settings.webUrl()} — /auth gives the one-time login code.
-
-Ctrl-C to quit.
-
-${next(model, chosen, loggedIn)}`,
-	})
+	}
 }
 
-// What the user can do now: which model answers, and how to sign in.
-function next(
-	model: string | undefined,
-	chosen: string | undefined,
-	loggedIn: ReturnType<typeof introAccounts.accounts>,
-): string {
-	let now = model
-		? `This tab now uses ${chosen}, also the default for new tabs.`
-		: 'Try "Start ELIZA" or "tic-tac-toe". To choose a model later, press Ctrl-M or type /model.'
-	// Not signed in (environment keys aside): the close always says how.
-	if (!loggedIn.stored)
-		now += hasAgy()
-			? "\n\nYou're not signed in: /login signs in with your Claude, ChatGPT, OpenCode Go or Antigravity (agy) subscription, or adds an API key."
-			: "\n\nYou're not signed in: /login signs in with your Claude, ChatGPT or OpenCode Go subscription, or adds an API key."
-	return now
+async function* handoff(tips: string, label: string): AsyncGenerator<StreamEvent> {
+	yield* synthetic.typed(tips)
+	await Bun.sleep(7.5 * synthetic.pauseMs)
+	yield { type: 'text', text: '\n\nNow, ' }
+	yield* synthetic.typed(`I'll hand this session over to ${label}.\n\nWhat would you like to do next?`)
+	yield { type: 'done', reason: 'end' }
 }
 
 export const intro = { languages, restart, run, answered }

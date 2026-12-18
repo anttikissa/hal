@@ -190,6 +190,7 @@ browserTest(
 			from: { command: 'example', args: '' },
 		})
 		history.append(id, { type: 'answer', question: 'answered', answers: { answer: 'Yes' } })
+		history.append(id, { type: 'output', text: 'Signed in to Claude.' })
 		history.append(id, { type: 'turn_end', status: 'paused', usage: {} })
 		history.append(id, {
 			type: 'question',
@@ -217,6 +218,16 @@ browserTest(
 						`document.querySelectorAll('.Card > .CardHeader .stamp.mark[aria-expanded="${!open}"]').forEach(b => b.click())`,
 					)
 					await b.evaluate(`new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))`)
+					expect(
+						await b.evaluate(`(() => {
+                        let c = [...document.querySelectorAll('.Card.output')].find(el=>el.textContent.includes('Signed in to Claude.'))
+                        let h = c.querySelector('.stamp'), range = document.createRange()
+                        range.selectNodeContents(h)
+                        let top = range.getBoundingClientRect().top
+                        range.selectNodeContents(c.querySelector('.Markdown > div > span'))
+                        return Math.abs(range.getBoundingClientRect().top - top) < 1
+                    })()`),
+					).toBe(true)
 					let geometry = await b.evaluate(
 						`Array.from(document.querySelectorAll('.Transcript .rows > .Card, .Transcript .rows > .Question'), c => { let h = c.querySelector('.CardHeader'), stamp = h.querySelector('.stamp'); return { headers:c.querySelectorAll('.CardHeader').length, x:stamp.getBoundingClientRect().left, triangle:/[▸▾▶▼]/.test(h.textContent), overflow:c.scrollWidth > c.clientWidth, sticky:getComputedStyle(h.classList.contains('inline') ? stamp : h).position === 'sticky', tall:c.matches('[data-tall]') }; })`,
 					)

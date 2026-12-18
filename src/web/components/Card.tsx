@@ -304,8 +304,20 @@ export function Card(props: {
 	let queued = createMemo(() => props.row.note !== undefined)
 	let changes = createMemo(() => (isChange() ? promptChanges.rows(props.row.item) : []))
 	let unstamp = (text: string) => (time() && text.startsWith(time()!) ? text.slice(time()!.length).trimStart() : text)
+	let response = () => {
+		let item = props.row.item
+		return (
+			item.type === 'output' &&
+			!item.error &&
+			!item.notice &&
+			!item.change &&
+			!item.commit &&
+			!item.text.trimEnd().includes('\n')
+		)
+	}
 	let oneRow = createMemo(
 		() =>
+			response() ||
 			['turn-end', 'divider'].includes(props.row.item.type) ||
 			(props.row.item.type === 'command' && props.row.item.from === undefined && props.row.item.output === undefined),
 	)
@@ -323,6 +335,8 @@ export function Card(props: {
 					</Show>
 				</>
 			)
+		if (response())
+			return <span style={{ display: 'inline-block', 'max-width': '100%', 'vertical-align': 'top' }}>{markdown()}</span>
 		if (oneRow()) return <LinkedText parts={hrefs.urlParts(unstamp(text()))} />
 		if (closable())
 			return (

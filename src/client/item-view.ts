@@ -386,6 +386,9 @@ function itemLines(
 				return fold === 'short'
 					? blockView.short(body, width, false, itemView.itemStyle(item), settings.shortRows())
 					: body
+			let time = titles.time(item.ts)
+			if (time && !item.error && body.length === 1 && strings.visLen(body[0]!) + time.length + 1 <= hw)
+				return [`${ansi.heading(time, itemView.itemStyle(item))} ${body[0]}`]
 			return itemView.headed(item, body, width, undefined, false)
 		}
 		// One row: the text centered in a rule across the width.

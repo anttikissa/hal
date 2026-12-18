@@ -1,0 +1,7 @@
+{
+	title: 'Fit short command responses beside their timestamps',
+	spec: 'On both clients ordinary single-line command output shares the timestamp row when it fits alongside the block reference. Preserve longer output, formatting, links and specialized headers.',
+	status: 'done',
+	needs: [],
+	foldInto: ['4v']
+}
