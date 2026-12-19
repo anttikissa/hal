@@ -1,5 +1,5 @@
 {
-	version: 94,
+	version: 95,
 	changes: [
 		{
 			version: 2,
@@ -1813,6 +1813,16 @@
 					target: 'client/theme-palette.palette',
 					description: 'Takes base values (background, vividness, reply, user, read, write, message, neutral) instead of seven colors',
 					port: 'Pass background for screen, write for bash, message for accent; drop edit and cardBackgrounds'
+				}
+			]
+		},
+		{
+			version: 95,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'client/theme-palette.Palette',
+					description: 'Adds optional field error'
 				}
 			]
 		}

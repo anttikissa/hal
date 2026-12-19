@@ -23,6 +23,8 @@ export type Palette = {
 	write: Color
 	// Messages between sessions.
 	message: Color
+	// Hue of error text; red (29) when unset.
+	error?: number
 	// Chroma of the grays (questions, status, hints), in the background's
 	// hue; 0 keeps them gray.
 	neutral?: number
@@ -68,7 +70,7 @@ export function palette(p: Palette): Look {
 		fork: () => card(p.write),
 		info: () => notice([0.74, r[1] * 0.35, r[2]], r[1] * 0.15),
 		// Errors: a more vivid red than the shared one, so they stand out.
-		error: () => notice([0.71, 0.22, 29], p.vividness * 0.45),
+		error: () => notice([0.71, 0.22, p.error ?? 29], p.vividness * 0.45),
 		warning: () => notice(colors.yellow, p.vividness * 0.3),
 		tab: (base) => ({ ...base(), activeFg: text(p.read), jobsFg: text(p.write) }),
 		help: (base) => ({ ...base(), update: r }),
@@ -91,15 +93,18 @@ export function palette(p: Palette): Look {
 		toolRead: () => card(p.read),
 		toolBash: () => card(p.write),
 	}
-	// Tint every gray in every style.
+	// Tint every built-in gray; the theme's own colors (its background)
+	// stay as given.
 	const neutral = p.neutral
 	if (neutral) {
-		const tinted = (c: unknown) => (Array.isArray(c) && c[1] < 0.005 ? [c[0], neutral, p.background[2]] : c)
+		const tinted = (s: Style): Style =>
+			Object.fromEntries(
+				Object.entries(s).map(([k, c]) => [k, Array.isArray(c) && c[1] < 0.005 ? [c[0], neutral, p.background[2]] : c]),
+			)
 		for (const [key, value] of Object.entries(colors)) {
 			if (typeof value !== 'function' || (DERIVED as readonly string[]).includes(key)) continue
 			const own = (look as any)[key]
-			;(look as any)[key] = (base: () => Style) =>
-				Object.fromEntries(Object.entries(own ? own(base) : base()).map(([k, c]) => [k, tinted(c)]))
+			;(look as any)[key] = (base: () => Style) => (own ? own(() => tinted(base())) : tinted(base()))
 		}
 	}
 	return look
