@@ -226,6 +226,7 @@ test('intro resumes through profile, save and a native-search model without Brav
 	).toEqual(['tool', 'tool-result', 'thinking'])
 	expect(field(c, id)).toMatchObject({ inline: true, cards: 'tool' })
 	await reply(c, id, 'toolCards', 'long', 'language')
+	expect(texts(c.views.get(id)!).at(-1)).toContain('cardVerbosityShortRows')
 	expect(readFileSync(paths.configFile(), 'utf8')).toContain('long')
 	await reply(c, id, 'language', 'US English', 'customize')
 	expect(field(c, id)).toMatchObject({ initial: 1 })
@@ -240,6 +241,11 @@ test('intro resumes through profile, save and a native-search model without Brav
 	)
 	expect(readFileSync(`${home}/plugins/theme.ts`, 'utf8')).toContain("themes/wopr.ts'")
 	expect(texts(c.views.get(id)!).at(-1)).toContain('~/.hal/plugins/theme.ts')
+	expect(
+		texts(c.views.get(id)!)
+			.join('\n')
+			.match(/cardVerbosityShortRows/g),
+	).toHaveLength(1)
 	expect(texts(c.views.get(id)!).at(-1)).toEndWith(
 		`Now, I'll hand this session over to ${options[0]}.\n\nWhat would you like to do next?`,
 	)

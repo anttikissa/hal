@@ -12,6 +12,8 @@ import { toolPresentation, type ToolPresentation as Presentation } from '../../c
 import { folds } from '../folds.ts'
 import type { Row } from '../transcript-rows.ts'
 import type { Shown } from '../view.ts'
+import { hrefs } from '../hrefs.ts'
+import { LinkedText } from './LinkedText.tsx'
 import { CardHeader } from './CardHeader.tsx'
 import { Disclosure } from './Disclosure.tsx'
 import { SubCalls } from './SubCalls.tsx'
@@ -105,10 +107,17 @@ export function ToolBody(props: {
 		// The call once (task 8t), then its output: the result, or what
 		// has streamed so far.
 		let out = props.result?.text ?? item.partial?.replace(/\n$/, '')
+		if (item.name === 'send' && props.row.result && toolDetails.confirmation(props.row.result)) out = ''
 		return (
 			<>
 				<Show when={props.presentationError}>{(error) => <div class="error">{error()}</div>}</Show>
-				{command}
+				{item.name === 'send' ? (
+					<div>
+						<LinkedText parts={hrefs.links(props.call.join('\n'))} />
+					</div>
+				) : (
+					command
+				)}
 				{out ? resultSection(<span class={props.failed ? 'result-text error' : 'result-text'}>{out}</span>) : ''}
 			</>
 		)

@@ -1,5 +1,5 @@
 {
-	version: 92,
+	version: 93,
 	changes: [
 		{
 			version: 2,
@@ -1792,6 +1792,16 @@
 					target: 'common/blocks.ReplayBlock',
 					description: 'Now includes HostedToolBlock',
 					port: 'Skip blocks with type hosted_tool'
+				}
+			]
+		},
+		{
+			version: 93,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'common/tool-details.toolDetails.headline',
+					description: 'Optional expanded flag omits the SEND preview in To titles'
 				}
 			]
 		}

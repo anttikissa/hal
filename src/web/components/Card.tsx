@@ -178,8 +178,7 @@ export function Card(props: {
 	let presentationError = () =>
 		props.row.result?.presentationError ??
 		(props.row.item.type === 'tool' ? props.row.item.presentationError : undefined)
-	// An open message without a summary is headed by its sender, as in
-	// the terminal; its text then shows once, in the body.
+	// Open unsummarized messages show their text only in the body.
 	let headsWho = () => props.row.item.type === 'prompt' && !props.row.item.summary && expanded()
 	let head = () => {
 		let item = props.row.item
@@ -200,7 +199,9 @@ export function Card(props: {
 		if (item.type === 'output' && item.commit) return `${titles.who(item)} ${firstLine()}`
 		if (item.type === 'question') return forms.title(item.form)
 		if (item.type !== 'tool') return lines()[0]
-		return presentation()?.title ?? toolDetails.headline(item.name, item.input, props.row.result?.output).text
+		return (
+			presentation()?.title ?? toolDetails.headline(item.name, item.input, props.row.result?.output, expanded()).text
+		)
 	}
 	// A wait links what it waits for (task zd8).
 	let waitParts = () => {

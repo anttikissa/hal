@@ -403,7 +403,7 @@ function show(item: ItemShown, full = false, bash = false, presentation?: ToolPr
 						: p?.readOnly !== undefined
 							? `tool-${p.readOnly ? 'read' : 'bash'}`
 							: `tool-${item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`
-			let kind = `tool ${look}`
+			let kind = look === 'tool-send' ? 'message' : `tool ${look}`
 			return { kind, text: toolDetails.headline(item.name, item.input).text }
 		}
 		case 'tool-result': {

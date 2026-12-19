@@ -67,7 +67,11 @@ test('theme preview keeps normal transcript indentation, ids, command and result
 		}
 	if (!ansi.mono()) expect(f.lines[1]).toContain('48;2;0;0;0m')
 	for (let caption of Object.values(themeSamples.captions)) expect(strip(actual.join('\n'))).toContain(caption)
-	expect(strip(actual.join('\n'))).toContain('Roger. Check the ducts.')
+	let rows = actual.map((l) => strip(l).trim())
+	let to = rows.findIndex((l) => l.includes('To Engineering (tab 3)  ←'))
+	expect(to).toBeGreaterThan(0)
+	expect(rows.slice(to + 1, to + 3)).toEqual(['', 'Roger. Check the ducts.'])
+	expect(rows.join('\n')).not.toContain('Sent to')
 	expect(actual.join('')).not.toContain('\x1b]8;')
 	expect(strip(f.lines[f.cursor!.row]!)).toContain('hal')
 })

@@ -57,8 +57,8 @@ let oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
 // an icon; `key` and `keys` name the arguments shown, which lines() then
 // leaves out.
 type Headline = { text: string; mark?: string; key?: string; keys?: string[] }
-function headline(name: string, input: Record<string, unknown>, output?: string): Headline {
-	let head = titled(name, input, output)
+function headline(name: string, input: Record<string, unknown>, output?: string, expanded = false): Headline {
+	let head = titled(name, input, output, expanded)
 	let tool = name
 	if (name === 'tool')
 		try {
@@ -68,7 +68,7 @@ function headline(name: string, input: Record<string, unknown>, output?: string)
 	return { ...head, text: home.short(head.text), ...(mark ? { mark } : {}) }
 }
 
-function titled(name: string, input: Record<string, unknown>, output?: string): Headline {
+function titled(name: string, input: Record<string, unknown>, output?: string, expanded = false): Headline {
 	let str = (k: string) => (typeof input[k] === 'string' && oneLine(input[k] as string)) || undefined
 	// [tab, id] of each session the result names (tabs.label).
 	let ids = (re: RegExp) => [...(output ?? '').matchAll(re)].map((m) => [m[1], m[2]!] as const)
@@ -101,7 +101,9 @@ function titled(name: string, input: Record<string, unknown>, output?: string): 
 		case 'send': {
 			let to = str('to')
 			if (!to) break
-			let sent = output?.match(/^(?:Sent to|Queued in|Waiting in|Interrupted) (.+?)(?=: it |$)/)?.[1]
+			let sent = output?.match(
+				/^(?:Sent to|Queued in|Waiting in|Interrupted) (.+?)(?=: (?:it |the user closed )|$)/,
+			)?.[1]
 			let [first, sid] = sent?.split(' · ') ?? []
 			let target = sent
 				? /^tab \d+$/.test(first!) && sid
@@ -111,9 +113,9 @@ function titled(name: string, input: Record<string, unknown>, output?: string): 
 					? `tab ${to}`
 					: to
 			let command = typeof input.text === 'string' && /^\s*\//.test(input.text) ? str('text') : undefined
-			let preview = str('description') || (typeof input.text === 'string' ? titles.preview(input.text) : undefined)
+			let preview = !expanded && (str('description') || (typeof input.text === 'string' && titles.preview(input.text)))
 			return {
-				text: marked(`${target}${command ? ` ${command}` : ''}${preview && preview !== command ? `: ${preview}` : ''}`),
+				text: `To ${target}${command ? ` ${command}` : ''}${preview && preview !== command ? `: ${preview}` : ''}`,
 				keys: ['to', 'description', ...(command ? ['text'] : [])],
 			}
 		}
@@ -249,6 +251,14 @@ function titled(name: string, input: Record<string, unknown>, output?: string): 
 	if (str('description')) return { text: marked(str('description')!), key: 'description' }
 	let first = Object.entries(input).find(([, v]) => typeof v === 'string' && oneLine(v))
 	return first ? { text: marked(oneLine(first[1] as string)), key: first[0] } : { text: name }
+}
+
+function confirmation(result: { output: string; isError?: boolean; interrupted?: string }): boolean {
+	return (
+		!result.isError &&
+		!result.interrupted &&
+		/^Sent to (?:[^:\n]+|.+: it (?:started a turn|reads this before its next request))$/.test(result.output)
+	)
 }
 
 function lines(name: string, input: Record<string, unknown>): string[] {
@@ -395,4 +405,16 @@ function waiting(
 	return parts
 }
 
-export const toolDetails = { look, fullCommand, value, headline, lines, unsafe, limit, readOnly, harmless, waiting }
+export const toolDetails = {
+	look,
+	fullCommand,
+	value,
+	headline,
+	confirmation,
+	lines,
+	unsafe,
+	limit,
+	readOnly,
+	harmless,
+	waiting,
+}

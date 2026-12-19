@@ -52,8 +52,13 @@ function items(ts?: string): Item[] {
 			name: 'send',
 			input: { to: '3', description: 'Check the ducts', text: 'Roger. Check the ducts.' },
 		},
-		{ key: '9', ts, type: 'tool-result', id: 'reply', output: 'Sent to tab 3 · Engineering' },
-		{ key: '10', ts, type: 'text', text: "Good news. It's a cat.\n\nBad news. Nobody brought a cat." },
+		{ key: '9', ts, type: 'tool-result', id: 'reply', output: 'Sent to tab 3 · Engineering: it started a turn' },
+		{
+			key: '10',
+			ts,
+			type: 'text',
+			text: "Good news. It's a cat.\n\nBad news. Nobody brought a cat.\n\n...anyway, we were picking a color theme?",
+		},
 	]
 }
 

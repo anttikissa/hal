@@ -1,6 +1,6 @@
 {
 	title: 'Match incoming and outgoing message colors',
-	spec: 'Incoming messages and outgoing SEND cards use the same pink message palette in web and terminal, open or closed. SEND result bodies retain that card background and the normal output foreground derivation; failures stay red. Other tools remain purple. Title brightness is unchanged. This replaces hfm outgoing purple with pink and restores a single color role for inter-tab talk.',
+	spec: 'Incoming messages and outgoing SEND cards use the same pink message palette in web and terminal, open or closed. SEND result bodies retain that card background and the normal output foreground derivation; failures stay red. Other tools remain purple. Title brightness is unchanged. This replaces hfm outgoing purple with pink and restores a single color role for inter-tab talk. In every theme, expanded SEND messages match incoming messages in both clients: To session (tab N), a normal message gap and the full message in the message foreground, never the muted tool command style. This replaces the lowercase tool title for SEND. Keep compact previews and explicit slash commands. Suppress only attached routine delivery confirmations. Keep errors, queued, waiting and interrupted outcomes and standalone results visible. Preserve references, folding and stored results.',
 	status: 'done',
 	needs: ['hfm'],
 	foldInto: ['hfm']

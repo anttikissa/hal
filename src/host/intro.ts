@@ -394,7 +394,7 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 		return {
 			stream: thinking(),
 			ask: {
-				text: 'How verbose do you like your output? (/config changes it later)',
+				text: 'How verbose do you like your output?',
 				fields: [row('toolCards', 'Tool', 'tool'), row('thinkingCards', 'Thinking', 'thinking')],
 			},
 		}
@@ -410,6 +410,10 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 		for (let [kind, v] of picked) config.state.data![card.setting(kind)] = v
 		liveFiles.save(config.state.data!)
 	}
+	if (answers?.toolCards)
+		say.push(
+			'You can change these settings later with /config. Short terminal cards show three rows by default, including the title. Change cardVerbosityShortRows to show more or fewer rows.',
+		)
 	let language = answered(run, 'language')
 	if (language === undefined)
 		return reply({
@@ -435,7 +439,7 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 		if (answered(run, 'theme') === undefined)
 			return reply({
 				ask: {
-					text: 'Which color theme would you like? You can change it later with /theme.',
+					text: 'Which color theme would you like? Examples of actual entries:',
 					fields: [
 						{
 							type: 'choice',

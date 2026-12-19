@@ -27,7 +27,7 @@ function titleText(item: Item & { type: 'tool' }, look: Look): string {
 		: ansi.clean(
 				look.result?.presentation?.title ??
 					item.presentation?.title ??
-					toolDetails.headline(item.name, item.input, look.result?.output).text,
+					toolDetails.headline(item.name, item.input, look.result?.output, look.fold === 'long').text,
 			)
 	return prefix + title
 }
@@ -60,7 +60,7 @@ function call(item: Item & { type: 'tool' }, width: number, fold: Verbosity, loo
 		: ansi.clean(
 				look.result?.presentation?.title ??
 					item.presentation?.title ??
-					toolDetails.headline(item.name, item.input, look.result?.output).text,
+					toolDetails.headline(item.name, item.input, look.result?.output, fold === 'long').text,
 			)
 	let style = itemView.toolStyle(
 		toolDetails.look(item, look.result?.presentation),
@@ -82,6 +82,12 @@ function call(item: Item & { type: 'tool' }, width: number, fold: Verbosity, loo
 		let partial = item.partial?.replace(/\n$/, '')
 		if (partial && look.streamRows !== undefined) partial = partial.split('\n').slice(-look.streamRows).join('\n')
 		let details = toolDetails.lines(item.name, item.input)
+		if (item.name === 'send' && details.length)
+			return [
+				...rows.map((row) => ansi.heading(row, style)),
+				'',
+				...ansi.wrap(ansi.clean(details.join('\n')), width).map(ansi.links),
+			]
 		if (
 			bash &&
 			!(typeof item.input.description === 'string' && item.input.description.trim()) &&
@@ -141,6 +147,7 @@ function result(
 	call: string | undefined,
 	tool: string | undefined,
 ): string[] {
+	if (tool === 'send' && toolDetails.confirmation(item)) return []
 	// A canceled call's note to the model: the title says "(canceled)".
 	let out =
 		item.interrupted === 'canceled'

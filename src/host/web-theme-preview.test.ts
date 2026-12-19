@@ -64,7 +64,13 @@ browserTest(
 			expect(
 				await b.evaluate(`${cards}.map(c=>getComputedStyle(c.querySelector('.CardHeader .label'),'::after').content)`),
 			).toEqual(Object.values(themeSamples.captions).map((c) => `"  ${c}"`))
-			expect(await b.evaluate(`${cards}[5].innerText`)).toContain('Roger. Check the ducts.')
+			expect(await b.evaluate(`${cards}[5].querySelector('.label').textContent`)).toBe('To Engineering (tab 3)')
+			expect(await b.evaluate(`${cards}[5].querySelector('.content').innerText`)).toBe('Roger. Check the ducts.')
+			expect(
+				await b.evaluate(
+					`${cards}.slice(4,6).every(c=>getComputedStyle(c.querySelector('.content').firstElementChild).color===getComputedStyle(${cards}[4]).color)`,
+				),
+			).toBe(true)
 			let text = await b.evaluate(`${cards}[3].innerText`)
 			expect(text).toContain('thermal-scan --save thermal-scan.png')
 			expect(text).toContain('Seven heat signatures detected.')
