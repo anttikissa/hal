@@ -41,7 +41,7 @@ export function palette(p: Palette): Look {
 		fg,
 		bg: [cardL, chroma, fg[2]],
 		code: [Math.min(0.95, fg[0] + 0.08), fg[1] * 0.8, fg[2]],
-		linkBg: [cardL + 0.07, chroma * 1.2, fg[2]],
+		linkBg: [cardL + 0.05, chroma * 1.2, fg[2]],
 	})
 	const r = text(p.reply)
 	const look: Look = {
@@ -67,7 +67,8 @@ export function palette(p: Palette): Look {
 		message: () => card(p.message),
 		fork: () => card(p.write),
 		info: () => notice([0.74, r[1] * 0.35, r[2]], r[1] * 0.15),
-		error: () => notice(colors.red, p.vividness * 0.45),
+		// Errors: a more vivid red than the shared one, so they stand out.
+		error: () => notice([0.71, 0.22, 29], p.vividness * 0.45),
 		warning: () => notice(colors.yellow, p.vividness * 0.3),
 		tab: (base) => ({ ...base(), activeFg: text(p.read), jobsFg: text(p.write) }),
 		help: (base) => ({ ...base(), update: r }),
