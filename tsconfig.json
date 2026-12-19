@@ -1,5 +1,7 @@
 {
-	"exclude": ["node_modules", "tasks", "sessions", "state", "benchmarks"],
+	"files": ["plugins/example-plugin.ts"],
+	"include": ["**/*"],
+	"exclude": ["node_modules", "tasks", "sessions", "state", "benchmarks", "plugins"],
 	"compilerOptions": {
 		"lib": ["ESNext"],
 		"target": "ESNext",
