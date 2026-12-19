@@ -130,7 +130,7 @@ function itemRows(
 	look: Look = {},
 	caption?: string,
 ): string[] {
-	let style = look.style ?? itemView.itemStyle(item, tool)
+	let style = look.style ?? itemView.itemStyle(item, tool, look.result)
 	if (item.type === 'prompt' && bashResult.background(item))
 		status = toolView.status(bashResult.exit(item.text), undefined, style)
 	// Apart from its call, a result shows its status and its call's id.

@@ -2,6 +2,9 @@
 	title: 'Trust read-only BASH and EVAL until a child contradicts the declaration',
 	spec: 'BASH and EVAL accept readOnly: true as a promise of no side effects on any repetition. Teach it in HELP and the prompt. Parallelize declared reads including nested bash and tools.eval (leave JavaScript eval alone). Serialize effectful siblings. An undeclared BASH or nested EVAL, declared file edits, observed commits or any non-read tool revoke the promise up the entire Hal call chain immediately. Finish execution and append a corrective note naming the contradiction to the visible result and model input. Both clients use the same classification as history and prompt editing: declared reads start green, undeclared BASH purple, undeclared EVAL neutral until its first child, green for only reads, otherwise purple. Never turn purple back to green. Finalize unclassified execution as effectful. Use theme colors. Preserve approvals and cancellation.',
 	status: 'done',
+	notes: [
+		'Invariant: a terminal tool card computes one resolved style (toolView.cardStyle) shared by its header, attached result body (toolView.resultStyle), sub-call rows, and high-water padding so one card never renders in two colors — including hosted_tool eval cards where readOnly lives on presentation rather than top-level result.readOnly. Live eval readOnly never reverts from false back to true.'
+	],
 	needs: ['hkf', 'rqq'],
 	foldInto: ['hkf', 'rqq']
 }

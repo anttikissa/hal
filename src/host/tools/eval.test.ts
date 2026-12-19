@@ -123,7 +123,7 @@ return { hasHal: text.includes('hal'), hit: hit.includes('a.txt'), lines: big.tr
 		'bash echo boom; exit 2',
 	])
 	expect(live?.every((c) => c.status === 'done')).toBe(true)
-	expect(res.presentation?.title).toBe('eval test sdk (1 write, 1 edit, 1 read, 1 grep, 2 bash)')
+	expect(res.presentation?.title).toBe('eval test sdk')
 	expect(res.presentation?.readOnly).toBe(false)
 	expect(res.presentation?.calls?.length).toBe(6)
 	expect(res.presentation?.calls?.[0]?.added).toBe(2)
@@ -148,9 +148,16 @@ return { hasHal: text.includes('hal'), hit: hit.includes('a.txt'), lines: big.tr
 		ctx(),
 	)
 	expect(ro.presentation?.readOnly).toBe(true)
-	expect(ro.presentation?.title).toBe('eval read only (1 read)')
+	expect(ro.presentation?.title).toBe('eval read only')
 	expect(ro.presentation?.calls?.[0]?.headline).toBe('read a.txt:1-2')
 	expect(ro.presentation?.blocks.find((b) => b.kind === 'text')?.collapsed).toBe(true)
+
+	// Without a description, the title falls back to sub-call counts.
+	let unnamed = await tools.run(
+		{ type: 'tool_call', id: 'c-unnamed', name: 'eval', input: { code: `return await read('a.txt:1-2')` } },
+		ctx(),
+	)
+	expect(unnamed.presentation?.title).toBe('eval 1 read')
 })
 
 test('codemode gives teaching errors, summarizes completed calls on mid-script error, awaits unawaited calls, and enforces approval', async () => {

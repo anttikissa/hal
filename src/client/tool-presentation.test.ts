@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test'
+import { colors } from '../common/colors.ts'
 import { strings } from '../common/strings.ts'
 import type { Item, Transcript } from '../common/transcript.ts'
+import { transcriptLive } from '../common/transcript-live.ts'
+import { ansi } from './ansi.ts'
 import { frame } from './frame.ts'
 import { plain, view } from './frame-fixture.test.ts'
 import { itemView } from './item-view.ts'
@@ -228,4 +231,120 @@ test('EVAL streams live sub-calls and shows compact sub-call list in short mode'
 	)
 	expect(hosted[0]?.ts).toBe(t0)
 	expect(hosted[1]?.type === 'tool-result' && hosted[1].ms).toBe(6251)
+})
+
+test('EVAL cards keep one background across header and body and flip green to purple live', () => {
+	let origRead = colors.toolRead
+	let origBash = colors.toolBash
+	let origMono = ansi.mono
+	colors.toolRead = () => ({ fg: [0.8, 0.14, 145], bg: [0.22, 0.05, 145] })
+	colors.toolBash = () => ({ fg: [0.8, 0.14, 300], bg: [0.22, 0.05, 300] })
+	ansi.mono = () => false
+	try {
+		let greenBg = ansi.sgr({ bg: colors.toolRead().bg! }).slice(2)
+		let purpleBg = ansi.sgr({ bg: colors.toolBash().bg! }).slice(2)
+		let ts = '2026-12-19T12:12:44.000Z'
+		let { transcript } = require('../common/transcript.ts') as typeof import('../common/transcript.ts')
+		let { toolPresentation } =
+			require('../common/tool-presentation.ts') as typeof import('../common/tool-presentation.ts')
+
+		// hosted_tool read-only EVAL (no top-level result.readOnly): every row uses toolRead's background.
+		let hostedRead = transcript.blockItems(
+			[
+				{
+					type: 'hosted_tool',
+					id: 'h1',
+					name: 'eval',
+					input: { code: '...', readOnly: true },
+					output: 'ok',
+					presentation: {
+						title: 'eval Read config',
+						calls: [
+							{ id: 's1', ts, name: 'read', headline: 'read a.ts:1-20', status: 'done' },
+							{ id: 's2', ts, name: 'read', headline: 'read b.ts:1-20', status: 'done' },
+						],
+						blocks: [{ kind: 'code', label: 'Code', collapsed: true, text: '...' }],
+						readOnly: true,
+					},
+				},
+			],
+			[30],
+			0,
+			{ ts: [ts] },
+		)
+		let v = view([])
+		v.transcript!.items = hostedRead
+		let hostedFrame = frame.build(v, 80)
+		let cardRows = hostedFrame.lines.slice(0, hostedFrame.history)
+		expect(cardRows.length).toBeGreaterThanOrEqual(4)
+		for (let row of cardRows) {
+			expect(row).toContain(greenBg)
+			expect(row).not.toContain(purpleBg)
+		}
+
+		// Live EVAL starts green on first read, flips the entire card to purple on a side-effectful call, and stays purple.
+		let liveTranscript: Transcript = {
+			meta: { id: 's', cwd: '/', model: 'm', createdAt: '' },
+			state: { type: 'running', phase: 'tools' },
+			inbox: [],
+			items: [
+				{
+					type: 'tool',
+					id: 'ev-live',
+					name: 'eval',
+					input: { code: '...', description: 'Check and edit' },
+					presentation: { title: 'eval Check and edit', blocks: [] },
+					key: '31',
+					ts,
+				},
+			],
+		}
+		let chunk1 =
+			toolPresentation.access(true) +
+			toolPresentation.encodeLiveCall({ op: 'start', id: 'c1', ts, name: 'read', headline: 'read a.ts' })
+		liveTranscript = transcriptLive.fold(liveTranscript, {
+			type: 'tool-output',
+			sessionId: 's',
+			id: 'ev-live',
+			at: 0,
+			chunk: chunk1,
+		})!
+		let greenFrame = frame.build({ transcript: liveTranscript, prompt: { text: '', cursor: 0 } }, 80)
+		let greenCard = greenFrame.lines.slice(0, greenFrame.history)
+		expect(greenCard.map(Bun.stripANSI).join('\n')).toContain('read a.ts')
+		for (let row of greenCard) {
+			expect(row).toContain(greenBg)
+			expect(row).not.toContain(purpleBg)
+		}
+
+		let chunk2 =
+			toolPresentation.access(false) +
+			toolPresentation.encodeLiveCall({ op: 'start', id: 'c2', ts, name: 'edit', headline: 'edit a.ts' })
+		liveTranscript = transcriptLive.fold(liveTranscript, {
+			type: 'tool-output',
+			sessionId: 's',
+			id: 'ev-live',
+			at: chunk1.length,
+			chunk: chunk2,
+		})!
+		// Even a stray read-only chunk afterward never flips purple back to green.
+		liveTranscript = transcriptLive.fold(liveTranscript, {
+			type: 'tool-output',
+			sessionId: 's',
+			id: 'ev-live',
+			at: chunk1.length + chunk2.length,
+			chunk: toolPresentation.access(true),
+		})!
+		let purpleFrame = frame.build({ transcript: liveTranscript, prompt: { text: '', cursor: 0 } }, 80)
+		let purpleCard = purpleFrame.lines.slice(0, purpleFrame.history)
+		expect(purpleCard.map(Bun.stripANSI).join('\n')).toContain('edit a.ts')
+		for (let row of purpleCard) {
+			expect(row).toContain(purpleBg)
+			expect(row).not.toContain(greenBg)
+		}
+	} finally {
+		colors.toolRead = origRead
+		colors.toolBash = origBash
+		ansi.mono = origMono
+	}
 })

@@ -38,6 +38,7 @@ function describe(tool: Tool<unknown>, sessionId: string): string {
 	if (tool.name === 'eval') {
 		return [
 			'Run async JavaScript/TypeScript in a child process (Hal codemode). Put code in `code` (no !!START/!!END markers).',
+			'Pass `description`: a short purpose starting with a verb (e.g. "Find eval card bug") shown as the card title.',
 			'Every allowed Hal tool is an async function in scope (also on tools.* and functions.*), returning text:',
 			"  read('dir')  read('a.ts:1-80')  read('a.ts', 'b.ts')  edit(path, old, next)  edit([{ path, old, new }])",
 			'  edit({ path, delete: true })  write(path, content)  grep(pattern, { in?, glob?, files? })  bash(cmd, { timeout?, modifies? })',
@@ -101,7 +102,10 @@ async function call(
 	let input = args
 	if ('toolSummary' in args && (!props || !Object.hasOwn(props, 'toolSummary'))) {
 		input = { ...args }
+		let summary = typeof input.toolSummary === 'string' ? input.toolSummary.trim() : ''
 		delete input.toolSummary
+		if (summary && name === 'eval' && !(typeof input.description === 'string' && input.description.trim()))
+			input.description = summary
 	}
 	let meta = sessions.open(sessionId)
 	let startedAt = new Date().toISOString()

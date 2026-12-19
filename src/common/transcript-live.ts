@@ -87,7 +87,9 @@ function fold(t: Transcript | undefined, event: Event): Transcript | undefined {
 			changed = true
 			return {
 				...item,
-				...(item.name === 'eval' && { readOnly: toolPresentation.liveAccess(event.chunk) ?? item.readOnly }),
+				...(item.name === 'eval' && {
+					readOnly: item.readOnly === false ? false : (toolPresentation.liveAccess(event.chunk) ?? item.readOnly),
+				}),
 				partial: grown.output,
 				...(grown.from && { partialFrom: grown.from }),
 			}

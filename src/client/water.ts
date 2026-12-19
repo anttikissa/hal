@@ -16,6 +16,7 @@ function high(
 	cols: number,
 	session: string | undefined,
 	streams: boolean,
+	style?: Style,
 ): string[] {
 	let id = `${cols} ${session} ${item.key}`
 	let peak = peaks.get(id)
@@ -24,7 +25,7 @@ function high(
 		peaks.set(id, rows.length)
 		return rows
 	}
-	return [...rows, ...Array<string>(peak! - rows.length).fill(ansi.paint('', itemView.itemStyle(item), cols))]
+	return [...rows, ...Array<string>(peak! - rows.length).fill(ansi.paint('', style ?? itemView.itemStyle(item), cols))]
 }
 
 // A call's card, with its results, never shrinks either: a running

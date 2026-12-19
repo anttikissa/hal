@@ -4,6 +4,7 @@
 
 import { bashResult } from '../common/bash-result.ts'
 import { card, type Verbosity } from '../common/card.ts'
+import type { Style } from '../common/colors.ts'
 import { forms } from '../common/forms.ts'
 import { promptChanges } from '../common/prompt-changes.ts'
 import { settings } from '../common/settings.ts'
@@ -57,8 +58,8 @@ function layout(view: View, cols: number, deadline = Infinity, save = true, scre
 	let callFolds = new Map<string, Verbosity>()
 	let formCursor: Frame['cursor'] | undefined
 	let tick: Past['tick']
-	// The call whose card is being laid out: its first row and fold key.
-	let callCard: { id: string; key: string; start: number } | undefined
+	// The call whose card is being laid out: its first row, fold key and resolved style.
+	let callCard: { id: string; key: string; start: number; style?: Style } | undefined
 	// The output region of a split batch being laid out (task 5gn).
 	let below: { key: string; start: number } | undefined
 	// The look of the last item that drew rows.
@@ -121,11 +122,8 @@ function layout(view: View, cols: number, deadline = Infinity, save = true, scre
 		// Toggled here, or as the session starts its kind (task hyt); a
 		// call fails with its result.
 		let res = batchOrder.state.apart.has(item) ? undefined : items[i + 1],
-			failed =
-				item.type === 'tool' &&
-				res?.type === 'tool-result' &&
-				res.id === item.id &&
-				card.failed(res, item.name === 'bash')
+			attached = item.type === 'tool' && res?.type === 'tool-result' && res.id === item.id ? res : undefined,
+			failed = !!attached && item.type === 'tool' && card.failed(attached, item.name === 'bash')
 		let fold =
 			item.type === 'tool-result'
 				? (callFolds.get(item.id) ?? 'short')
@@ -133,13 +131,15 @@ function layout(view: View, cols: number, deadline = Infinity, save = true, scre
 		if (item.type === 'tool') callFolds.set(item.id, fold)
 		let look: Look = { fold }
 		if (item.type === 'tool') {
-			let title = item.presentation?.title ?? toolDetails.headline(item.name, item.input).text
-			toolCalls.set(item.id, { key: item.key, name: item.name, title, ts: item.ts })
-			tools.push({ at: i, id: item.id, key: item.key, name: item.name, title, ts: item.ts, fold })
+			let title =
+				attached?.presentation?.title ?? item.presentation?.title ?? toolDetails.headline(item.name, item.input).text
+			toolCalls.set(item.id, { key: item.key, name: item.name, title, ts: item.ts, item })
+			tools.push({ at: i, id: item.id, key: item.key, name: item.name, title, ts: item.ts, item, fold })
 			if (item.name === 'bash') calls.set(item.id, item.key)
+			if (attached) look.result = attached
+			look.style = toolView.cardStyle(item, attached)
 		} else if (item.type === 'tool-result') {
 			look.call = toolCalls.get(item.id)
-			if (look.call) look.style = itemView.itemStyle(item, look.call.name)
 		}
 		if (item.type === 'question' && view.form?.id === item.id) {
 			let { inner, mark } = itemView.place(item, cols, session, itemView.itemStyle(item)) // its id, like every block's
@@ -165,6 +165,20 @@ function layout(view: View, cols: number, deadline = Infinity, save = true, scre
 						if (toolDetails.fullCommand(prev.name, prev.input)) look.full = true
 					}
 				}
+			if (item.type === 'tool-result') {
+				let base =
+					tool && callCard?.id === item.id
+						? callCard.style
+						: look.call?.item
+							? toolView.cardStyle(look.call.item, item)
+							: undefined
+				if (base) {
+					look.baseStyle = base
+					look.style = toolView.resultStyle(base, item.isError)
+				} else if (look.call) {
+					look.style = itemView.itemStyle(item, look.call.name)
+				}
+			}
 			let images: Item[] = []
 			if (item.type === 'prompt') for (let j = i + 1; items[j]?.type === 'image'; j++) images.push(items[j]!)
 			let merged = item.type === 'image' && imagePrompt
@@ -172,21 +186,21 @@ function layout(view: View, cols: number, deadline = Infinity, save = true, scre
 			// (task hyt); a call whose output is drawn below shows ↓ there.
 			let ticks = item.type === 'tool' && item.id === view.tick?.call
 			let live = ticks || (streams && !!view.tick && view.tick.call === undefined)
+			let itemStyle = look.style ?? itemView.itemStyle(item)
 			let cell =
 				item.type === 'tool' || item.type === 'thinking' || item.type === 'text'
 					? live
 						? view.tick!.spin
 						: batchOrder.state.apart.has(item)
-							? ansi.quiet('↓', itemView.itemStyle(item))
+							? ansi.quiet('↓', itemStyle)
 							: ''
 					: ''
-			if (item.type === 'tool' && res?.type === 'tool-result' && res.id === item.id) look.result = res
 			if (item.type === 'tool' && !item.presentation && !look.result?.presentation) {
 				let h = toolDetails.headline(item.name, item.input, look.result?.output)
 				if (h.mark === 'wait') look.wait = toolDetails.waiting(h.text, session ?? '', src, view.tabs?.list)
 			}
 			let limit = item.type === 'tool' ? toolDetails.limit(item.name, item.input) : undefined
-			if (live) look.status = toolView.status(undefined, view.tick!.label, itemView.itemStyle(item), limit)
+			if (live) look.status = toolView.status(undefined, view.tick!.label, itemStyle, limit)
 			else if (
 				look.result &&
 				!(fold === 'long' && titles.resultTime(item.ts, look.result.ts) && bashResult.trim(look.result.output))
@@ -200,7 +214,7 @@ function layout(view: View, cols: number, deadline = Infinity, save = true, scre
 				look.status = toolView.resultStatus(
 					look.result,
 					item.type === 'tool' && item.name === 'bash',
-					itemView.itemStyle(item),
+					itemStyle,
 					limit,
 					fold === 'short' && settings.shortRows() === 1,
 					room,
@@ -225,7 +239,7 @@ function layout(view: View, cols: number, deadline = Infinity, save = true, scre
 						view.captions?.[item.key],
 					)
 			let natural = rows.length
-			rows = water.high(frame.state.peaks, rows, item, cols, session, streams)
+			rows = water.high(frame.state.peaks, rows, item, cols, session, streams, look.style)
 			if (rows.length > natural) frame.state.padded = true
 			let region = item.type === 'tool-result' && !tool ? batchOrder.state.below.get(item) : undefined
 			if (region && below?.key !== region) below = { key: region, start: lines.length }
@@ -237,7 +251,12 @@ function layout(view: View, cols: number, deadline = Infinity, save = true, scre
 			if (rows.length) drawn = look
 			for (let r of rows) lines.push(r)
 			if (item.type === 'tool' && !batchOrder.state.apart.has(item))
-				callCard = { id: item.id, key: item.key, start: lines.length - rows.length }
+				callCard = {
+					id: item.id,
+					key: item.key,
+					start: lines.length - rows.length,
+					style: look.style ?? itemView.itemStyle(item),
+				}
 			let next = items[i + 1]
 			// A split batch's output region never shrinks either: its live
 			// rows give way to the results (task 5gn).
@@ -266,7 +285,7 @@ function layout(view: View, cols: number, deadline = Infinity, save = true, scre
 					lines,
 					callCard.start,
 					`${cols} ${screenRows} ${session} call ${callCard.key} ${look.fold ?? ''}${look.full ? 'full' : ''}`,
-					itemView.itemStyle(item, tool),
+					callCard.style ?? look.style ?? itemView.itemStyle(item, tool),
 					cols,
 				)
 				if (lines.length > natural) frame.state.padded = true

@@ -137,13 +137,7 @@ function toPresentationCall(c: SubCall): PresentationCall {
 // tools.run appends the final Output block (inline if short, collapsed if big).
 function presentation(code: string, description: string | undefined, calls: SubCall[]): ToolPresentation {
 	let counts = summaryCounts(calls)
-	let title = description
-		? counts
-			? `eval ${description} (${counts})`
-			: `eval ${description}`
-		: counts
-			? `eval ${counts}`
-			: 'eval'
+	let title = description ? `eval ${description}` : counts ? `eval ${counts}` : 'eval'
 	let readOnly = calls.length > 0 && calls.every((c) => c.readOnly === true)
 	let blocks: PresentationBlock[] = []
 	for (let c of calls) if (c.diff) blocks.push({ kind: 'diff', path: c.headline, text: c.diff })

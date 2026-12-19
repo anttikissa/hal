@@ -17,7 +17,7 @@ import type { Tool, ToolContext, ToolOutput } from '../tools.ts'
 // lists only the summary under Other tools (HELP <TOOL> shows the rest).
 const inPrompt = true
 const summary = 'run async JavaScript/TypeScript in a child process; chain Hal and MCP tools in code'
-const help = String.raw`## EVAL
+const help = (vars: Record<string, string>) => String.raw`## EVAL
 
 Use READ and EDIT for file operations, including multi-file edits.
 Use EVAL for computation, filtering, aggregation and programmatic edits. Prefer EVAL over Bash or Python for these.
@@ -27,6 +27,9 @@ EVAL /* <purpose> */ { readOnly? }?
 !!START
 <code>
 !!END
+::: if ${vars.session_interactive}
+- Give every EVAL a purpose comment starting with a verb such as Find, Check, Change, or Run. The purpose appears on the card.
+:::
 - readOnly: true promises no side effects on any repetition. Hal may run it in parallel. Declare nested BASH and EVAL reads too.
 - Every allowed Hal tool is an async function in scope (also on tools.* and functions.*), returning text:
 	read('dir')  read('a.ts:1-80')  read('a.ts', 'b.ts')  edit(path, old, next)  edit([{ path, old, new }])
@@ -44,7 +47,14 @@ return await Promise.all(files.map(f => read(f)))
 
 const parameters = {
 	type: 'object',
-	properties: { readOnly: { type: 'boolean' }, code: { type: 'string' }, description: { type: 'string' } },
+	properties: {
+		readOnly: { type: 'boolean' },
+		code: { type: 'string' },
+		description: {
+			type: 'string',
+			description: 'Short purpose shown on the card, starting with a verb (e.g. Find, Check, Change, Run).',
+		},
+	},
 	required: ['code'],
 }
 

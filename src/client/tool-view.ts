@@ -32,6 +32,20 @@ function titleText(item: Item & { type: 'tool' }, look: Look): string {
 	return prefix + title
 }
 
+// One resolved style for a tool call and its result, so a card never splits colors.
+function cardStyle(item: Item & { type: 'tool' }, res?: Item & { type: 'tool-result' }): Style {
+	let p = res?.presentation ?? item.presentation
+	let readOnly = res?.readOnly ?? item.readOnly
+	return itemView.toolStyle(toolDetails.look({ ...item, readOnly }, p), p)
+}
+
+// A result's style from its call's card style: same background, output or error text.
+function resultStyle(base: Style | undefined, isError?: boolean): Style {
+	let { fg, bg, output } = base ?? {}
+	if (!fg || !bg) return { fg: (isError ? colors.error() : colors.log()).fg! }
+	return { fg: isError ? colors.error().fg! : (output ?? colors.toolOutput(fg)), bg }
+}
+
 // A call's rows. Its result's status and the activity cell sit at the
 // right of the first row (frame.ref), which look.headerWidth leaves.
 // A command shown whole (/help), short, is its one row.
@@ -39,20 +53,12 @@ function call(item: Item & { type: 'tool' }, width: number, fold: Verbosity, loo
 	let { command } = item.input
 	let prefix = titles.stamp(item.ts, '')
 	let hw = look.headerWidth ?? width
+	let style = look.style ?? toolView.cardStyle(item, look.result)
 	if (toolDetails.fullCommand(item.name, item.input)) {
 		if (fold === 'short')
-			return [
-				ansi.heading(
-					strings.expandTabs(strings.clipVisual(prefix + ansi.clean(String(command)), hw)),
-					itemView.itemStyle(item),
-				),
-			]
+			return [ansi.heading(strings.expandTabs(strings.clipVisual(prefix + ansi.clean(String(command)), hw)), style)]
 		return [String(command), ...toolDetails.lines(item.name, item.input)].flatMap((line, i) =>
-			ansi
-				.wrap(line, width)
-				.map((row) =>
-					i ? bashCard.paint(row, itemView.itemStyle(item)) : ansi.heading(row, itemView.itemStyle(item)),
-				),
+			ansi.wrap(line, width).map((row) => (i ? bashCard.paint(row, style) : ansi.heading(row, style))),
 		)
 	}
 	let title = look.wait
@@ -62,10 +68,6 @@ function call(item: Item & { type: 'tool' }, width: number, fold: Verbosity, loo
 					item.presentation?.title ??
 					toolDetails.headline(item.name, item.input, look.result?.output, fold === 'long').text,
 			)
-	let style = itemView.toolStyle(
-		toolDetails.look(item, look.result?.presentation),
-		look.result?.presentation ?? item.presentation,
-	)
 	let head = ansi.heading(
 		toolView.linked([toolView.unsafe(strings.clipVisual(prefix + title, hw), item, hw)], look.wait)[0]!,
 		style,
@@ -99,9 +101,7 @@ function call(item: Item & { type: 'tool' }, width: number, fold: Verbosity, loo
 			...rows,
 			...details.flatMap((line) => ansi.wrap(ansi.clean(line), width)),
 			...(partial ? ansi.wrap(ansi.clean(partial), width) : []),
-		].map((row, i) =>
-			i < rows.length ? ansi.heading(row, itemView.itemStyle(item)) : bashCard.paint(row, itemView.itemStyle(item)),
-		)
+		].map((row, i) => (i < rows.length ? ansi.heading(row, style) : bashCard.paint(row, style)))
 	}
 	// Running output takes the rows its short result will, so the card
 	// keeps its height when the call finishes (task 4y4).
@@ -111,14 +111,12 @@ function call(item: Item & { type: 'tool' }, width: number, fold: Verbosity, loo
 		let ms = look.now === undefined || !item.ts ? Infinity : look.now - Date.parse(item.ts)
 		let described = typeof item.input.description === 'string' && item.input.description.trim() !== ''
 		let shown = described || (typeof command === 'string' && command.trim().includes('\n')) ? command : undefined
-		top = bashCard.head(head, shown, width, hw, n, ms, itemView.itemStyle(item))
+		top = bashCard.head(head, shown, width, hw, n, ms, style)
 		let commandRows = typeof command === 'string' ? command.split('\n').length : 0
 		// Declared files and other details while a row stays for output.
 		for (let line of toolDetails.lines(item.name, item.input).slice(commandRows))
 			if (top.length < n - 1)
-				top.push(
-					bashCard.paint(strings.expandTabs(strings.clipVisual(ansi.clean(line), width)), itemView.itemStyle(item)),
-				)
+				top.push(bashCard.paint(strings.expandTabs(strings.clipVisual(ansi.clean(line), width)), style))
 	}
 	toolView.heads.set(item, top.length)
 	let room = n - top.length
@@ -131,7 +129,7 @@ function call(item: Item & { type: 'tool' }, width: number, fold: Verbosity, loo
 					.flatMap((line) => ansi.wrap(ansi.clean(line), width, false))
 					.slice(-room)
 			: []
-	return [...top, ...live.map((row) => bashCard.paint(row, itemView.itemStyle(item)))]
+	return [...top, ...live.map((row) => bashCard.paint(row, style))]
 }
 
 // A result's rows: `call` the id of the bash call it answers (its output
@@ -166,8 +164,11 @@ function result(
 		return []
 	if (tool && (item.presentation || item.presentationError)) {
 		let max = fold === 'long' ? Infinity : settings.shortRows() - (look.head ?? 1)
+		let normal = look.baseStyle
+			? toolView.resultStyle(look.baseStyle, false)
+			: itemView.itemStyle({ ...item, isError: false }, tool)
 		return presentationView
-			.result(item, out, outputWidth, max, style, itemView.itemStyle({ ...item, isError: false }, tool))
+			.result(item, out, outputWidth, max, style, normal)
 			.map((row, i) => (stamp ? (i ? ' '.repeat(inset) : `${stamp} `) : '') + row)
 	}
 	// Apart from its call, a result leads with a "Result of:" row, which
@@ -333,6 +334,8 @@ export const toolView = {
 	heads: new WeakMap<object, number>(),
 	// The Hal home for paths shown; main.ts sets hal --home.
 	home: resolve(import.meta.dir, '../..'),
+	cardStyle,
+	resultStyle,
 	titleText,
 	call,
 	result,

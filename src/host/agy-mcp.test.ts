@@ -63,6 +63,7 @@ test('list exposes help, renders conditional tool guides, annotates read-only to
 
 	let evalTool = listed.find((t) => t.name === 'eval')!
 	expect(evalTool.description).toContain('Hal codemode')
+	expect(evalTool.description).toContain('description')
 	expect(evalTool.description).toContain('read(')
 	expect(evalTool.description).not.toContain('EVAL /*')
 })
@@ -85,7 +86,7 @@ test('eval through agyMcp forwards sub-call presentation into agyCards', async (
 		{ toolCallId: 'call_eval_1', name: 'mcp_ide-tools_eval', status: 'completed', rawInput: { code: '...' } },
 		results,
 	)
-	expect(block.presentation?.title).toBe('eval write and read (1 write, 1 read)')
+	expect(block.presentation?.title).toBe('eval write and read')
 	expect(block.presentation?.calls?.map((c) => c.headline)).toEqual(['write agy-note.txt', 'read agy-note.txt'])
 	expect(block.presentation?.blocks.some((b) => b.kind === 'diff')).toBe(true)
 	expect(ts).toBeDefined()
@@ -105,6 +106,24 @@ test('eval through agyMcp forwards sub-call presentation into agyCards', async (
 	expect(rec?.ts).toBe(startTs)
 	expect(rec?.type === 'assistant' && 'ts' in rec.block).toBe(false)
 	expect('ts' in (yielded[0] as Record<string, unknown>)).toBe(false)
+
+	// When agy omits description, toolSummary becomes the card's description instead of being discarded.
+	let summaryResults = new Map<string, McpResult[]>()
+	await agyMcp.call(
+		sid,
+		'eval',
+		{ code: `return await read('agy-note.txt')`, readOnly: true, toolSummary: 'Read agy note' },
+		new AbortController().signal,
+		(r) => summaryResults.set(r.name, [...(summaryResults.get(r.name) ?? []), r]),
+	)
+	let summaryCard = agyCards.complete(
+		sid,
+		cwd,
+		{ toolCallId: 'call_eval_2', name: 'mcp_ide-tools_eval', status: 'completed', rawInput: { code: '...' } },
+		summaryResults,
+	)
+	expect(summaryCard.block.presentation?.title).toBe('eval Read agy note')
+	expect(summaryCard.block.presentation?.readOnly).toBe(true)
 })
 
 test('call runs HELP SPAWN and strips agy toolSummary unless declared by the tool', async () => {
