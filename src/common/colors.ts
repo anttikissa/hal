@@ -163,6 +163,7 @@ export const colors = {
 	// selected setting: dimmer than the row's text, yet readable on the
 	// selected row's popupCurrent background (L 0.42).
 	popupNote: (): Style => ({ fg: gray(0.8) }),
+	settingOverride: (): Style => ({ fg: [0.87, 0.13, 205] }),
 	popupModelCurrent: (): Style => ({ fg: gray(0.88), bg: gray(0.28) }),
 	// Exit 1 is neutral; other nonzero statuses use the error color (tasks wm0, j92).
 	exit: (): Style => ({ fg: colors.diff().removeFg!, neutralFg: colors.log().fg! }),

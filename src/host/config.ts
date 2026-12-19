@@ -136,7 +136,7 @@ function event(): Event & { type: 'settings' } {
 		values[s.name] = String(effective[s.name])
 		if (s.name in raw) stored[s.name] = `${s.name}: ${ason.stringify(raw[s.name], 'short')}`
 	}
-	return { type: 'settings', values, stored }
+	return { type: 'settings', path: paths.display(paths.configFile()), values, stored }
 }
 // Stops watching and forgets the file (tests).
 function reset(): void {

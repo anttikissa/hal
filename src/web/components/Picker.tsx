@@ -1,8 +1,7 @@
 /// <reference lib="dom" />
 // Native modal shell and search box shared by the model picker, find and
-// /config, whose rows add a value column, a faint note shown on the
-// selected, hovered or focused row, an in-place edit field and the
-// selected row's details below (common/modals.ts).
+// /config, whose rows add a value, a right-aligned name, an in-place
+// edit field and the selected row's details below (common/modals.ts).
 import { createEffect, createMemo, For, Show, untrack } from 'solid-js'
 import { fuzzy } from '../../common/fuzzy.ts'
 import { findDialog } from '../../common/find-dialog.ts'
@@ -318,7 +317,7 @@ export function Picker(props: { modal: ModalState | undefined }) {
 									props.modal?.tree
 										? ['row model-row', { 'popup-note': !!props.modal.tree.rows[i()]?.reason }]
 										: props.modal?.values
-											? 'row'
+											? ['row', { 'setting-row': !!props.modal.settings }]
 											: undefined
 								}
 								style={
@@ -363,7 +362,9 @@ export function Picker(props: { modal: ModalState | undefined }) {
 											<Show
 												when={props.modal?.tree}
 												fallback={
-													<span class="value">{marked(props.modal?.values?.[i()] ?? '', props.modal?.query)}</span>
+													<span class={['value', { 'setting-override': props.modal?.settings?.changed[i()] }]}>
+														{marked(props.modal?.values?.[i()] ?? '', props.modal?.query)}
+													</span>
 												}
 											>
 												<For each={props.modal?.values?.[i()] ? props.modal.values[i()]!.split('\t') : []}>
@@ -394,7 +395,9 @@ export function Picker(props: { modal: ModalState | undefined }) {
 											onClick={(e) => e.stopPropagation()}
 										/>
 									</Show>
-									<span class="note popup-note">{props.modal?.notes?.[i()] ?? ''}</span>
+									<Show when={props.modal?.settings?.names[i()]}>
+										{(name) => <span class="note popup-note">{name()}</span>}
+									</Show>
 								</Show>
 							</li>
 						)}

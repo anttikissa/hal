@@ -11,7 +11,7 @@
 // change.
 //
 // A list of settings-like rows adds, per item, a `values` column aligned
-// beside it, faint `notes` the selected row shows after its value, and
+// beside it, right-aligned setting names and
 // `details` wrapped below the list for the selected item. `edit` edits
 // one row's value in place; `error` says why a change was refused. A
 // 'send' action sends a command and keeps the modal open.
@@ -61,8 +61,6 @@ export type ModalState = {
 	tree?: Tree
 	/** Per item: a second column, aligned beside the items. */
 	values?: string[]
-	/** Per item: faint text after the selected row's value. */
-	notes?: string[]
 	/** Per item: what it is, shown below the list while it is selected. */
 	details?: string[]
 	/** The item `index` whose value is edited in place, as a one-field form. */
@@ -70,7 +68,7 @@ export type ModalState = {
 	/** Why the last change was refused, shown below the list. */
 	error?: string
 	/** The /config modal's data (common/settings-modal.ts). */
-	settings?: { values: Record<string, string>; stored: Record<string, string>; names: string[] }
+	settings?: { values: Record<string, string>; names: string[]; changed: boolean[] }
 	/** The restart dialog's data: the /restart scope ('local': this
 	 * process, Ctrl-R) and the flagged calls it lists above the list. */
 	restart?: { scope: string; calls: FlaggedCall[] }

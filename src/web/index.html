@@ -2847,22 +2847,29 @@
 					display: none;
 				}
 			}
-			.Picker li.model-row .note {
-				display: none;
+			.Picker li.setting-row {
+				grid-template-columns: var(--label) minmax(0, 1fr) max-content;
 			}
-			.Picker li.row .value.input {
+			.Picker li.setting-row .value.input {
 				font: inherit;
-				min-width: 20ch;
-			}
-			.Picker li.row .note {
-				visibility: hidden;
 				min-width: 0;
-				overflow-wrap: anywhere;
 			}
-			.Picker li.row[aria-selected='true'] .note,
-			.Picker li.row:hover .note,
-			.Picker li.row:focus-within .note {
-				visibility: visible;
+			.Picker li.setting-row[aria-selected='true'] {
+				color: var(--title-fg);
+			}
+			.Picker li.setting-row .note {
+				text-align: right;
+			}
+			.Picker li.setting-row[aria-selected='false'] .note {
+				color: var(--border);
+			}
+			@media (max-width: 48rem) {
+				.Picker li.setting-row {
+					grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+				}
+				.Picker li.setting-row .note {
+					grid-column: 1 / -1;
+				}
 			}
 			.Picker .details,
 			.Picker .refused {

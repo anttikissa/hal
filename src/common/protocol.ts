@@ -387,6 +387,7 @@ export type Event =
 	| {
 			type: 'settings'
 			sessionId?: string
+			path?: string
 			values: Record<string, string>
 			stored: Record<string, string>
 			refresh?: true

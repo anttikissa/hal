@@ -1,7 +1,6 @@
 // The /config modal (task c0h): a row per setting of common/settings.ts,
-// its label and value in two columns. The selected row also shows,
-// faint, what config.ason holds for it (`push: false`, or the name and
-// "(default)"), and its description below the list. Typing filters by
+// with the label, value and technical name. The selected row shows
+// its default and description below the list. Typing filters by
 // name and label. Left/Right step an integer, boolean or choice. Enter
 // or Space cycles a boolean or choice, or edits a value in place: Enter
 // saves, Escape restores. Every change is sent at
@@ -13,7 +12,7 @@ import { modals, type ModalAction, type ModalState } from './modals.ts'
 import { picker } from './picker.ts'
 import { settings, type Setting } from './settings.ts'
 
-type Data = { values: Record<string, string>; stored: Record<string, string> }
+type Data = { path?: string; values: Record<string, string> }
 type Step = { state: ModalState; action?: ModalAction }
 
 const HINT = 'type: search · ←/→: adjust · enter/space: change · esc: close'
@@ -47,9 +46,8 @@ function refilter(st: ModalState, keep?: string): ModalState {
 		...st,
 		items: rows.map((s) => s.label),
 		values: rows.map((s) => shown(s, data.values[s.name] ?? '')),
-		notes: rows.map((s) => data.stored[s.name] ?? `${s.name} (default)`),
-		details: rows.map((s) => s.description),
-		settings: { ...data, names },
+		details: rows.map((s) => `Default: ${shown(s, String(s.default))}. ${s.description}`),
+		settings: { values: data.values, names, changed: rows.map((s) => data.values[s.name] !== String(s.default)) },
 		selected,
 	}
 	if (query.trim()) next.query = query
@@ -59,11 +57,11 @@ function refilter(st: ModalState, keep?: string): ModalState {
 
 function open(data: Data): ModalState {
 	let st = modals.open({
-		title: 'Settings',
+		title: data.path ? `Settings · ${data.path}` : 'Settings',
 		hint: HINT,
 		form: { text: 'Settings', fields: [{ type: 'text', name: 'search', label: 'Search' }] },
 	})
-	return refilter({ ...st, settings: { ...data, names: [] } })
+	return refilter({ ...st, settings: { values: data.values, names: [], changed: [] } })
 }
 
 // Newer data from the host: the open modal keeps its search, selection
@@ -71,7 +69,7 @@ function open(data: Data): ModalState {
 function refresh(st: ModalState, data: Data): ModalState {
 	let names = st.settings!.names
 	let editing = st.edit && names[st.edit.index]
-	let next = refilter({ ...st, settings: { ...data, names } }, names[st.selected])
+	let next = refilter({ ...st, settings: { ...st.settings!, values: data.values } }, names[st.selected])
 	if (!editing) return next
 	let index = next.settings!.names.indexOf(editing)
 	return index < 0 ? { ...without(next), hint: HINT } : { ...next, edit: { ...st.edit!, index } }

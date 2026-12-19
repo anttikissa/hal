@@ -21,6 +21,7 @@ test('bare /config opens the modal with values and what config.ason holds; a cha
 	await until(() => c.of('settings').length)
 	let opened = c.of('settings')[0]
 	expect(opened.sessionId).toBe(id)
+	expect(opened.path).toBe(`${testHome()}/config.ason`)
 	expect(opened.values.push).toBe('false')
 	expect(opened.stored).toEqual({ model: "model: 'anthropic/claude-opus-5-5'", push: 'push: false' })
 	expect(history.readSync(id).some((r) => r.type === 'question' || r.type === 'command')).toBe(false)

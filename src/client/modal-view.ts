@@ -129,7 +129,7 @@ function modalLines(m: ModalState, width: number, height: number): { rows: strin
 		// The model tree's highlight alone marks the selection.
 		let row = strings.clipVisual((m.tree ? '' : i === m.selected ? `${formView.ARROW} ` : '  ') + label, list)
 		if (m.query) row = modalView.highlight(row, m.query, i === m.selected ? current : undefined, !!m.find)
-		let value = m.tree ? undefined : modalView.cell(m, i, current)
+		let value = m.tree ? undefined : modalView.cell(m, i, Math.max(0, inner - 2 - column))
 		if (table && m.values?.[i]) {
 			let cells = ansi
 				.clean(m.values[i]!)
@@ -194,22 +194,23 @@ function modalLines(m: ModalState, width: number, height: number): { rows: strin
 	return { rows: rows.slice(0, height), cursor: at, scroll }
 }
 
-// Row `i`'s value column (modals.ts `values`), if the modal has one: the
-// value, or the edit field with where its cursor is; on the selected
-// row then the faint note, back to `current` (the selection's color).
-function cell(m: ModalState, i: number, current: Style): { text: string; cursor?: number } | undefined {
+function cell(m: ModalState, i: number, width: number): { text: string; cursor?: number } | undefined {
 	if (!m.values) return undefined
-	if (m.edit?.index === i) {
-		let f = m.edit.form
-		let text = f.values[0]!
-		return { text, cursor: strings.visLen(text.slice(0, f.cursor)) }
+	let edit = m.edit?.index === i ? m.edit.form : undefined
+	let text = edit ? edit.values[0]! : ansi.clean(m.values[i] ?? '')
+	let name = m.settings?.names[i]
+	if (!name) return { text }
+	let cursor = edit ? strings.visLen(text.slice(0, edit.cursor)) : undefined
+	let room = Math.max(1, width - name.length - 2)
+	let start = Math.max(0, (cursor ?? 0) - room)
+	let value = edit ? strings.sliceVisual(text, start, start + room) : strings.clipVisual(text, room)
+	let color = !edit && m.settings!.changed[i] ? ansi.sgr(colors.settingOverride()) : ''
+	let note = i === m.selected ? colors.popupNote() : { fg: colors.popup().neutralFg! }
+	let gap = ' '.repeat(Math.max(2, width - strings.visLen(value) - name.length))
+	return {
+		text: color + value + gap + ansi.sgr(note) + name,
+		cursor: cursor === undefined ? undefined : Math.min(cursor, room),
 	}
-	let value = ansi.clean(m.values[i] ?? '')
-	let note = i === m.selected && m.notes?.[i] ? ansi.clean(m.notes[i]!) : ''
-	if (!note) return { text: value }
-	let faint = ansi.mono() ? '' : ansi.sgr({ fg: colors.popupNote().fg! })
-	let back = ansi.mono() ? '' : current.fg ? ansi.sgr({ fg: current.fg }) : '\x1b[39m'
-	return { text: `${value}   ${faint}${note}${back}` }
 }
 
 // The fields' rows and cursor. Ctrl-O, Ctrl-F and Ctrl-M: a blank row,
