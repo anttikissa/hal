@@ -156,7 +156,7 @@ where is that word living now?`
 
 async function* recital(sessionId: string, text: string): AsyncGenerator<StreamEvent> {
 	yield* synthetic.typed([text, "Now let's write some poetry."].filter(Boolean).join('\n\n'))
-	await Bun.sleep(5 * synthetic.pauseMs)
+	await Bun.sleep(4 * synthetic.pauseMs)
 	yield* nativeTool
 		.expand(
 			{
