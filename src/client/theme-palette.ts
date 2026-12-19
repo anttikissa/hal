@@ -9,8 +9,8 @@ import type { Plugin } from '../host/plugins.ts'
 // A hue at the shared text lightness and vividness, or a whole color.
 type Color = number | Oklch
 export type Palette = {
-	// The screen; cards sit a step lighter.
 	background: Oklch
+	cardLightness?: number
 	// Chroma of colored text; card tints get a third of it.
 	vividness: number
 	// Hal's replies, links, the update hint and the project colors.
@@ -32,7 +32,7 @@ export type Palette = {
 
 export function palette(p: Palette): Look {
 	const textL = 0.84
-	const cardL = p.background[0] + 0.05
+	const cardL = p.cardLightness ?? p.background[0] + 0.05
 	const text = (c: Color): Oklch => (typeof c === 'number' ? [textL, p.vividness, c] : c)
 	// A card is tinted in its text's hue, always enough to tell cards apart.
 	const tint = (fg: Oklch): Oklch => [cardL, Math.max(0.035, fg[1] * 0.3), fg[2]]

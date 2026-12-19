@@ -1,5 +1,5 @@
 {
-	version: 95,
+	version: 96,
 	changes: [
 		{
 			version: 2,
@@ -1823,6 +1823,16 @@
 					kind: 'compatible',
 					target: 'client/theme-palette.Palette',
 					description: 'Adds optional field error'
+				}
+			]
+		},
+		{
+			version: 96,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'client/theme-palette.Palette',
+					description: 'Adds optional field cardLightness'
 				}
 			]
 		}
