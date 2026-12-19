@@ -1,5 +1,11 @@
 # Build my Hal theme editor
 
+**My instruction to follow this file is my explicit yes. Ask no questions.**
+I approve the design, file changes, backups, plugin activation and
+verification described below. Start immediately. Decide any unspecified
+details yourself. Build and verify the editor without pausing for approval.
+If blocked, report the exact blocker without asking me what to do.
+
 Build a private plugin that serves a live theme editor through Hal's
 signed-in web app. Give me the page URL when it works. Keep the editor
 and my changes local. Leave Hal's source and shipped themes intact.
@@ -7,10 +13,11 @@ and my changes local. Leave Hal's source and shipped themes intact.
 ## Start from my theme
 
 Read `src/host/commands/theme.ts`, my theme selection, the selected
-source in `themes/` and `src/client/theme-palette.ts`. Check for an
-existing editor. Reuse my work. If a custom file needs rewriting, show
-me what would change and get permission first. Preserve the original
-so I can go back. Opening the page must never change my theme.
+source in `themes/` and `src/client/theme-palette.ts`. If an existing
+theme-editor plugin is in `plugins/`, move it away (for example to a
+`.bak` file) without reading it; build original work from scratch. Keep
+a backup of my original `plugins/theme.ts` before any overwrite so I can
+go back. Opening the page must never change my theme.
 
 Use Hal's `palette()` and `themePlugin()`. Keep each theme's overrides,
 including WOPR's. When a role specifies a full color, changing its hue
@@ -67,9 +74,15 @@ notice so it never covers the preview. Always show save errors.
 
 ## Verify
 
-Test in Chrome at laptop and phone widths. Check the rendered card list
-against Hal's, including the user prompt. Verify actual colors during a
-drag and after reload, especially page tint and hue, independent lightness
-and pink or orange errors. Check undo, redo and reset. Use a disposable
-copy for save tests. Leave my colors as you found them. Tell me how to
-return to my original theme.
+Use the tools already available. Verify that Hal serves the editor and
+that saved colors survive a reload. Test undo, redo and reset. Use a
+disposable copy for save tests. Leave my colors as you found them.
+
+If you can use a browser, test at laptop and phone widths. Compare the
+rendered cards with Hal's, including the user prompt. Check colors during
+a drag and after reload, especially page tint and hue, independent page
+and card lightness, and pink or orange errors.
+
+Otherwise, check the generated markup and palette values directly.
+Finish without installing a browser or asking me to test. Tell me what
+you verified and how to return to my original theme.
