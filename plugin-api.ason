@@ -1,5 +1,5 @@
 {
-	version: 93,
+	version: 94,
 	changes: [
 		{
 			version: 2,
@@ -1802,6 +1802,17 @@
 					kind: 'compatible',
 					target: 'common/tool-details.toolDetails.headline',
 					description: 'Optional expanded flag omits the SEND preview in To titles'
+				}
+			]
+		},
+		{
+			version: 94,
+			changes: [
+				{
+					kind: 'breaking',
+					target: 'client/theme-palette.palette',
+					description: 'Takes base values (background, vividness, reply, user, read, write, message, neutral) instead of seven colors',
+					port: 'Pass background for screen, write for bash, message for accent; drop edit and cardBackgrounds'
 				}
 			]
 		}

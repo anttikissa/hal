@@ -1,64 +1,107 @@
 // Building blocks for theme plugins: themePlugin applies a look of field
-// overrides on the base; palette builds a full look from seven colors.
-import { colors, type Look, type Style } from '../common/colors.ts'
+// overrides on the base; palette builds a full look from a few base
+// values, so a theme names only what makes it different.
+import { colors, DERIVED, type Look, type Style } from '../common/colors.ts'
 import type { Oklch } from '../common/oklch.ts'
 import { render } from './render.ts'
 import type { Plugin } from '../host/plugins.ts'
 
-type Palette = {
-	screen: Oklch
-	user: [Oklch, Oklch]
-	reply: Oklch
-	accent: Oklch
-	read: Oklch
-	edit: Oklch
-	bash: Oklch
-	cardBackgrounds?: { read: Oklch; bash: Oklch; message: Oklch }
+// A hue at the shared text lightness and vividness, or a whole color.
+type Color = number | Oklch
+export type Palette = {
+	// The screen; cards sit a step lighter.
+	background: Oklch
+	// Chroma of colored text; card tints get a third of it.
+	vividness: number
+	// Hal's replies, links, the update hint and the project colors.
+	reply: Color
+	// The user's messages and the prompt.
+	user: Color
+	// Read-only tools and the active tab.
+	read: Color
+	// Tools with side effects, forks and background jobs.
+	write: Color
+	// Messages between sessions.
+	message: Color
+	// Chroma of the grays (questions, status, hints), in the background's
+	// hue; 0 keeps them gray.
+	neutral?: number
 }
+
 export function palette(p: Palette): Look {
-	const surface: Oklch = [0.2, p.screen[1], p.screen[2]]
-	const gray: Oklch = [0.74, 0.01, p.screen[2]]
-	const card = (fg: Oklch, bg = surface): Style => ({ fg, bg, code: fg, linkFg: fg, linkBg: bg })
-	const text = (fg: Oklch): Style => ({ fg, bold: [0.94, 0.025, fg[2]], code: fg, linkFg: p.accent, linkBg: surface })
-	return {
-		screen: p.screen,
-		fgL: 0.8,
-		fgC: 0.1,
-		bgL: 0.2,
-		bgC: p.screen[1],
-		user: () => card(...p.user),
-		assistant: () => ({ ...text(p.reply), cursor: p.reply, cursorIdle: gray }),
-		thinking: () => text(gray),
-		message: () => card(p.accent, p.cardBackgrounds?.message),
-		plain: () => card([0.89, 0.045, p.user[0][2]]),
-		info: () => card(gray),
-		error: () => card(colors.red),
-		warning: () => card(colors.yellow),
-		exit: () => ({ fg: colors.red, neutralFg: gray }),
-		log: () => text(gray),
-		fork: () => card(p.accent),
-		commitCard: () => card(p.edit),
-		tool: () => card(gray),
-		toolRead: () => card(p.read, p.cardBackgrounds?.read),
-		toolBash: () => card(p.bash, p.cardBackgrounds?.bash),
-		status: () => ({ fg: gray, highlight: p.accent }),
-		tab: (base) => ({ ...base(), activeFg: p.accent, inactiveFg: gray, pausedFg: gray, jobsFg: p.bash }),
-		help: () => ({ key: p.accent, description: gray, update: colors.yellow }),
-		popup: () => ({ neutralFg: gray, dangerFg: colors.red }),
-		popupMatch: () => ({ fg: colors.yellow }),
-		popupNote: () => ({ fg: gray }),
-		popupModelCurrent: () => card(p.accent),
-		page: () => ({
-			canvas: p.screen,
-			text: p.reply,
-			accent: p.accent,
-			field: surface,
-			border: gray,
-			button: surface,
-			match: colors.yellow,
-			flash: [1, 0, 0],
+	const textL = 0.84
+	const cardL = p.background[0] + 0.05
+	const text = (c: Color): Oklch => (typeof c === 'number' ? [textL, p.vividness, c] : c)
+	// A card is tinted in its text's hue, always enough to tell cards apart.
+	const tint = (fg: Oklch): Oklch => [cardL, Math.max(0.035, fg[1] * 0.3), fg[2]]
+	const card = (c: Color): Style => ({ fg: text(c), bg: tint(text(c)) })
+	// Info, warning and error cards: code a step brighter than the text,
+	// links on a slightly lighter background.
+	const notice = (fg: Oklch, chroma: number): Style => ({
+		fg,
+		bg: [cardL, chroma, fg[2]],
+		code: [Math.min(0.95, fg[0] + 0.08), fg[1] * 0.8, fg[2]],
+		linkBg: [cardL + 0.07, chroma * 1.2, fg[2]],
+	})
+	const r = text(p.reply)
+	const look: Look = {
+		screen: p.background,
+		fgL: textL,
+		fgC: p.vividness,
+		bgL: cardL,
+		bgC: p.vividness * 0.3,
+		// Titles: brighter than their text, a little less vivid.
+		title: (_base, fg) => [Math.min(0.96, fg[0] + 0.08), fg[1] * 0.6, fg[2]],
+		// A percentage used: green when little is used, through yellow, to red.
+		heat: (_base, used) => [0.78, 0.14, 145 - 1.2 * Math.max(0, Math.min(100, used))],
+		assistant: () => ({
+			fg: r,
+			cursor: r,
+			cursorIdle: [0.6, r[1] * 0.25, r[2]],
+			bold: [0.93, r[1] * 0.7, r[2]],
+			code: [0.88, r[1] * 0.6, r[2]],
+			linkFg: [0.9, r[1], r[2]],
+			linkBg: [cardL + 0.08, r[1] * 0.35, r[2]],
 		}),
+		user: () => card(p.user),
+		message: () => card(p.message),
+		fork: () => card(p.write),
+		info: () => notice([0.74, r[1] * 0.35, r[2]], r[1] * 0.15),
+		error: () => notice(colors.red, p.vividness * 0.45),
+		warning: () => notice(colors.yellow, p.vividness * 0.3),
+		tab: (base) => ({ ...base(), activeFg: text(p.read), jobsFg: text(p.write) }),
+		help: (base) => ({ ...base(), update: r }),
+		popup: (base) => ({ ...base(), dangerFg: r }),
+		popupMatch: () => ({ fg: colors.yellow }),
+		halHome: () => ({ fg: r }),
+		// Project colors: eight hues 45° apart, one of them the reply's;
+		// more chroma would darken blue below readable.
+		project: () =>
+			Object.fromEntries(
+				[...Array(8)].map((_, i) => [`p${i}`, [0.78, Math.min(0.22, p.vividness * 1.3), r[2] + (i - 3) * 45]]),
+			),
+		projectTint: () =>
+			Object.fromEntries(Object.entries(colors.project()).map(([k, c]) => [`${k}Bg`, tint([0, p.vividness, c![2]])])),
+		page: (base) => ({
+			...base(),
+			canvas: [p.background[0] - 0.02, p.background[1], p.background[2]],
+			match: colors.yellow,
+		}),
+		toolRead: () => card(p.read),
+		toolBash: () => card(p.write),
 	}
+	// Tint every gray in every style.
+	const neutral = p.neutral
+	if (neutral) {
+		const tinted = (c: unknown) => (Array.isArray(c) && c[1] < 0.005 ? [c[0], neutral, p.background[2]] : c)
+		for (const [key, value] of Object.entries(colors)) {
+			if (typeof value !== 'function' || (DERIVED as readonly string[]).includes(key)) continue
+			const own = (look as any)[key]
+			;(look as any)[key] = (base: () => Style) =>
+				Object.fromEntries(Object.entries(own ? own(base) : base()).map(([k, c]) => [k, tinted(c)]))
+		}
+	}
+	return look
 }
 export function themePlugin(look: Look) {
 	return (plugin: Plugin) => {
