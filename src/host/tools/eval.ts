@@ -20,6 +20,7 @@ const summary = 'run async JavaScript/TypeScript in a child process; chain Hal a
 const help = (vars: Record<string, string>) => String.raw`## EVAL
 
 Use READ and EDIT for file operations, including multi-file edits.
+Call tools directly when their output needs no further processing.
 Use EVAL for computation, filtering, aggregation and programmatic edits. Prefer EVAL over Bash or Python for these.
 
 EVAL runs async JS/TS in a child process; only the return value and console.* output enter context.
