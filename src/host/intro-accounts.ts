@@ -19,10 +19,10 @@ function accounts(): { names: string[]; providers: string[]; stored: number } {
 	let names: string[] = [],
 		providers: string[] = [],
 		stored = 0
-	for (let [kind, label, env] of [
-		['anthropic', 'Claude', 'ANTHROPIC_API_KEY'],
-		['openai', 'ChatGPT', 'OPENAI_API_KEY'],
-		['opencode-go', 'OpenCode Go', 'OPENCODE_API_KEY'],
+	for (let [kind, label, keyLabel, env] of [
+		['anthropic', 'Claude', 'Anthropic API key', 'ANTHROPIC_API_KEY'],
+		['openai', 'ChatGPT', 'OpenAI API key', 'OPENAI_API_KEY'],
+		['opencode-go', 'OpenCode Go', 'OpenCode Go API key', 'OPENCODE_API_KEY'],
 	] as const) {
 		let entries = data[kind] === undefined ? [] : Array.isArray(data[kind]) ? data[kind] : [data[kind]]
 		for (let entry of entries)
@@ -32,12 +32,12 @@ function accounts(): { names: string[]; providers: string[]; stored: number } {
 				(typeof entry?.apiKey === 'string' && entry.apiKey.length > 0)
 			) {
 				let labelName = entry.email || entry.claudeSdk
-				names.push(`${label}${labelName ? ` (${labelName})` : ''}`)
+				names.push(`${entry.apiKey ? keyLabel : label}${labelName ? ` (${labelName})` : ''}`)
 				providers.push(kind)
 				stored++
 			}
 		if (process.env[env]) {
-			names.push(`${label} (${env})`)
+			names.push(`${keyLabel} (${env})`)
 			providers.push(kind)
 		}
 	}

@@ -310,7 +310,7 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 	// what the user wants, and they may not know Hal found the key.
 	if (!loggedIn.stored && login === undefined)
 		return reply({
-			say: `${subscriptions()}${loggedIn.names.length ? ` Found: ${loggedIn.names.join(', ')}; Skip uses it.` : ''}`,
+			say: `${subscriptions()}${loggedIn.names.length ? `\n\nFound: ${loggedIn.names.join(', ')}. Choose Skip to continue without signing in.` : ''}`,
 			ask: {
 				text: 'Sign in now?',
 				fields: [
@@ -341,7 +341,7 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 	if ((options.size || loggedIn.names.length) && chosen === undefined)
 		return reply({
 			say: loggedIn.names.length
-				? `Signed in to ${loggedIn.names.join(', ')}.\n\nLater, you can use /login to add other providers or more accounts with the same provider. Hal can switch accounts automatically when you reach a usage limit.`
+				? `Configured: ${loggedIn.names.join(', ')}.\n\nLater, you can use /login to add other providers or more accounts with the same provider. Hal can switch accounts automatically when you reach a usage limit.`
 				: 'Ollama runs models on this computer.',
 			ask: introAccounts.question(options),
 		})
@@ -462,7 +462,7 @@ Press Ctrl-C to quit (or Ctrl-R to reload if you're hacking on Hal itself).
 /help lists commands. /keys lists keyboard shortcuts. /intro runs this guide again.
 
 The web client is at ${settings.webUrl()}. /auth gives you the login code.`)
-	if (!loggedIn.stored) say.push('Use /login to sign in with a subscription or add an API key.')
+	if (!loggedIn.names.length) say.push('Use /login to sign in with a subscription or add an API key.')
 	if (!model)
 		return reply({ say: 'Try "Start ELIZA" or "tic-tac-toe". To choose a model later, press Ctrl-M or type /model.' })
 	let label = models.names([model])[model] ?? chosen ?? model

@@ -190,6 +190,7 @@ test('intro resumes through profile, save and a native-search model without Brav
 		id = created(c)
 	c.conn.send({ type: 'submit', sessionId: id, text: '/intro' })
 	process.env.ANTHROPIC_API_KEY = 'test-anthropic-key'
+	process.env.OPENAI_API_KEY = 'test-openai-key'
 	await until(() => field(c, id)?.name === 'name')
 	expect(texts(c.views.get(id)!).join('')).not.toContain('HAL 9001')
 	await reply(c, id, 'name', 'Rowan', 'login')
@@ -200,7 +201,11 @@ test('intro resumes through profile, save and a native-search model without Brav
 	c = await opened(id)
 	// An environment key alone still gets the sign-in offer.
 	expect(field(c, id)?.name).toBe('login')
+	expect(texts(c.views.get(id)!).at(-1)).toContain('OpenAI API key (OPENAI_API_KEY)')
 	await reply(c, id, 'login', 'Skip', 'model')
+	expect(texts(c.views.get(id)!).at(-1)).toContain(
+		'Configured: Anthropic API key (ANTHROPIC_API_KEY), OpenAI API key (OPENAI_API_KEY)',
+	)
 	expect(readFileSync(`${home}/USER.md`, 'utf8')).toBe(
 		'<!-- This is a .gitignored file for any personal preferences, appended to system prompt. -->\n# User\n\nName: Rowan\n',
 	)
@@ -257,6 +262,7 @@ test('with no credential the intro offers /login, pauses for it and goes on once
 		records.findLastIndex((r) => r.type === 'command'),
 	)
 	await reply(c, id, 'key', 'test-key', 'model')
+	expect(texts(c.views.get(id)!).at(-1)).toContain('Configured: OpenCode Go API key')
 	let q = transcript.question(c.views.get(id))!
 	let form = forms.start(q.id, q.form)
 	c.conn.send(forms.command(id, form, { type: 'submit', answers: forms.answers(form) }))
@@ -320,8 +326,7 @@ test('Maybe later, an empty key or Escape leaves Brave setup silently', async ()
 		await reply(c, id, 'customize', 'No')
 		await until(() => c.of('turn-end').some((e) => e.status === 'completed'))
 		expect(texts(c.views.get(id)!).join('\n')).not.toContain('run /intro again to set up Brave Search')
-		// Login was skipped: the close points to /login.
-		expect(texts(c.views.get(id)!).at(-1)).toContain('/login')
+		expect(texts(c.views.get(id)!).at(-1)).not.toContain('/login')
 		expect(apiKeys.get('brave')).toBeUndefined()
 	}
 })
