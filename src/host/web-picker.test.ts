@@ -25,9 +25,10 @@ browserTest('a category opened at the bottom scrolls its rows into view', async 
 		await b.call('Page.navigate', { url: `${base()}/${id}?auth=${webAuth.issue()}` })
 		await b.waitFor(`!!document.querySelector('.StatusRow .model')`)
 		await b.evaluate(`document.querySelector('.StatusRow .model').click()`)
-		await b.waitFor(`document.querySelectorAll('.Picker[open] li').length === 3`)
+		await b.waitFor(`document.querySelector('.Picker[open] li')`)
+		let initial = await b.evaluate(`document.querySelectorAll('.Picker li').length`)
 		await tap('▶ hal')
-		await b.waitFor(`document.querySelectorAll('.Picker li').length > 3`)
+		await b.waitFor(`document.querySelectorAll('.Picker li').length > ${initial}`)
 		await tap('▼ example')
 		await b.waitFor(`document.querySelector('.Picker li:last-child').textContent.includes('▶ example')`)
 		// The phone case: another row is selected when the tap opens it.

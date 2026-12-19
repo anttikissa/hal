@@ -119,6 +119,7 @@ browserTest(
 				[667, 375],
 			]) {
 				await b.call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: true })
+				await b.waitFor(`document.documentElement.style.getPropertyValue('--app-height') === '${height}px'`)
 				let landscape = await geometry()
 				expect(landscape.transcriptFont).toBe(12)
 				expect(landscape.statusFont).toBe(11)
@@ -141,7 +142,7 @@ browserTest(
 				deviceScaleFactor: 1,
 				mobile: true,
 			})
-			await b.waitFor("document.querySelector('.App').getBoundingClientRect().height >= 750")
+			await b.waitFor("document.documentElement.style.getPropertyValue('--app-height') === '760px'")
 			expect((await geometry()).draftHeight).toBeGreaterThan(80)
 			await b.call('Emulation.setTouchEmulationEnabled', { enabled: false })
 			await b.call('Emulation.setDeviceMetricsOverride', {
