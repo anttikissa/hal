@@ -62,7 +62,8 @@ Update the preview as I drag, including the page background. Keep preview
 changes local to the page. Save on release, keyboard changes, undo, redo,
 reset and theme selection. Use authenticated writes, validate the palette
 and save only to the intended theme file. Never overwrite intervening edits.
-Show save errors. Let Hal reload the saved theme.
+Let Hal reload the saved theme. On phones, omit the "Theme reloaded"
+notice so it never covers the preview. Always show save errors.
 
 ## Verify
 

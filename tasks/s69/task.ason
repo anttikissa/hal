@@ -1,6 +1,6 @@
 {
 	title: 'Prompt for a live theme editor',
-	spec: 'extras/theme-editor.md instructs Hal to build a private, authenticated mobile and desktop editor for the selected theme. Preserve custom work. Use the shared palette, independent page and card lightness, tint, vividness and role hues including errors. Preview during drags, save on release, support presets, reset and undo/redo. Require the model to author a short fictional history covering every web card type including user prompts, session messages and errors, with real web styling and Plex. Repeat a few kinds twice or three times for realism. No live session or viewport assumptions. Verify before sharing.',
+	spec: 'extras/theme-editor.md instructs Hal to build a private, authenticated mobile and desktop editor for the selected theme. Preserve custom work. Use the shared palette, independent page and card lightness, tint, vividness and role hues including errors. Preview during drags, save on release, support presets, reset and undo/redo. Require the model to author a short fictional history covering every web card type including user prompts, session messages and errors, with real web styling and Plex. Repeat a few kinds twice or three times for realism. No live session or viewport assumptions. Verify before sharing. Omit theme reload confirmations on phones. Always show save errors.',
 	status: 'done',
 	needs: ['dga', 'ybg']
 }
