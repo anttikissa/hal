@@ -24,7 +24,7 @@ import { target } from '../target.ts'
 import { CardReference } from './CardReference.tsx'
 import { LinkedText } from './LinkedText.tsx'
 
-function sampleStyle(s: Sample) {
+function sampleStyle(s: Sample, key: string) {
 	let color = oklch.toCss(s.fg)
 	let background = s.bg ? oklch.toCss(s.bg) : 'transparent'
 	return {
@@ -32,6 +32,8 @@ function sampleStyle(s: Sample) {
 		background,
 		'--card-bg': background,
 		'--fg': color,
+		'--caption': JSON.stringify(themeSamples.captions[key]),
+		'--hint': oklch.toCss(s.hint),
 		'--quiet': oklch.toCss(s.quiet),
 		'--title-fg': oklch.toCss(s.title),
 		'--output': oklch.toCss(s.output),
@@ -152,7 +154,9 @@ export function Question(props: {
 								{(samples) => (
 									<div inert class="rows" style={{ background: oklch.toCss(samples()[0]!.canvas) }}>
 										<For each={transcriptRows.rows(themeSamples.items(props.item.ts))}>
-											{(row, at) => <Card row={row} session="theme-preview" sample={sampleStyle(samples()[at()]!)} />}
+											{(row, at) => (
+												<Card row={row} session="theme-preview" sample={sampleStyle(samples()[at()]!, row.key)} />
+											)}
 										</For>
 									</div>
 								)}

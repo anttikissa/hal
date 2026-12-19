@@ -54,6 +54,7 @@ test('theme preview keeps normal transcript indentation, ids, command and result
 	}
 	let f = frame.build({ ...view([item]), form: forms.start('q1', item.form) }, 100)
 	let normal = view([])
+	normal.captions = themeSamples.captions
 	normal.transcript!.items = themeSamples.items(ts)
 	normal.transcript!.meta.blocks = { prompt: 'long', text: 'long', thinking: 'long', message: 'long', tool: 'long' }
 	let expected = frameLayout.layout(normal, 98, Infinity, false)!.lines
@@ -64,6 +65,9 @@ test('theme preview keeps normal transcript indentation, ids, command and result
 			let content = line.replace(/\x1b\]8;;[^\x07]*\x07/g, '')
 			expect(actual[i]).toContain(ansi.UNCOLOR + content + ' '.repeat(98 - strings.visLen(content)))
 		}
+	if (!ansi.mono()) expect(f.lines[1]).toContain('48;2;0;0;0m')
+	for (let caption of Object.values(themeSamples.captions)) expect(strip(actual.join('\n'))).toContain(caption)
+	expect(strip(actual.join('\n'))).toContain('Roger. Check the ducts.')
 	expect(actual.join('')).not.toContain('\x1b]8;')
 	expect(strip(f.lines[f.cursor!.row]!)).toContain('hal')
 })

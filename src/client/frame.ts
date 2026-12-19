@@ -30,6 +30,7 @@ import { toolView } from './tool-view.ts'
 
 export interface View {
 	transcript?: Transcript
+	captions?: Record<string, string>
 	/** Where replayed history ends: a line there says it is old. */
 	prompt: PromptState
 	/** Prompts sent but not yet acknowledged by the host. */
@@ -127,6 +128,7 @@ function itemRows(
 	images: Item[] = [],
 	status = '',
 	look: Look = {},
+	caption?: string,
 ): string[] {
 	let style = look.style ?? itemView.itemStyle(item, tool)
 	if (item.type === 'prompt' && bashResult.background(item))
@@ -146,6 +148,7 @@ function itemRows(
 	// the first paint (another port) must reach rows laid out before it.
 	let scroll = frame.scrolls(item, look.now) ? look.now : ''
 	let key = `${cols} ${settings.shortRows()} ${style ? ansi.sgr(style) : ''} ${session} ${item.key} ${item.type === 'tool-result' ? `${calls?.get(item.id) ?? ''}${tool ? `^${tool}` : ''}${look.call?.key ?? ''}${look.call?.ts ?? ''}` : ''} ${images.map((i) => i.key).join(',')} ${ansi.state.web.url} ${status} ${look.fold ?? ''}${look.full ? 'full' : ''} ${look.pad ?? ''} ${look.result?.key ?? ''} ${look.lines ? 'own' : ''} ${look.head ?? ''} ${look.streamRows ?? ''} ${look.call?.title ?? ''} ${look.wait?.map((p) => (typeof p === 'string' ? p : p.text)).join('') ?? ''} ${scroll}`
+	if (caption) key += caption
 	let kept = hal ? undefined : frame.state.rows.get(item)
 	if (kept?.key === key) return kept.rows
 	let { inner, head, mark } = itemView.place(item, cols, session, style, status, call)
@@ -155,6 +158,11 @@ function itemRows(
 	if (look.streamRows !== undefined && lines.length > look.streamRows)
 		lines = [lines[0]!, ...(look.streamRows > 1 ? lines.slice(-(look.streamRows - 1)) : [])]
 	if (hal && (look.fold ?? card.initial(item)) === 'long') lines = halCursor.withCursor(lines, hal, inner)
+	if (caption) {
+		let note = (s: string) => ansi.sgr({ fg: colors.help().description! }) + s + ansi.sgr(style ?? {})
+		if (strings.visLen(lines[0]!) + 2 + strings.visLen(caption) <= head) lines[0] += '  ' + note(caption)
+		else lines.push(...ansi.wrap(caption, inner, false).map(note))
+	}
 	// A block with a background has a row of it above and below its
 	// text, as the old Hal drew prompt cards; the id goes below the top.
 	// Closed blocks too: a card without them looks broken. look.pad decides.

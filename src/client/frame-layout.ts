@@ -147,7 +147,7 @@ function layout(view: View, cols: number, deadline = Infinity, save = true, scre
 			let rows = f.rows.length ? ['', ...f.rows, ''] : [] // padded like itemRows
 			mark(rows, 1)
 			if (rows.length && lines.length) lines.push('')
-			for (let r of rows) lines.push(...ansi.paintRows(r, itemView.itemStyle(item), cols))
+			for (let r of rows) lines.push(...ansi.paintRows(r, f.style, cols))
 			// Counted from the end: the question above may flow on.
 			formCursor = { row: lines.length - (rows.length - 1 - f.cursor.row), col: ansi.side().length + f.cursor.col }
 		} else {
@@ -212,7 +212,18 @@ function layout(view: View, cols: number, deadline = Infinity, save = true, scre
 			look = frame.look(item, look)
 			let rows = merged
 				? []
-				: frame.itemRows(item, cols, session, streams ? view.hal : undefined, calls, tool, images, look.status, look)
+				: frame.itemRows(
+						item,
+						cols,
+						session,
+						streams ? view.hal : undefined,
+						calls,
+						tool,
+						images,
+						look.status,
+						look,
+						view.captions?.[item.key],
+					)
 			let natural = rows.length
 			rows = water.high(frame.state.peaks, rows, item, cols, session, streams)
 			if (rows.length > natural) frame.state.padded = true

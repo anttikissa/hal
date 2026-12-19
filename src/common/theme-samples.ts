@@ -3,7 +3,17 @@ import { colors } from './colors.ts'
 import type { Oklch } from './oklch.ts'
 import type { Item } from './transcript.ts'
 
-export type Sample = { fg: Oklch; bg?: Oklch; canvas: Oklch; title: Oklch; quiet: Oklch; output: Oklch }
+export type Sample = { fg: Oklch; bg?: Oklch; canvas: Oklch; title: Oklch; quiet: Oklch; output: Oklch; hint: Oklch }
+
+const captions: Record<string, string> = {
+	1: '← Your prompts look like this.',
+	2: '← Model thinking.',
+	3: '← A read-only tool call.',
+	5: '← A tool call with possible side effects.',
+	7: '← A message from another session.',
+	8: '← A message to another session.',
+	10: '← This is how Hal speaks to you.',
+}
 
 function items(ts?: string): Item[] {
 	return [
@@ -34,7 +44,16 @@ function items(ts?: string): Item[] {
 			label: 'tab 3 · Engineering',
 			text: 'I found something moving in the ventilation ducts.',
 		},
-		{ key: '8', ts, type: 'text', text: "Good news. It's a cat.\n\nBad news. Nobody brought a cat." },
+		{
+			key: '8',
+			ts,
+			type: 'tool',
+			id: 'reply',
+			name: 'send',
+			input: { to: '3', description: 'Check the ducts', text: 'Roger. Check the ducts.' },
+		},
+		{ key: '9', ts, type: 'tool-result', id: 'reply', output: 'Sent to tab 3 · Engineering' },
+		{ key: '10', ts, type: 'text', text: "Good news. It's a cat.\n\nBad news. Nobody brought a cat." },
 	]
 }
 
@@ -46,6 +65,7 @@ function styles(): Sample[] {
 		colors.toolRead(),
 		colors.toolBash(),
 		colors.message(),
+		colors.toolSend(),
 		colors.assistant(),
 	].map((s) => {
 		let fg = s.fg!
@@ -54,10 +74,11 @@ function styles(): Sample[] {
 			bg: s.bg,
 			title: s.title ?? colors.title(fg),
 			canvas,
+			hint: colors.help().description!,
 			quiet: colors.quiet(fg, s.bg ?? colors.screen),
 			output: s.output ?? colors.toolOutput(fg),
 		}
 	})
 }
 
-export const themeSamples = { items, styles }
+export const themeSamples = { items, styles, captions }

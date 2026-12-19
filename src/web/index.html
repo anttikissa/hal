@@ -2670,6 +2670,15 @@
 				gap: var(--card-inset);
 				--card-inset: calc((44px - 1lh) / 2);
 			}
+			.Question:has(> .rows) {
+				background: black;
+				--card-bg: black;
+			}
+			.Question > .rows .CardHeader .label::after {
+				content: '  ' var(--caption);
+				color: var(--hint);
+				white-space: pre-wrap;
+			}
 			.Question > .CardHeader .flow {
 				padding-bottom: 0;
 			}

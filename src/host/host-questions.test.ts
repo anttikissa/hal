@@ -239,6 +239,7 @@ test('intro resumes through profile, save and a native-search model without Brav
 		'<!-- This is a .gitignored file for any personal preferences, appended to system prompt. -->\n# User\n\nName: Rowan\nLanguage and tone: US English\n',
 	)
 	expect(readFileSync(`${home}/plugins/theme.ts`, 'utf8')).toContain("themes/wopr.ts'")
+	expect(texts(c.views.get(id)!).at(-1)).toContain('~/.hal/plugins/theme.ts')
 	expect(texts(c.views.get(id)!).at(-1)).toEndWith(
 		`Now, I'll hand this session over to ${options[0]}.\n\nWhat would you like to do next?`,
 	)

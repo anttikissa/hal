@@ -24,21 +24,23 @@ function formLines(
 	st: FormState,
 	width: number,
 	ts?: string,
-): { rows: string[]; cursor: { row: number; col: number } } {
+): { rows: string[]; cursor: { row: number; col: number }; style: Style } {
 	let quote = itemView.quoteLines(st.form.quote, width)
+	let style = colors.question()
+	if (st.form.fields.some((f) => f.type === 'choice' && f.samples)) style = { ...style, bg: [0, 0, 0] }
 	let rows = [
-		...ansi.wrap(titles.stamp(ts, forms.title(st.form)), width).map((row) => ansi.heading(row, colors.question())),
+		...ansi.wrap(titles.stamp(ts, forms.title(st.form)), width).map((row) => ansi.heading(row, style)),
 		...forms.details(st.form).flatMap((l, i) => [...(i ? [] : ['']), ...ansi.wrap(l, width)]),
 		...(quote.length ? ['', ...quote] : []),
 	]
-	let f = formView.fieldLines(st, width, colors.question(), Date.now(), ts)
+	let f = formView.fieldLines(st, width, style, Date.now(), ts)
 	let escape = st.form.skip ? 'Escape: skip question' : 'Escape: pause'
 	let hint = forms.settleIn(st)
 		? 'Waiting for typing to stop'
 		: `Enter: ${forms.enterAction(st)} · ${st.form.fields.length > 1 ? 'Tab: move · ' : ''}${escape}`
 	// The fields stand apart: a blank row above and below them.
 	let cursor = { row: rows.length + 1 + f.cursor.row, col: f.cursor.col }
-	return { rows: [...rows, '', ...f.rows, '', ansi.quiet(strings.clipVisual(hint, width), colors.question())], cursor }
+	return { rows: [...rows, '', ...f.rows, '', ansi.quiet(strings.clipVisual(hint, width), style)], cursor, style }
 }
 
 // Rows of a form's fields alone, and the cursor in them, at `now`
@@ -91,7 +93,12 @@ function fieldLines(
 					inbox: [],
 					items: themeSamples.items(ts),
 				}
-				let preview = frameLayout.layout({ transcript, prompt: { text: '', cursor: 0 } }, width, Infinity, false)!
+				let preview = frameLayout.layout(
+					{ transcript, captions: themeSamples.captions, prompt: { text: '', cursor: 0 } },
+					width,
+					Infinity,
+					false,
+				)!
 				let restore = ansi.sgr(style)
 				for (let row of preview.lines) {
 					let line = row.replace(/\x1b\]8;;[^\x07]*\x07/g, '')

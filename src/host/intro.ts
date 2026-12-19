@@ -448,9 +448,12 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 					],
 				},
 			})
-		if (answers?.theme && answers.theme !== current.name) {
-			let refused = theme.select(answers.theme)
-			if (refused) say.push(refused)
+		if (answers?.theme) {
+			let refused = answers.theme === current.name ? undefined : theme.select(answers.theme)
+			say.push(
+				refused ??
+					'Want to customize your colors? Hal automatically reloads your theme plugin whenever you save changes to ~/.hal/plugins/theme.ts. Ask Hal to build an HTML page where you can adjust the colors of your own theme.',
+			)
 		}
 	}
 	say.push(`${closing} A few tips:

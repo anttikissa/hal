@@ -50,13 +50,21 @@ browserTest(
 				't3',
 				't5',
 				'm7',
-				'a8',
+				't8',
+				'a10',
 			])
 			expect(
 				await b.evaluate(
 					`${cards}.every(c=>c.closest('[inert]') && !c.querySelector('a[data-ref]') && c.scrollWidth<=c.clientWidth)`,
 				),
 			).toBe(true)
+			expect(await b.evaluate(`getComputedStyle(document.querySelector('.Question')).backgroundColor`)).toBe(
+				'rgb(0, 0, 0)',
+			)
+			expect(
+				await b.evaluate(`${cards}.map(c=>getComputedStyle(c.querySelector('.CardHeader .label'),'::after').content)`),
+			).toEqual(Object.values(themeSamples.captions).map((c) => `"  ${c}"`))
+			expect(await b.evaluate(`${cards}[5].innerText`)).toContain('Roger. Check the ducts.')
 			let text = await b.evaluate(`${cards}[3].innerText`)
 			expect(text).toContain('thermal-scan --save thermal-scan.png')
 			expect(text).toContain('Seven heat signatures detected.')
