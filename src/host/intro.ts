@@ -456,7 +456,7 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 			let refused = answers.theme === current.name ? undefined : theme.select(answers.theme)
 			say.push(
 				refused ??
-					'Want to customize your colors? Hal automatically reloads your theme plugin whenever you save changes to ~/.hal/plugins/theme.ts. Ask Hal to build an HTML page where you can adjust the colors of your own theme.',
+					'Your theme is a live-reloaded plugin in ~/.hal/plugins/theme.ts. Use /theme to switch themes, or ask Hal: "Build me a live theme editor following extras/theme-editor.md."',
 			)
 		}
 	}
