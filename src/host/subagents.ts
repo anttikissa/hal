@@ -17,6 +17,7 @@ import { states } from '../common/states.ts'
 import { summary } from '../common/summary.ts'
 import { usageWindows } from '../common/usage-windows.ts'
 import { work } from './work.ts'
+import { accountSelect } from './account-select.ts'
 import { blobs } from './blobs.ts'
 import { clients } from './clients.ts'
 import { clock } from './clock.ts'
@@ -92,6 +93,7 @@ function spawn(parent: string, s: Spawn): string {
 		interactive: promptCache.interactive(parent),
 		projectTrust: meta.projectTrust,
 	})
+	accountSelect.inherit(parent, child.id, child.model)
 	Object.assign(child, {
 		...(s.kind !== 'interactive' && { parent, slots: s.budget }),
 		spawn: s.kind,

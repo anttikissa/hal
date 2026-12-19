@@ -223,6 +223,22 @@ function checkAccount(kind: Kind, account: Account, model?: string): AccountStat
 	return until ? { limited: until } : undefined
 }
 
+// Copies an explicit /account pick (or the current account when rotation is
+// off) onto a child session (new tab, fork, spawn).
+function inherit(kind: Kind, from: string, to: string): void {
+	let fromKey = `${kind} ${from}`
+	let toKey = `${kind} ${to}`
+	let picked = auth.state.picked.get(fromKey)
+	if (picked) {
+		auth.state.picked.set(toKey, picked)
+		return
+	}
+	if (!accountSelect.rotates(kind)) {
+		let chosen = auth.state.chosen.get(fromKey)
+		if (chosen) auth.state.chosen.set(toKey, chosen)
+	}
+}
+
 // The account pick() would try or wait on next, without mutating state
 // (used by stats.plan).
 function next(kind: Kind, model: string, who: For = {}, list = auth.all(kind).list): Account | undefined {
@@ -436,6 +452,7 @@ export const auth = {
 	// the account's position in all() (a1, o3, g2, y1).
 	slot: (kind: Kind | 'agy', i: number): string =>
 		`${{ anthropic: 'a', openai: 'o', 'opencode-go': 'g', agy: 'y' }[kind]}${i + 1}`,
+	inherit,
 	next,
 	pick,
 	anthropic: (model?: string, who?: For) => auth.pick('anthropic', model, who),

@@ -69,4 +69,17 @@ function waitMessage<T extends { name: string }>(opts: {
 	return [`${opts.headline}: ${when.join(', ')}`, ...hints].join('; ')
 }
 
-export const accountSelect = { rotates, select, waitMessage }
+// Copies a parent session's account choice onto a new child session (new tab,
+// fork, spawn) for `model`'s provider.
+function inherit(from: string, to: string, model: string): void {
+	let kind = model.split('/')[0]
+	if (kind === 'agy') {
+		let { agyAccounts } = require('./agy-accounts.ts') as typeof import('./agy-accounts.ts')
+		agyAccounts.inherit(from, to)
+	} else if (kind === 'anthropic' || kind === 'openai' || kind === 'opencode-go') {
+		let { auth } = require('./auth.ts') as typeof import('./auth.ts')
+		auth.inherit(kind, from, to)
+	}
+}
+
+export const accountSelect = { rotates, select, waitMessage, inherit }

@@ -2,10 +2,16 @@
 // for every client, kept in state/tabs.ason.
 
 import { expect, test } from 'bun:test'
-import { existsSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { ason } from '../common/ason.ts'
+import { agyAccounts } from './agy-accounts.ts'
+import { auth } from './auth.ts'
+import { command as accountCmd } from './commands/account.ts'
+import { forks } from './forks.ts'
 import { calls, client, restartHost, testHome, until, useHost } from './host-fixture.test.ts'
 import { paths } from './paths.ts'
 import { sessions } from './sessions.ts'
+import { stats } from './stats.ts'
 import { subagents } from './subagents.ts'
 import { status } from './status.ts'
 import { history } from './history.ts'
@@ -60,6 +66,83 @@ test('new tabs inherit the source tab model, effort and current cwd', () => {
 	let independent = newTab(c, '/tmp/separate')
 	expect(sessions.open(independent).cwd).toBe('/tmp/separate')
 	expect(sessions.open(independent).model).not.toBe('openai/gpt-6-sol')
+})
+
+test('new tabs, forks and spawns inherit agy accounts and explicit /account picks', () => {
+	mkdirSync(`${testHome()}/secrets`, { recursive: true })
+	writeFileSync(
+		paths.authFile(),
+		ason.stringify({
+			agy: [
+				{ email: 'one@example.com', keychain: true },
+				{ email: 'two@example.com', geminiDir: 'two' },
+				{ email: 'three@example.com', geminiDir: 'three' },
+			],
+			anthropic: [
+				{ claudeSdk: 'a', email: 'a@example.com' },
+				{ claudeSdk: 'b', email: 'b@example.com' },
+			],
+		}) + '\n',
+		{ mode: 0o600 },
+	)
+	try {
+		let c = client()
+		let source = newTab(c)
+		sessions.open(source).model = 'agy/gemini-4-neon'
+		accountCmd.run('y3', undefined, {
+			sessionId: source,
+			cwd: '/tmp/w',
+			model: 'agy/gemini-4-neon',
+			setCwd: () => {},
+			setModel: () => {},
+			say: () => {},
+		})
+
+		// Ctrl-T / tab-new inherits y3 immediately and persists it across restarts.
+		let child = newTab(c, '/tmp/w', source)
+		expect(stats.plan(child, 'agy/gemini-4-neon')).toMatchObject({ account: 'y3' })
+		expect(agyAccounts.selected(child)).toBe('three@example.com')
+
+		// /fork and SPAWN also inherit y3.
+		let forked = forks.create(source)
+		expect(agyAccounts.selected(forked)).toBe('three@example.com')
+		let spawned = subagents.spawn(source, {
+			kind: 'interactive',
+			prompt: '',
+			fork: false,
+			cwd: '/tmp/w',
+			budget: 0,
+		})
+		expect(agyAccounts.selected(spawned)).toBe('three@example.com')
+
+		// After a restart (empty in-memory maps), child keeps y3 and new tabs from it still inherit y3.
+		agyAccounts.state.picked.clear()
+		agyAccounts.state.chosen.clear()
+		expect(agyAccounts.selected(child)).toBe('three@example.com')
+		let grandChild = newTab(c, '/tmp/w', child)
+		expect(agyAccounts.selected(grandChild)).toBe('three@example.com')
+
+		// A new tab without a source tab does not inherit another tab's account.
+		let independent = newTab(c, '/tmp/w')
+		sessions.open(independent).model = 'agy/gemini-4-neon'
+		expect(agyAccounts.selected(independent)).toBe('one@example.com')
+
+		// Rotating auth providers inherit explicit /account picks, but not automatic chosen affinity.
+		let claude = newTab(c)
+		sessions.open(claude).model = 'anthropic/claude-opus-5-5'
+		auth.state.chosen.set(`anthropic ${claude}`, 'b@example.com')
+		let autoChild = newTab(c, '/tmp/w', claude)
+		expect(auth.state.picked.get(`anthropic ${autoChild}`)).toBeUndefined()
+		expect(auth.state.chosen.get(`anthropic ${autoChild}`)).toBeUndefined()
+
+		auth.state.picked.set(`anthropic ${claude}`, 'b@example.com')
+		let pickedChild = newTab(c, '/tmp/w', claude)
+		expect(auth.state.picked.get(`anthropic ${pickedChild}`)).toBe('b@example.com')
+	} finally {
+		agyAccounts.state.picked.clear()
+		agyAccounts.state.chosen.clear()
+		auth.close()
+	}
 })
 
 test('two clients see the same order after new, move, close and resume', () => {

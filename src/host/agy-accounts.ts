@@ -126,6 +126,25 @@ function selected(session: string): string | undefined {
 	return accounts.length ? ordered(accounts, session).order[0]!.name : undefined
 }
 
+function setPicked(session: string, account: string): void {
+	state.picked.set(session, account)
+	agyPrompt.saveAccount(session, account)
+}
+
+// Copies `from`'s agy account onto a child session (new tab, fork, spawn) so
+// it stays on the same login instead of falling back to the first in auth.ason.
+function inherit(from: string, to: string): void {
+	let picked = state.picked.get(from)
+	if (picked) {
+		setPicked(to, picked)
+		return
+	}
+	let mine = state.chosen.get(from) ?? saved(from)
+	if (!mine) return
+	state.chosen.set(to, mine)
+	agyPrompt.saveAccount(to, mine)
+}
+
 // The session's account for a request. Throws `limited` when every
 // candidate is out of quota, naming /account switches to accounts with
 // quota.
@@ -220,6 +239,8 @@ export const agyAccounts = {
 	pick,
 	next,
 	selected,
+	setPicked,
+	inherit,
 	verifyOf,
 	free,
 	needsVerification,

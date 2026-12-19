@@ -11,6 +11,7 @@ import { mkdirSync } from 'fs'
 import { resolve } from 'path'
 import type { Command, Event, Tab } from '../common/protocol.ts'
 import { forms } from '../common/forms.ts'
+import { accountSelect } from './account-select.ts'
 import { usage } from './usage.ts'
 import { host } from './host.ts'
 import { history } from './history.ts'
@@ -319,7 +320,7 @@ function create(
 	let intro = interactive && (model ?? models.defaultModel()) === 'hal/intro'
 	let dir = parent?.cwd ?? cwd
 	let projectTrust = trust === undefined ? undefined : trust && projectContext.root(dir)
-	let id = sessions.create({
+	let child = sessions.create({
 		cwd: dir,
 		noDir: options?.noDir,
 		maxTokens: options?.maxTokens,
@@ -329,7 +330,9 @@ function create(
 		systemPrompt,
 		tools,
 		...(model && { model }),
-	}).id
+	})
+	let id = child.id
+	if (parent) accountSelect.inherit(parent.id, id, child.model)
 	if (!intro) greetings.open(id, timezone)
 	tabs.insert(id, at < 0 ? open.length : at + 1)
 	if (intro && !status.transition(id, { type: 'submit' })) turns.start(id)

@@ -70,7 +70,8 @@ export const command: SlashCommand = {
 			let after = list.map((_, k) => (at + 1 + k) % list.length)
 			i = after.find((k) => list[k]!.free && k !== at) ?? after[0]!
 		}
-		picked.set(key, list[i]!.name)
+		if (kind === 'agy') agyAccounts.setPicked(ctx.sessionId, list[i]!.name)
+		else picked.set(key, list[i]!.name)
 		// Wakes a turn waiting out the old account's quota or broken login.
 		auth.state.logins++
 		if (sessions.state.open.has(ctx.sessionId))

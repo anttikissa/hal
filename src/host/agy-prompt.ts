@@ -2,7 +2,7 @@
 // images) and tracks whether a Hal history extends what `agy` has seen.
 // Task xbp.
 
-import { realpathSync } from 'fs'
+import { existsSync, realpathSync } from 'fs'
 import { resolve } from 'path'
 import { blocks, type ImageBlock, type Message } from '../common/blocks.ts'
 import { strings } from '../common/strings.ts'
@@ -68,6 +68,19 @@ function saveState(sessionId: string, state: PrefixState): void {
 		account: state.account,
 	})
 	liveFiles.save(data)
+	liveFiles.close(data)
+}
+
+// Records a session's agy account before it has an ACP session, so inherited
+// and /account-picked choices survive restarts without mismatching a saved
+// acpSession.
+function saveAccount(sessionId: string, account: string): void {
+	if (!existsSync(paths.sessionDir(sessionId))) return
+	let data = liveFiles.liveFile<Saved>(`${paths.sessionDir(sessionId)}/agy.ason`, {}, { watch: false })
+	if (!data.acpSession) {
+		data.account = account
+		liveFiles.save(data)
+	}
 	liveFiles.close(data)
 }
 
@@ -313,4 +326,5 @@ export const agyPrompt = {
 	seed,
 	loadSaved,
 	saveState,
+	saveAccount,
 }
