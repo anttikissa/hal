@@ -127,7 +127,7 @@ Type /intro to personalize your experience. (You can also do this later.)
 
 Type /login to set up a provider.`
 const saved = 'I saved your '
-const closing = "You're all set."
+const closing = "Now you're all set."
 const restart = 'Starting the intro.'
 const hasAgy = (): boolean =>
 	Boolean(Object.hasOwn(provider.state.providers, 'agy') && provider.state.providers.agy?.available?.())
@@ -253,7 +253,10 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 	let welcomed = said(records.slice(start, start + 1), welcome)
 	let run = records.slice(start + 1)
 	let finished = run.findIndex(
-		(r) => r.type === 'assistant' && r.block.type === 'text' && r.block.text.includes(closing),
+		(r) =>
+			r.type === 'assistant' &&
+			r.block.type === 'text' &&
+			(r.block.text.includes(closing) || r.block.text.includes("You're all set.")),
 	)
 	if (finished >= 0)
 		return (require('./intro-fun.ts') as typeof import('./intro-fun.ts')).introFun.run(run.slice(finished + 1))
@@ -460,6 +463,8 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 			)
 		}
 	}
+	let beforeTips = say.join('\n\n')
+	say = []
 	say.push(`${closing} A few tips:
 
 Escape pauses a turn. ${sendKeys.name('queue')} queues a message for later.
@@ -474,7 +479,7 @@ The web client is at ${settings.webUrl()}. /auth gives you the login code.`)
 		return reply({ say: 'Try "Start ELIZA" or "tic-tac-toe". To choose a model later, press Ctrl-M or type /model.' })
 	let label = models.names([model])[model] ?? chosen ?? model
 	return {
-		stream: handoff(say.join('\n\n'), label),
+		stream: handoff(beforeTips, say.join('\n\n'), label),
 		after: () => {
 			config.init()
 			config.state.data!.model = model
@@ -484,7 +489,10 @@ The web client is at ${settings.webUrl()}. /auth gives you the login code.`)
 	}
 }
 
-async function* handoff(tips: string, label: string): AsyncGenerator<StreamEvent> {
+async function* handoff(beforeTips: string, tips: string, label: string): AsyncGenerator<StreamEvent> {
+	yield* synthetic.typed(beforeTips)
+	await Bun.sleep(2 * synthetic.pauseMs)
+	if (beforeTips) yield { type: 'text', text: '\n\n' }
 	yield* synthetic.typed(tips)
 	await Bun.sleep(7.5 * synthetic.pauseMs)
 	yield { type: 'text', text: '\n\nNow, ' }
