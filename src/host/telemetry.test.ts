@@ -93,7 +93,7 @@ test('only explicit acceptance reports, then the first complete guide sends pres
 test('enabling telemetry accepts the Terms and reports immediately', async () => {
 	let { answer, wait } = guide()
 	await answer('terms', 'Read the Terms')
-	await answer('termsTelemetry', "Yes, that's fine")
+	await answer('termsTelemetry', 'Yes')
 	await wait('name')
 	expect(telemetry.store().accepted).toBe(true)
 	expect(reports).toEqual([{ id: telemetry.store().id, commit: 'abc1234' }])
@@ -104,10 +104,10 @@ test('opting out accepts the Terms without creating an id; the switch survives a
 	await answer('terms', 'Read the Terms')
 	let form = (await wait('termsTelemetry')).form
 	expect(form.noEscape).toBe(true)
-	expect(form.text).toContain('Both answers accept the Terms.')
-	expect(form.fields[0]).toMatchObject({ options: ["Yes, that's fine", 'No, disable telemetry'], initial: 0 })
+	expect(form.text).toContain('Accept the terms as such?')
+	expect(form.fields[0]).toMatchObject({ options: ['Yes', 'Yes, but no telemetry please'], initial: 0 })
 	expect(telemetry.store()).toEqual({})
-	await answer('termsTelemetry', 'No, disable telemetry')
+	await answer('termsTelemetry', 'Yes, but no telemetry please')
 	await wait('name')
 	expect(readFileSync(paths.configFile(), 'utf8')).toContain('telemetry: false')
 	restartHost()

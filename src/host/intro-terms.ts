@@ -7,13 +7,13 @@ import { intro } from './intro.ts'
 import type { Reply } from './synthetic.ts'
 import { telemetry } from './telemetry.ts'
 
-const usage = `Telemetry: Hal sends a unique, random installation ID, its version, the last model you used and your intro answers, minus personal information. Opt out below if you'd rather we didn't track you at all.`
+const usage = `Telemetry: Hal sends a unique, random installation ID, its version, the last model you used and your intro answers, minus personal information. You can opt out below.`
 const dnt = "Telemetry: You've set DO_NOT_TRACK, so Hal sends us no usage data."
 const read = 'Read the Terms'
 const accept = 'Accept the Terms'
-const enable = "Yes, that's fine"
+const enable = 'Yes'
 const title = 'First things first. Our Terms of Use are short and cover telemetry and how you can use Hal.'
-const disable = 'No, disable telemetry'
+const disable = 'Yes, but no telemetry please'
 
 async function* show(text: string): AsyncGenerator<StreamEvent> {
 	let terms = `We do our best to keep up with the providers' ever-changing terms. Hal uses Anthropic's official Claude Agent SDK to access your Claude subscription and Google's Antigravity CLI via ACP to access Gemini models. That said, the rules can change, and the risk of getting your account banned is yours to take.
@@ -52,9 +52,7 @@ function ask(records: HistoryRecord[], answers?: Answers): Reply | undefined {
 	return {
 		stream: show(blocked ? dnt : usage),
 		ask: {
-			text: blocked
-				? "Do you accept Hal's Terms of Use?"
-				: 'Both answers accept the Terms. May we collect this usage data?',
+			text: blocked ? "Do you accept Hal's Terms of Use?" : 'Accept the terms as such?',
 			noEscape: true,
 			fields: [
 				blocked
