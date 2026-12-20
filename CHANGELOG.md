@@ -2,6 +2,11 @@
 
 What changed in each Hal release, newest first.
 
+## 0.3.1 - 2026-12-20
+
+- Add Terms and simple telemetry, respecting DO_NOT_TRACK.
+- Fix: /sync no longer shows an empty screen or discards changes under certain conditions.
+
 ## 0.3.0 - 2026-12-20
 
 - A better intro.
