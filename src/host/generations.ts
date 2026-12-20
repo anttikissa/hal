@@ -30,8 +30,8 @@ function list(id: string): Generation[] {
 }
 
 // The history file the session writes.
-function file(id: string): string {
-	return `${paths.sessionDir(id)}/${generations.list(id).at(-1)?.file ?? 'history.asonl'}`
+function file(id: string, list = generations.list(id)): string {
+	return `${paths.sessionDir(id)}/${list.at(-1)?.file ?? 'history.asonl'}`
 }
 
 // Record numbers below this were given out in earlier generations.

@@ -53,6 +53,7 @@ test('batches replace the ranking until the selection moves, then preserve rows 
 	expect(m.find!.filters).not.toContain('hal')
 	expect(m.find!.focus).toBe(2)
 	expect(m.find!.request).toBeUndefined()
+	expect(m.find!.status).toBe('Searching…')
 	// The old rows stay until the new search answers, even with nothing.
 	// A quick one lands its ranking once, whole.
 	expect(m.items.length).toBe(4)
@@ -61,10 +62,15 @@ test('batches replace the ranking until the selection moves, then preserve rows 
 	expect(m.items.length).toBe(4)
 	m = findDialog.batch(m, { ...batch([], 'other', true), request: 'b' })
 	expect(m.find!.results.map((r) => r.blockId)).toEqual(['5'])
+	expect(m.find!.status).toBe('Done · 1 card')
 	m = findDialog.input(m, 'nothing')
 	m.find!.request = 'c'
+	expect(m.title).toContain('Searching…')
+	m = findDialog.batch(m, { ...batch([]), request: 'c', etaSeconds: 3 })
+	expect(m.find!.status).toBe('Searching · ~3s left')
 	m = findDialog.batch(m, { ...batch([], 'other', true), request: 'c' })
 	expect(m.items).toEqual([])
+	expect(m.find!.status).toBe('No results')
 })
 test('Right lists a tab row as cards, keeping kind values; Left restores the query', () => {
 	let m = findDialog.input(findDialog.open([...findDialog.filters]), 'blink in:tools,10-19')

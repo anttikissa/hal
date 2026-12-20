@@ -28,6 +28,8 @@ export type FindBatch = {
 	results: FindResult[]
 	done: boolean
 	scanning?: number
+	etaSeconds?: number
+	matches?: number
 	error?: string
 }
 // The selected row's card among its neighbors, as their history records
@@ -137,7 +139,6 @@ function match(
 	phrases: string[] = [],
 ): { quality: number; snippet: string } | undefined {
 	let lower = text.toLocaleLowerCase(),
-		flatLower = lower.replace(/\s+/g, ' '),
 		quality = 0,
 		at = -1
 	for (let phrase of phrases) {
@@ -178,8 +179,7 @@ function match(
 	let terms = words.length + phrases.length
 	if (!terms) return { quality: 1, snippet: text.slice(0, 160).replace(/\s+/g, ' ') }
 	quality /= terms
-	let phrase = words.join(' ')
-	if (words.length && flatLower.includes(phrase)) quality++
+	if (words.length === 1 || (words.length > 1 && lower.replace(/\s+/g, ' ').includes(words.join(' ')))) quality++
 	at = Math.max(0, at)
 	// A short lead, from a word start, padded so every match starts at the
 	// same column: the highlights line up and clipped rows still show them.

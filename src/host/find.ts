@@ -7,6 +7,7 @@ import { history } from './history.ts'
 import { paths } from './paths.ts'
 import { sessions } from './sessions.ts'
 import { tabs } from './tabs.ts'
+import { warnings } from './warnings.ts'
 
 type Listener = { channel: string; request: string; deliver: (batch: FindBatch | FindPreview) => void }
 
@@ -16,6 +17,11 @@ function init(): void {
 	find.state.worker = worker
 	worker.onmessage = (event) => {
 		let data = event.data
+		if (worker !== find.state.worker) return
+		if (data.indexError) {
+			warnings.tell({ type: 'warning', text: `Find index: ${data.indexError}` })
+			return
+		}
 		if (data.error) {
 			find.fail(data.error)
 			return
@@ -30,7 +36,9 @@ function init(): void {
 			else if (data.batch && listener.request === data.batch.request) listener.deliver(data.batch)
 		}
 	}
-	worker.onerror = (event) => find.fail(event.message)
+	worker.onerror = (event) => {
+		if (worker === find.state.worker) find.fail(event.message)
+	}
 	worker.postMessage({ type: 'init', home: paths.home() })
 	// Observe durable appends without adding parsing/indexing to their path.
 	find.state.undo = history.onAppend((id) => find.dirty(id))
@@ -65,10 +73,6 @@ function search(
 	scope: { here?: string; limit?: number } = {},
 ): void {
 	find.init()
-	if (find.state.error) {
-		deliver({ type: 'find-results', request, tier: 'metadata', results: [], done: true, error: find.state.error })
-		return
-	}
 	let channel = find.state.listeners.get(owner)?.channel ?? String(++find.state.serial)
 	find.state.listeners.set(owner, { channel, request, deliver: deliver as Listener['deliver'] })
 	find.state.worker!.postMessage({
@@ -124,8 +128,9 @@ function top(query: string, scope: { here?: string } = {}): Promise<FindResult[]
 
 function fail(error: string): void {
 	diag.log(`find: ${error}`)
-	find.state.error = error
-	for (let listener of find.state.listeners.values())
+	let listeners = [...find.state.listeners.values()]
+	find.reset()
+	for (let listener of listeners)
 		listener.deliver({
 			type: 'find-results',
 			request: listener.request,
@@ -139,7 +144,6 @@ function fail(error: string): void {
 function reset(): void {
 	find.state.worker?.terminate()
 	find.state.worker = undefined
-	find.state.error = undefined
 	find.state.undo?.()
 	find.state.undo = undefined
 	clearTimeout(find.state.timer)
@@ -151,7 +155,6 @@ function reset(): void {
 export const find = {
 	state: {
 		worker: undefined as Worker | undefined,
-		error: undefined as string | undefined,
 		listeners: new Map<object, Listener>(),
 		serial: 0,
 		dirty: new Set<string>(),

@@ -49,6 +49,7 @@ function event(h: Hooks, b: FindBatch): void {
 // The selected row's preview request with its query, keyed to drop stale
 // replies (task w17).
 function previewRequest(m: ModalState | undefined) {
+	if (m?.find?.stale) return
 	let r = m?.find?.results[m.selected]
 	if (!r) return
 	let c = { type: 'find-preview', sessionId: r.sessionId, blockId: r.blockId, kind: r.kind, query: m!.form!.values[0]! }

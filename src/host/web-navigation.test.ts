@@ -179,6 +179,7 @@ browserTest('Find keeps focus stable while results arrive and filters take focus
 		})
 		await b.waitFor(`document.querySelector('.Picker[open] .input') === document.activeElement`)
 		await b.call('Input.insertText', { text: 'findneedle' })
+		await b.waitFor(`document.querySelector('.Picker [role=status]')?.textContent === 'Done · 1 tab'`)
 		await b.waitFor(`document.querySelectorAll('.Picker li a').length === 1`)
 		await b.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 })
 		await b.waitFor(`document.activeElement === document.querySelector('.Picker .filters button')`)
@@ -204,6 +205,9 @@ browserTest('Find keeps focus stable while results arrive and filters take focus
 			modifiers: 2,
 		})
 		await b.waitFor(`document.querySelector('.Picker[open]')`)
+		await b.call('Input.insertText', { text: 'absentneedle' })
+		await b.waitFor(`document.querySelector('.Picker [role=status]')?.textContent === 'No results'`)
+		expect(await b.evaluate(`document.querySelectorAll('.Picker li a').length`)).toBe(0)
 		await b.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape' })
 		await b.waitFor(`!document.querySelector('.Picker[open]')`)
 	} finally {

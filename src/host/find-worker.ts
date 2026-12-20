@@ -18,7 +18,8 @@ import { history } from './history.ts'
 import { paths } from './paths.ts'
 import { pages } from './pages.ts'
 import { findIndex, type FindRow } from './find-index.ts'
-import { replay } from '../common/replay.ts'
+import { generations } from './generations.ts'
+import type { Database } from 'bun:sqlite'
 import type { SessionMeta } from './sessions.ts'
 // `here`: the tab Find opened from; `tabs`: the open tabs in order, from
 // the host (in:).
@@ -135,16 +136,17 @@ function order(a: FindResult, b: FindResult): number {
 // One row per tab: its best evidence (the newest among equals) and the
 // number of matching cards. Ranks and breaks ties by evidence age, then
 // dates returned tab rows by tab activity when `ageOf` is supplied.
-function group(ageOf?: (sessionId: string) => number): { add(h: FindResult): void; top(n: number): FindResult[] } {
+function group(ageOf?: (sessionId: string) => number) {
 	let tabs = new Map<string, Tab>()
 	return {
-		add(h) {
+		size: () => tabs.size,
+		add(h: FindResult) {
 			let t = tabs.get(h.sessionId)
 			if (!t) tabs.set(h.sessionId, (t = { best: h, count: 0 }))
 			t.count++
 			if (h.score > t.best.score || (h.score === t.best.score && h.age < t.best.age)) t.best = h
 		},
-		top(n) {
+		top(n: number) {
 			return [...tabs.values()]
 				.map((t) => ({ ...t.best, count: t.count }))
 				.sort(findWorker.order)
@@ -154,37 +156,29 @@ function group(ageOf?: (sessionId: string) => number): { add(h: FindResult): voi
 	}
 }
 
+function trigrams(q: FindQuery): string[] {
+	return [...q.words, ...q.phrases.flatMap((p) => p.split(' '))].filter((w) => [...w].length >= 3)
+}
+
 // Each call prepares its own statement. db.query() caches one statement per
 // SQL text, and search() pauses mid-iteration; a newer search reusing that
 // statement then failed with SQLITE_MISUSE ("bad parameter or other API
 // misuse") while the older cursor was still open.
-function* candidates(kind: FindKind, q: FindQuery, ids?: Set<string>): Generator<FindRow> {
-	let db = findIndex.state.db!,
-		terms = [...q.words, ...q.phrases].filter((w) => [...w].length >= 3)
-	let quote = (w: string) => '"' + w.replaceAll('"', '""') + '"'
-	let grams = terms.map(quote).join(' AND ')
-	let tokens = q.words
-		.filter((w) => /^[\p{L}\p{N}_]+$/u.test(w))
-		.map((w) => quote(w) + '*')
-		.join(' AND ')
-	let sql = 'SELECT * FROM docs WHERE kind=?',
-		args: (string | number)[] = [kind]
+function* candidates(db: Database, q: FindQuery, ids?: Set<string>): Generator<{ id: number; kind: FindKind }> {
+	let terms = findWorker.trigrams(q)
+	let args = [JSON.stringify(q.kinds)]
+	let sql = `SELECT id,kind FROM docs ${ids ? '' : 'INDEXED BY doc_kind'} WHERE kind IN (SELECT value FROM json_each(?))`
 	if (ids) {
 		sql += ' AND sessionId IN (SELECT value FROM json_each(?))'
 		args.push(JSON.stringify([...ids]))
 	}
-	if (q.since !== undefined) {
-		sql += ' AND ts>=?'
-		args.push(Date.now() - q.since)
-	}
 	if (terms.length) {
-		sql += ` AND id IN (SELECT rowid FROM grams WHERE grams MATCH ? ${tokens && !q.phrases.length ? 'UNION SELECT rowid FROM words WHERE words MATCH ?' : ''})`
-		args.push(grams)
-		if (tokens && !q.phrases.length) args.push(tokens)
+		sql += ' AND id IN (SELECT rowid FROM grams WHERE grams MATCH ?)'
+		args.push(terms.map((w) => '"' + w.replaceAll('"', '""') + '"').join(' AND '))
 	}
 	let stmt = db.prepare(sql)
 	try {
-		yield* stmt.iterate(...args) as Iterable<FindRow>
+		yield* stmt.iterate(...args) as Iterable<{ id: number; kind: FindKind }>
 	} finally {
 		stmt.finalize()
 	}
@@ -194,21 +188,34 @@ async function search(c: Search): Promise<void> {
 	findWorker.state.active.set(c.channel, c.request)
 	let current = () => findWorker.state.active.get(c.channel) === c.request
 	let tier: FindKind = 'metadata'
-	let send = (results: FindResult[], done = false, scanning = 0, error?: string) => {
+	let matches: number | undefined
+	let send = (results: FindResult[], done = false, scanning = 0, error?: string, etaSeconds?: number) => {
 		if (current())
 			postMessage({
 				channel: c.channel,
-				batch: { type: 'find-results', request: c.request, tier, results, done, scanning, ...(error ? { error } : {}) },
+				batch: {
+					type: 'find-results',
+					request: c.request,
+					tier,
+					results,
+					done,
+					scanning,
+					matches,
+					etaSeconds,
+					...(error ? { error } : {}),
+				},
 			} satisfies Reply)
 	}
 	let limit = c.limit ?? 50
 	let kept = findWorker.state.kept.get(c.channel)
 	if (kept?.request === c.request) {
+		matches = kept.size()
 		send(kept.top(limit))
 		send([], true)
 		return
 	}
 	findWorker.state.kept.delete(c.channel)
+	let db: Database | undefined
 	try {
 		await findWorker.state.ready
 		if (!current()) return
@@ -216,11 +223,12 @@ async function search(c: Search): Promise<void> {
 		let q = findQuery.parse(c.query, c.kinds),
 			now = Date.now()
 		let ids = findWorker.scope(q, c.here, c.tabs ?? [])
+		db = findIndex.reader()
 		let activity = new Map<string, number>()
 		let active = (m: SessionMeta) => {
 			let at = activity.get(m.id)
 			if (at === undefined) {
-				at = findIndex.active(m)
+				at = findIndex.active(m, db)
 				activity.set(m.id, at)
 			}
 			return at
@@ -259,76 +267,113 @@ async function search(c: Search): Promise<void> {
 		let take = (row: FindRow) => {
 			let h = findWorker.hit(row, ctx)
 			if (!h) return
-			if (ctx.tabs) return tabs.add(h)
+			if (ctx.tabs) {
+				tabAge(h.sessionId)
+				return tabs.add(h)
+			}
 			let key = `${h.sessionId}#${h.blockId}#${h.kind}`
 			if (!cards.has(key) || h.score > cards.get(key)!.score) cards.set(key, h)
 		}
 		let ranked = (n: number) => (ctx.tabs ? tabs.top(n) : [...cards.values()].sort(findWorker.order).slice(0, n))
 		let top = () => ranked(limit)
-		findWorker.state.kept.set(c.channel, { request: c.request, top: ranked })
-		let pending: { meta: SessionMeta; offset: number }[] | undefined
-		let rebuilding = new Set<string>()
+		let size = () => (ctx.tabs ? tabs.size() : cards.size)
 		let started = performance.now()
 		let pause = async () => {
-			if (performance.now() - started <= 4) return true
 			await Bun.sleep(0)
 			started = performance.now()
 			return current()
 		}
-		for (tier of q.kinds) {
-			if (tier === 'metadata') {
-				for (let m of findIndex.state.meta.values()) {
-					// A title or cwd describes the tab now: date it by the tab's last activity.
-					let row = { sessionId: m.id, card: '', kind: tier, ts: active(m), at: 0 }
-					take({ ...row, blockId: '', text: `${m.id} ${m.name ?? ''}` })
-					take({ ...row, blockId: 'cwd', text: m.cwd })
+		if (q.kinds.includes('metadata')) {
+			for (let m of findIndex.state.meta.values()) {
+				if (ids && !ids.has(m.id)) continue
+				let row = { sessionId: m.id, card: '', kind: tier, ts: active(m), at: 0 }
+				take({ ...row, blockId: '', text: `${m.id} ${m.name ?? ''}` })
+				take({ ...row, blockId: 'cwd', text: m.cwd })
+				if (performance.now() - started > 4 && !(await pause())) return
+			}
+			send(top())
+			if (!(await pause())) return
+		}
+		let pending: { meta: SessionMeta; offset: number; bytes: number }[] = []
+		let rebuilding = new Set<string>()
+		for (let m of findIndex.state.meta.values()) {
+			if (ids && !ids.has(m.id)) continue
+			let stat = statSync(generations.file(m.id, m.generations ?? []), { throwIfNoEntry: false })
+			let mark = db && findIndex.mark(m.id, db)
+			let offset = findIndex.start(mark, stat)
+			if (!offset && mark) rebuilding.add(m.id)
+			if (stat && stat.size > offset) pending.push({ meta: m, offset, bytes: stat.size - offset })
+			if (performance.now() - started > 4 && !(await pause())) return
+		}
+		pending.sort((a, b) => Date.parse(b.meta.createdAt) - Date.parse(a.meta.createdAt))
+		let last = performance.now()
+		let progress = (start: number, done: number, total: number, scanning = 0) => {
+			let time = performance.now()
+			if (time - last < 200) return
+			last = time
+			let eta = done && time - start >= 200 ? Math.ceil(((time - start) * (total - done)) / done / 1000) : 0
+			send(top(), false, scanning, undefined, eta || undefined)
+		}
+		if (pending.length) {
+			send(top(), false, pending.length)
+			let bytes = pending.reduce((n, p) => n + p.bytes, 0),
+				read = 0,
+				start = performance.now()
+			for (let [i, p] of pending.entries()) {
+				let update = await findIndex.updates(p.meta.id, p.offset, current)
+				if (!update || !current()) return
+				if (!update.offset) rebuilding.add(p.meta.id)
+				let calls = new Map<string, string>()
+				for (let item of update.items) {
+					for (let row of await findIndex.rows(p.meta.id, item.record, item.start, calls))
+						if (q.kinds.includes(row.kind)) take(row)
+					if (performance.now() - started > 4 && !(await pause())) return
+				}
+				read += p.bytes
+				progress(start, read, bytes, pending.length - i - 1)
+			}
+			send(top())
+		}
+		if (db && q.kinds.length) {
+			let byKind = new Map(q.kinds.map((kind) => [kind, [] as number[]]))
+			let short = !ids && !findWorker.trigrams(q).length
+			let total = 0
+			if (short) {
+				let count = db.query('SELECT COUNT(*) AS n FROM docs WHERE kind IN (SELECT value FROM json_each(?))')
+				total = (count.get(JSON.stringify(q.kinds)) as { n: number }).n
+			} else {
+				for (let row of findWorker.candidates(db, q, ids)) {
+					byKind.get(row.kind)!.push(row.id)
+					total++
+					if (performance.now() - started > 4 && !(await pause())) return
+				}
+			}
+			let lookup = db.query('SELECT * FROM docs WHERE id=?'),
+				scan = db.query('SELECT * FROM docs WHERE kind=? ORDER BY id DESC'),
+				done = 0,
+				start = performance.now()
+			for (tier of q.kinds) {
+				if (tier === 'metadata') continue
+				let rows = short ? (scan.iterate(tier) as Iterable<FindRow>) : byKind.get(tier)!.reverse()
+				for (let value of rows) {
+					let row = typeof value === 'number' ? (lookup.get(value) as FindRow) : value
+					if (!rebuilding.has(row.sessionId)) take(row)
+					done++
+					if (performance.now() - started > 4) {
+						progress(start, done, total)
+						if (!(await pause())) return
+					}
 				}
 				send(top())
-				await Bun.sleep(0)
-				if (!current()) return
-				continue
-			}
-			started = performance.now()
-			// Capture fallback offsets once before yielding while querying SQLite.
-			if (!pending) {
-				pending = []
-				for (let m of findIndex.state.meta.values()) {
-					if (ids && !ids.has(m.id)) continue
-					let stat = statSync(history.file(m.id), { throwIfNoEntry: false }),
-						mark = findIndex.mark(m.id)
-					let offset = mark?.offset ?? 0
-					if (mark && stat && (stat.size < offset || (stat.size === mark.size && stat.mtimeMs !== mark.mtime))) {
-						offset = 0
-						rebuilding.add(m.id)
-					}
-					if ((stat?.size ?? 0) > offset) {
-						pending.push({ meta: m, offset })
-						rebuilding.add(m.id)
-					}
-					if (!(await pause())) return
-				}
-				pending.sort((a, b) => Date.parse(b.meta.createdAt) - Date.parse(a.meta.createdAt))
-			}
-			for (let row of findWorker.candidates(tier, q, ids)) {
-				if (!rebuilding.has(row.sessionId)) take(row)
-				if (!(await pause())) return
-			}
-			send(top(), false, pending.length)
-			for (let [i, p] of pending.entries()) {
-				let raw = []
-				for await (let item of findIndex.records(p.meta.id, 0)) raw.push(item.record)
-				for (let record of replay.current(raw)) {
-					if (!current()) return
-					for (let row of await findIndex.rows(p.meta.id, record)) if (row.kind === tier) take(row)
-				}
-				send(top(), false, pending.length - i - 1)
-				await Bun.sleep(0)
-				if (!current()) return
 			}
 		}
+		matches = size()
+		if (current()) findWorker.state.kept.set(c.channel, { request: c.request, top: ranked, size })
 		send([], true)
 	} catch (e: any) {
 		send([], true, 0, String(e?.message ?? e))
+	} finally {
+		db?.close()
 	}
 }
 
@@ -345,23 +390,38 @@ async function preview(c: Omit<FindPreview, 'type' | 'records' | 'error'> & { ch
 		query: c.query,
 		records: [],
 	}
+	let reader: Database | undefined
 	try {
 		await findWorker.state.ready
-		let db = findIndex.state.db!
-		let hit = c.blockId
-			? (db
-					.query('SELECT id FROM docs WHERE sessionId=? AND blockId=? AND kind=?')
-					.get(c.sessionId, c.blockId, c.kind) as { id: number } | null)
-			: null
-		let near = (op: string, order: string, n: number) =>
-			db
-				.query(`SELECT at FROM docs WHERE sessionId=? AND id${op}? ORDER BY id ${order} LIMIT ${n}`)
-				.all(c.sessionId, hit?.id ?? Number.MAX_SAFE_INTEGER) as { at: number }[]
-		let rows = hit ? [...near('<', 'DESC', 3), ...near('>=', '', 4)] : near('<', 'DESC', 6)
-		let path = history.file(c.sessionId)
-		reply.records = [...new Set(rows.map((r) => r.at))].sort((a, b) => a - b).map((at) => pages.lineAt(path, at).record)
+		reader = findIndex.reader()
+		let db = reader
+		let hit =
+			db && c.blockId
+				? (db
+						.query('SELECT id FROM docs WHERE sessionId=? AND blockId=? AND kind=?')
+						.get(c.sessionId, c.blockId, c.kind) as { id: number } | null)
+				: null
+		if (!db || (c.blockId && !hit)) {
+			let update = await findIndex.updates(c.sessionId, 0, () => findWorker.state.active.has(c.channel))
+			if (!update) return
+			let i = update.items.findIndex((item) => item.record.n === Number(c.blockId.split('.')[0]))
+			let items = i < 0 ? update.items.slice(-6) : update.items.slice(Math.max(0, i - 3), i + 4)
+			reply.records = items.map((item) => item.record)
+		} else {
+			let near = (op: string, order: string, n: number) =>
+				db
+					.query(`SELECT at FROM docs WHERE sessionId=? AND id${op}? ORDER BY id ${order} LIMIT ${n}`)
+					.all(c.sessionId, hit?.id ?? Number.MAX_SAFE_INTEGER) as { at: number }[]
+			let rows = hit ? [...near('<', 'DESC', 3), ...near('>=', '', 4)] : near('<', 'DESC', 6)
+			let path = history.file(c.sessionId)
+			reply.records = [...new Set(rows.map((r) => r.at))]
+				.sort((a, b) => a - b)
+				.map((at) => pages.lineAt(path, at).record)
+		}
 	} catch (e: any) {
 		reply.error = String(e?.message ?? e)
+	} finally {
+		reader?.close()
 	}
 	postMessage({ channel: c.channel, preview: reply })
 }
@@ -370,15 +430,33 @@ async function drain(): Promise<void> {
 	if (findWorker.state.indexing) return
 	findWorker.state.indexing = true
 	try {
+		while (!findIndex.state.db) {
+			try {
+				findIndex.init()
+			} catch (e) {
+				findIndex.close()
+				if (!findIndex.locked(e)) throw e
+				await Bun.sleep(250)
+			}
+		}
 		for (let id of findWorker.state.dirty) {
 			findWorker.state.dirty.delete(id)
-			await findIndex.catchup(id)
-			findIndex.load(id)
+			try {
+				await findIndex.catchup(id)
+				findIndex.load(id)
+			} catch (e: any) {
+				if (!findIndex.locked(e)) {
+					postMessage({ indexError: `${id}: ${e?.message ?? e}` })
+					continue
+				}
+				findWorker.state.dirty.add(id)
+				await Bun.sleep(250)
+			}
 			await Bun.sleep(0)
 		}
 		postMessage({ indexed: true })
 	} catch (e: any) {
-		postMessage({ error: String(e?.message ?? e) })
+		postMessage({ indexError: String(e?.message ?? e) })
 	} finally {
 		findWorker.state.indexing = false
 	}
@@ -386,7 +464,6 @@ async function drain(): Promise<void> {
 
 async function init(home: string): Promise<void> {
 	paths.home = () => home
-	findIndex.init()
 	await findIndex.catalog()
 	for (let id of findIndex.state.meta.keys()) findWorker.state.dirty.add(id)
 	postMessage({ catalog: findIndex.state.meta.size })
@@ -400,7 +477,7 @@ export const findWorker = {
 		ready: Promise.resolve(),
 		active: new Map<string, string>(),
 		// Each channel's last ranking, for load more.
-		kept: new Map<string, { request: string; top(n: number): FindResult[] }>(),
+		kept: new Map<string, { request: string; top(n: number): FindResult[]; size(): number }>(),
 		dirty: new Set<string>(),
 		indexing: false,
 	},
@@ -408,6 +485,7 @@ export const findWorker = {
 	scope,
 	order,
 	group,
+	trigrams,
 	candidates,
 	search,
 	preview,

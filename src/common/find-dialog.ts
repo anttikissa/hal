@@ -26,7 +26,6 @@ export type FindDialog = {
 	// The results belong to the previous query: they stay on screen until
 	// the new search answers, so the list never blanks between them.
 	stale?: true
-	// When the query changed, and the newest ranking held back meanwhile.
 	since?: number
 	pending?: FindResult[]
 }
@@ -35,11 +34,10 @@ const labels = ['user', 'Hal', 'reasoning', 'tools', 'commits', 'other']
 // The results' focus stop, after the field and the filters.
 const resultsFocus = filters.length + 1
 const examples = 'compact in:here · "live file" · rebase -conflict · since:24h'
-// How long a new search may hold its partial rankings back.
-const holdMs = 250
 const question = `Find anything: tab names, requests, commits, tool output\nExamples: ${examples} · /help find for more`
 const page = 50
 const recent = 'recent tabs'
+const searching = 'Searching…'
 // The title carries the status; a failure has its own row instead.
 function title(status: string, failed?: boolean): string {
 	return failed ? 'Find' : `Find · ${status}`
@@ -52,7 +50,7 @@ const keys = [
 ]
 
 function open(remembered: FindFilter[], tabs: string[] = [], here?: string): ModalState {
-	let m = modals.open({ title: title(recent), form: { text: 'Find', fields: [{ name: 'query', type: 'text' }] } })
+	let m = modals.open({ title: title(searching), form: { text: 'Find', fields: [{ name: 'query', type: 'text' }] } })
 	return {
 		...m,
 		question,
@@ -63,7 +61,7 @@ function open(remembered: FindFilter[], tabs: string[] = [], here?: string): Mod
 			moved: false,
 			focus: 0,
 			done: false,
-			status: recent,
+			status: searching,
 			tabs,
 			here,
 			limit: page,
@@ -71,10 +69,9 @@ function open(remembered: FindFilter[], tabs: string[] = [], here?: string): Mod
 	}
 }
 function input(m: ModalState, text: string): ModalState {
-	let status = text.trim() ? m.find!.status : recent
 	return {
 		...m,
-		title: title(status),
+		title: title(searching),
 		form: forms.set(m.form!, 0, text),
 		query: findDialog.words(text),
 		selected: 0,
@@ -90,7 +87,7 @@ function input(m: ModalState, text: string): ModalState {
 			done: false,
 			failed: undefined,
 			limit: page,
-			status,
+			status: searching,
 		},
 	}
 }
@@ -99,7 +96,7 @@ function input(m: ModalState, text: string): ModalState {
 function more(m: ModalState, near: boolean): ModalState | undefined {
 	let f = m.find!
 	if (!near || !f.done || f.failed || !f.request || f.results.length < f.limit) return
-	return { ...m, find: { ...f, done: false, limit: f.limit + page } }
+	return { ...m, title: title(searching), find: { ...f, done: false, status: searching, limit: f.limit + page } }
 }
 // The selection is in the last rows of the results.
 function near(m: ModalState): boolean {
@@ -252,10 +249,7 @@ function rows(results: FindResult[], tabs: string[], columns = 120, query = ''):
 function batch(m: ModalState, b: FindBatch): ModalState {
 	let f = m.find!
 	if (b.request !== f.request) return m
-	// A new search's partial rankings reorder and grow its rows tier by
-	// tier. While they arrive quickly, the old rows stay and the ranking
-	// lands once, whole; a slow search shows its progress.
-	if (f.stale && !b.done && !b.scanning && Date.now() - (f.since ?? 0) < holdMs)
+	if (f.stale && !b.done && !b.scanning && !b.etaSeconds && Date.now() - (f.since ?? 0) < 250)
 		return { ...m, find: { ...f, pending: b.results } }
 	let results = f.pending ?? (f.stale ? [] : f.results)
 	if (!b.done) {
@@ -267,21 +261,21 @@ function batch(m: ModalState, b: FindBatch): ModalState {
 	}
 	let query = !!m.form!.values[0]!.trim()
 	let noun = results[0]?.count ? 'tab' : 'card'
-	let count = `${results.length} ${noun}${results.length === 1 ? '' : 's'}`
-	// Batches arrive within milliseconds, so the title keeps its last
-	// settled text until the search ends; only a slow index scan shows.
+	let total = b.matches ?? results.length
+	let count = `${total.toLocaleString()} ${noun}${total === 1 ? '' : 's'}`
 	let status = b.error
 		? `Find failed: ${b.error}`
-		: !query
-			? recent
-			: b.done
-				? results.length
-					? count
-					: 'No results'
+		: !b.done
+			? b.etaSeconds
+				? `Searching · ~${b.etaSeconds}s left`
 				: b.scanning
-					? `scanning ${b.scanning.toLocaleString()} histories…`
-					: f.status
-	// Restores the focused part's key hint over "searching…".
+					? `Searching · ${b.scanning.toLocaleString()} left`
+					: searching
+			: !query
+				? recent
+				: results.length
+					? `Done · ${count}`
+					: 'No results'
 	return {
 		...findDialog.focus(m, f.focus),
 		title: title(status, !!b.error),

@@ -196,6 +196,46 @@ test('worker projection streams tiers, catches durable appends, indexes blobs an
 	expect((await find.top('uniquenew'))[0]?.href).toBe(hit.href)
 }, 10000)
 
+test('an exclusively locked index at startup falls back to history until the writer can start', async () => {
+	let a = sessions.create({ cwd: '/example', model: 'example/model' })
+	history.submit(a.id, 'fallbackneedle')
+	let db = new Database(`${home}/state/find.sqlite`, { create: true })
+	db.exec('BEGIN EXCLUSIVE')
+	let ready = caughtUp()
+	try {
+		let batches = await search('fallbackneedle')
+		expect(batches.some((b) => b.scanning)).toBe(true)
+		expect(batches.at(-1)).toMatchObject({ done: true, matches: 1 })
+	} finally {
+		db.exec('ROLLBACK')
+		db.close()
+	}
+	await ready
+	expect((await search('fallbackneedle')).some((b) => b.scanning)).toBe(false)
+})
+
+test('a held index write lock leaves old and new messages searchable and catchup resumes', async () => {
+	let a = sessions.create({ cwd: '/example', model: 'example/model' })
+	history.submit(a.id, 'firstneedle')
+	let ready = caughtUp()
+	find.init()
+	await ready
+	let db = new Database(`${home}/state/find.sqlite`)
+	db.exec('BEGIN IMMEDIATE')
+	ready = caughtUp()
+	try {
+		history.submit(a.id, 'secondneedle')
+		expect((await find.top('firstneedle'))[0]?.sessionId).toBe(a.id)
+		expect((await find.top('secondneedle'))[0]?.sessionId).toBe(a.id)
+		expect(db.query('SELECT COUNT(*) AS n FROM docs').get()).toEqual({ n: 1 })
+	} finally {
+		db.exec('ROLLBACK')
+		db.close()
+	}
+	await ready
+	expect((await find.top('needle'))[0]?.count).toBe(2)
+})
+
 test('a history rewritten under its index mark is reindexed, not a find failure', async () => {
 	let a = sessions.create({ cwd: '/example', model: 'example/model' })
 	let user = (text: string) =>
@@ -314,9 +354,9 @@ test('overlapping searches iterate SQLite candidates independently', () => {
 		)
 	for (let query of ['w', 'needle']) {
 		let q = findQuery.parse(query, undefined)
-		let old = findWorker.candidates('user', q)[Symbol.iterator]()
+		let old = findWorker.candidates(db, q)[Symbol.iterator]()
 		old.next()
-		let fresh = [...findWorker.candidates('user', q)]
+		let fresh = [...findWorker.candidates(db, q)]
 		expect(fresh.length).toBe(4)
 		expect(old.next().done).toBe(false)
 		old.return?.(undefined)

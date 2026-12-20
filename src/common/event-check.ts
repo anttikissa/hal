@@ -13,7 +13,16 @@ import { findQuery } from './find.ts'
 const eventFields: Record<EventType, Record<string, string>> = {
 	'subscription-usage': { accounts: 'o', replace: 'b?' },
 	'find-open': { sessionId: 's' },
-	'find-results': { request: 's', tier: 's', results: 'a', done: 'b', scanning: 'i?', error: 's?' },
+	'find-results': {
+		request: 's',
+		tier: 's',
+		results: 'a',
+		done: 'b',
+		scanning: 'i?',
+		etaSeconds: 'i?',
+		matches: 'i?',
+		error: 's?',
+	},
 	'find-preview': { sessionId: 's', blockId: 's', kind: 's', query: 's', records: 'a', error: 's?' },
 	'rebase-result': { sessionId: 's', command: 's?', ok: 'b', text: 's' },
 	'rebase-plan': {

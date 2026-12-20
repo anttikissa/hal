@@ -26,18 +26,45 @@ export type FindRow = {
 	at: number
 }
 type Mark = { offset: number; size: number; mtime: number }
+const version = 7
+
+function locked(e: unknown): boolean {
+	return e instanceof Error && 'code' in e && /^SQLITE_(BUSY|LOCKED)/.test(String(e.code))
+}
+
+function reader(): Database | undefined {
+	let db: Database | undefined
+	try {
+		let path = `${paths.stateDir()}/find.sqlite`
+		if (!existsSync(path)) return
+		db = new Database(path, { readonly: true })
+		db.exec('BEGIN')
+		if ((db.query('PRAGMA user_version').get() as { user_version: number }).user_version === version) return db
+	} catch (e) {
+		db?.close()
+		if (!findIndex.locked(e)) throw e
+		return
+	}
+	db.close()
+}
+
+function close(): void {
+	findIndex.state.db?.close()
+	findIndex.state.db = undefined
+}
 
 function init(): void {
 	paths.init()
 	let db = new Database(`${paths.stateDir()}/find.sqlite`, { create: true })
 	findIndex.state.db = db
 	// The projection is disposable; version changes reindex immutable history.
-	if ((db.query('PRAGMA user_version').get() as { user_version: number }).user_version !== 7) {
+	db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL')
+	let rebuild = (db.query('PRAGMA user_version').get() as { user_version: number }).user_version !== version
+	if (rebuild)
 		db.exec(
-			'DROP TABLE IF EXISTS docs; DROP TABLE IF EXISTS words; DROP TABLE IF EXISTS grams; DROP TABLE IF EXISTS marks; PRAGMA user_version=7;',
+			'DROP TABLE IF EXISTS docs; DROP TABLE IF EXISTS words; DROP TABLE IF EXISTS grams; DROP TABLE IF EXISTS marks;',
 		)
-	}
-	db.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;
+	db.exec(`
 		CREATE TABLE IF NOT EXISTS marks (sessionId TEXT PRIMARY KEY, offset INTEGER, size INTEGER, mtime REAL);
 		CREATE TABLE IF NOT EXISTS docs (id INTEGER PRIMARY KEY, sessionId TEXT, blockId TEXT, card TEXT, kind TEXT, ts REAL, text TEXT, at INTEGER, UNIQUE(sessionId,blockId,kind));
 		CREATE INDEX IF NOT EXISTS doc_kind ON docs(kind);
@@ -48,6 +75,7 @@ function init(): void {
 			INSERT INTO words(rowid,text) VALUES(new.id,new.text); INSERT INTO grams(rowid,text) VALUES(new.id,new.text); END;
 		CREATE TRIGGER IF NOT EXISTS doc_delete AFTER DELETE ON docs BEGIN
 			INSERT INTO words(words,rowid,text) VALUES('delete',old.id,old.text); INSERT INTO grams(grams,rowid,text) VALUES('delete',old.id,old.text); END;`)
+	if (rebuild) db.exec(`PRAGMA user_version=${version}`)
 }
 
 // Session meta (cwd, name) changes with its history: reload it after each
@@ -59,9 +87,13 @@ function load(id: string): void {
 }
 
 async function catalog(): Promise<void> {
+	let start = performance.now()
 	for (let id of sessions.ids()) {
 		findIndex.load(id)
-		await Bun.sleep(0)
+		if (performance.now() - start > 4) {
+			await Bun.sleep(0)
+			start = performance.now()
+		}
 	}
 }
 
@@ -84,7 +116,7 @@ async function text(sessionId: string, value: string): Promise<string> {
 	return Buffer.from(parts.join('\n')).subarray(0, 65536).toString('utf8')
 }
 
-async function rows(sessionId: string, r: HistoryRecord, at = 0): Promise<FindRow[]> {
+async function rows(sessionId: string, r: HistoryRecord, at = 0, calls = findIndex.state.calls): Promise<FindRow[]> {
 	let out: FindRow[] = [],
 		ts = Date.parse(r.ts)
 	// The card id's letter, as titles.letter gives it in the transcript.
@@ -124,11 +156,11 @@ async function rows(sessionId: string, r: HistoryRecord, at = 0): Promise<FindRo
 			if (b.type === 'text') await add(r.type, b.text, i)
 			else if (b.type === 'thinking') await add('thinking', b.text, i)
 			else if (b.type === 'tool_call') {
-				findIndex.state.calls.set(b.id, `${r.n}`)
+				calls.set(b.id, `${r.n}`)
 				await add('tool-call', `${b.name} ${ason.stringify(b.input, 'short')}`, i)
 			} else if (b.type === 'tool_result') {
-				await add('tool-output', b.output, i, findIndex.state.calls.get(b.id))
-				findIndex.state.calls.delete(b.id)
+				await add('tool-output', b.output, i, calls.get(b.id))
+				calls.delete(b.id)
 			}
 		}
 	} else if (r.type === 'output' && r.commit) {
@@ -193,37 +225,64 @@ async function* records(
 	// A torn final line stays untouched and is not projected.
 }
 
-function mark(sessionId: string): Mark | undefined {
-	return findIndex.state.db!.query('SELECT offset,size,mtime FROM marks WHERE sessionId=?').get(sessionId) as
-		| Mark
-		| undefined
+function mark(sessionId: string, db = findIndex.state.db!): Mark | undefined {
+	return db.query('SELECT offset,size,mtime FROM marks WHERE sessionId=?').get(sessionId) as Mark | undefined
 }
 
 // When the tab last did something: its newest prompt, reply, tool or
 // commit. Hal's own records (prompt file changes, restart notices) land
 // in hundreds of tabs at once, so they do not count; a tab without
 // activity dates from its creation.
-function active(meta: SessionMeta): number {
+function active(meta: SessionMeta, db: Database | undefined): number {
 	let latest = "SELECT MAX(ts) ts FROM docs WHERE sessionId=? AND kind != 'other'"
-	let row = findIndex.state.db!.query(latest).get(meta.id) as { ts: number | null }
-	return row.ts ?? Date.parse(meta.createdAt)
+	let row = db?.query(latest).get(meta.id) as { ts: number | null } | undefined
+	return row?.ts ?? Date.parse(meta.createdAt)
 }
 
-function start(sessionId: string): number {
-	let m = findIndex.mark(sessionId),
-		stat = statSync(history.file(sessionId), { throwIfNoEntry: false })
+function start(m: Mark | undefined, stat: { size: number; mtimeMs: number } | undefined): number {
 	if (!m || !stat) return 0
 	return stat.size < m.offset || (stat.size === m.size && stat.mtimeMs !== m.mtime) ? 0 : m.offset
 }
 
+type Update = { items: { record: HistoryRecord; start: number; end: number }[]; offset: number; end: number }
+async function updates(sessionId: string, offset: number, current = () => true): Promise<Update | undefined> {
+	let items = [],
+		stale = false
+	try {
+		for await (let item of findIndex.records(sessionId, offset)) {
+			if (!current()) return
+			items.push(item)
+		}
+	} catch (e) {
+		if (!offset) throw e
+		stale = true
+	}
+	if (stale || items.some((i) => i.record.type === 'rebase' || (i.record.type === 'user' && i.record.replaces))) {
+		if (offset) return findIndex.updates(sessionId, 0, current)
+		let end = items.at(-1)?.end ?? 0
+		let starts = new Map(items.map((i) => [i.record.n, i.start]))
+		items = replay
+			.current(items.map((i) => i.record))
+			.map((record) => ({ record, start: starts.get(record.n) ?? 0, end: 0 }))
+		return { items, offset, end }
+	}
+	return { items, offset, end: items.at(-1)?.end ?? offset }
+}
+
 async function catchup(sessionId: string): Promise<void> {
 	let db = findIndex.state.db!,
-		offset = findIndex.start(sessionId)
-	if (!offset) db.query('DELETE FROM docs WHERE sessionId=?').run(sessionId)
+		mark = findIndex.mark(sessionId),
+		stat = statSync(history.file(sessionId), { throwIfNoEntry: false }),
+		offset = findIndex.start(mark, stat)
+	if (mark && mark.offset === (stat?.size ?? 0) && mark.mtime === (stat?.mtimeMs ?? 0)) return
+	let update = (await findIndex.updates(sessionId, offset))!
+	let replace = !update.offset
 	let batch: FindRow[] = [],
-		end = offset
+		end = update.offset
 	let flush = () =>
 		db.transaction(() => {
+			if (replace) db.query('DELETE FROM docs WHERE sessionId=?').run(sessionId)
+			replace = false
 			for (let row of batch)
 				db.query('INSERT OR IGNORE INTO docs(sessionId,blockId,card,kind,ts,text,at) VALUES(?,?,?,?,?,?,?)').run(
 					row.sessionId,
@@ -238,27 +297,7 @@ async function catchup(sessionId: string): Promise<void> {
 			db.query('INSERT OR REPLACE INTO marks VALUES(?,?,?,?)').run(sessionId, end, stat?.size ?? 0, stat?.mtimeMs ?? 0)
 			batch = []
 		})()
-	let items = [],
-		stale = false
-	try {
-		for await (let item of findIndex.records(sessionId, offset)) items.push(item)
-	} catch (e) {
-		// A history rewritten in place (cleanup, hand edit) can leave the
-		// mark mid-line: reindex from the start instead of failing find.
-		if (!offset) throw e
-		stale = true
-	}
-	if (stale || items.some((i) => i.record.type === 'rebase' || (i.record.type === 'user' && i.record.replaces))) {
-		items = []
-		for await (let item of findIndex.records(sessionId, 0)) items.push(item)
-		db.query('DELETE FROM docs WHERE sessionId=?').run(sessionId)
-		end = items.at(-1)?.end ?? 0
-		let starts = new Map(items.map((i) => [i.record.n, i.start]))
-		items = replay
-			.current(items.map((i) => i.record))
-			.map((record) => ({ record, start: starts.get(record.n) ?? 0, end }))
-	}
-	for (let item of items) {
+	for (let item of update.items) {
 		batch.push(...(await findIndex.rows(sessionId, item.record, item.start)))
 		end = item.end
 		if (batch.length >= 16) {
@@ -266,6 +305,7 @@ async function catchup(sessionId: string): Promise<void> {
 			await Bun.sleep(0)
 		}
 	}
+	end = update.end
 	flush()
 }
 
@@ -276,6 +316,9 @@ export const findIndex = {
 		calls: new Map<string, string>(),
 	},
 	init,
+	close,
+	locked,
+	reader,
 	load,
 	catalog,
 	text,
@@ -284,5 +327,6 @@ export const findIndex = {
 	mark,
 	active,
 	start,
+	updates,
 	catchup,
 }
