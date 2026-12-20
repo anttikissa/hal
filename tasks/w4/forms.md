@@ -46,7 +46,8 @@ next typed in at 35/3 ms each. Whoever asks orders the list. Both clients repain
 keeps the first under prefers-reduced-motion. A form marked
 `skip` changes Escape from pause to skip: the host records a canceled
 answer and runs the asker again, which moves on; its hint says
-"Escape: skip". While a turn's question is open the session is
+"Escape: skip". A `noEscape` question ignores Escape, omits the web
+close button and uses Ctrl-C to decline. While a turn's question is open the session is
 `blocked (question)` (tasks/j1/states.md). A command's question is not
 a state: it sits beside whatever the session does (a turn blocked on a
 login, a turn streaming), like the inbox, and never changes the state

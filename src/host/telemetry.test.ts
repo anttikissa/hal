@@ -90,16 +90,24 @@ test('only explicit acceptance reports, then the first complete guide sends pres
 	expect(reports.slice(2)).toEqual([{ id, commit: 'abc1234', model: 'openai/gpt-6.3-astra' }])
 })
 
-test('reading and opting out does not accept or create an id; the switch survives a restart', async () => {
+test('enabling telemetry accepts the Terms and reports immediately', async () => {
 	let { answer, wait } = guide()
 	await answer('terms', 'Read the Terms')
-	let form = (await wait('telemetry')).form
-	expect(form.text).toBe('May we collect this usage data?')
+	await answer('termsTelemetry', "Yes, that's fine")
+	await wait('name')
+	expect(telemetry.store().accepted).toBe(true)
+	expect(reports).toEqual([{ id: telemetry.store().id, commit: 'abc1234' }])
+})
+
+test('opting out accepts the Terms without creating an id; the switch survives a restart', async () => {
+	let { answer, wait } = guide()
+	await answer('terms', 'Read the Terms')
+	let form = (await wait('termsTelemetry')).form
+	expect(form.noEscape).toBe(true)
+	expect(form.text).toContain('Both answers accept the Terms.')
 	expect(form.fields[0]).toMatchObject({ options: ["Yes, that's fine", 'No, disable telemetry'], initial: 0 })
-	await answer('telemetry', 'No, disable telemetry')
-	await wait('terms')
 	expect(telemetry.store()).toEqual({})
-	await answer('terms', 'Accept')
+	await answer('termsTelemetry', 'No, disable telemetry')
 	await wait('name')
 	expect(readFileSync(paths.configFile(), 'utf8')).toContain('telemetry: false')
 	restartHost()
@@ -114,9 +122,9 @@ test('DO_NOT_TRACK replaces the choice and prevents collection and deferred intr
 	telemetry.doNotTrack = () => true
 	let { answer, wait, c } = guide()
 	await answer('terms', 'Read the Terms')
-	expect((await wait('terms')).form.fields[0]).toMatchObject({ options: ['Accept'] })
+	expect((await wait('terms')).form.fields[0]).toMatchObject({ options: ['Accept the Terms'] })
 	expect(JSON.stringify(c.events)).toContain("Telemetry: You've set DO_NOT_TRACK, so Hal sends us no usage data.")
-	await answer('terms', 'Accept')
+	await answer('terms', 'Accept the Terms')
 	await wait('name')
 	telemetry.used('openai/gpt-6-sol')
 	telemetry.complete(undefined, () => 'Yes')

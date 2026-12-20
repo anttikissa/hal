@@ -123,15 +123,17 @@ export function Question(props: {
 					/>
 				}
 				actions={
-					<button
-						type="button"
-						class="dismiss"
-						aria-label="Dismiss"
-						title="Dismiss (Esc)"
-						onClick={() => app.sendForm({ type: 'cancel' })}
-					>
-						<Icon name="close" />
-					</button>
+					<Show when={!form().noEscape}>
+						<button
+							type="button"
+							class="dismiss"
+							aria-label="Dismiss"
+							title="Dismiss (Esc)"
+							onClick={() => app.sendForm({ type: 'cancel' })}
+						>
+							<Icon name="close" />
+						</button>
+					</Show>
 				}
 			/>
 			<Show when={forms.details(form()).length}>

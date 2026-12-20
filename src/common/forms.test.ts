@@ -155,6 +155,7 @@ test('several fields: Enter and Tab go to the next, Shift-Tab and up back; the l
 
 test('Escape cancels; the client sends a pause', () => {
 	let st = forms.start('q1', name)
+	expect(forms.step(forms.start('q2', { ...name, noEscape: true }), k('escape')).action).toBeUndefined()
 	let { action } = forms.step(st, k('escape'))
 	expect(action).toEqual({ type: 'cancel' })
 	expect(forms.command('s1', st, action!)).toEqual({ type: 'pause', sessionId: 's1' })

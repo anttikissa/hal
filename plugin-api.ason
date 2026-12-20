@@ -1,5 +1,5 @@
 {
-	version: 98,
+	version: 99,
 	changes: [
 		{
 			version: 2,
@@ -1859,6 +1859,16 @@
 					target: 'host/intro-terms.introTerms.ask',
 					description: 'Uses history to avoid repeating the greeting',
 					port: 'Pass history records before the answers'
+				}
+			]
+		},
+		{
+			version: 99,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'common/forms.Form',
+					description: 'Adds noEscape for questions declined with Ctrl-C'
 				}
 			]
 		}

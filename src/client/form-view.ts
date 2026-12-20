@@ -34,7 +34,7 @@ function formLines(
 		...(quote.length ? ['', ...quote] : []),
 	]
 	let f = formView.fieldLines(st, width, style, Date.now(), ts)
-	let escape = st.form.skip ? 'Escape: skip question' : 'Escape: pause'
+	let escape = st.form.noEscape ? 'Ctrl-C: decline' : st.form.skip ? 'Escape: skip question' : 'Escape: pause'
 	let hint = forms.settleIn(st)
 		? 'Waiting for typing to stop'
 		: `Enter: ${forms.enterAction(st)} · ${st.form.fields.length > 1 ? 'Tab: move · ' : ''}${escape}`

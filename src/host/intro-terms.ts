@@ -13,7 +13,7 @@ const read = 'Read the Terms'
 const accept = 'Accept the Terms'
 const enable = "Yes, that's fine"
 const title = 'First things first. Our Terms of Use are short and cover telemetry and how you can use Hal.'
-const help = 'Esc or Ctrl-C to decline.'
+const disable = 'No, disable telemetry'
 
 async function* show(text: string): AsyncGenerator<StreamEvent> {
 	let terms = `We do our best to keep up with the providers' ever-changing terms. Hal uses Anthropic's official Claude Agent SDK to access your Claude subscription and Google's Antigravity CLI via ACP to access Gemini models. That said, the rules can change, and the risk of getting your account banned is yours to take.
@@ -35,44 +35,37 @@ function ask(records: HistoryRecord[], answers?: Answers): Reply | undefined {
 	let greeted = run.some(
 		(r) => r.type === 'assistant' && r.block.type === 'text' && r.block.text.includes(intro.greeting),
 	)
-	if (answers?.terms === accept || answers?.terms === 'Accept') {
+	let choice = answers?.termsTelemetry
+	let chosen = choice === enable || choice === disable
+	let blocked = telemetry.doNotTrack()
+	if (chosen || answers?.terms === accept || answers?.terms === 'Accept') {
+		if (chosen && !blocked) config.update({ telemetry: choice === enable })
 		telemetry.accept()
 		return automatic && greeted ? { say: intro.tips } : undefined
 	}
-	let blocked = telemetry.doNotTrack()
-	let more = answers?.terms === read
-	let stream = more ? show(blocked ? dnt : usage) : undefined
-	if (more && !blocked) {
-		let on = telemetry.enabled()
-		return {
-			stream,
-			ask: {
-				text: 'May we collect this usage data?',
-				fields: [
-					{
-						type: 'choice',
-						name: 'telemetry',
-						options: [enable, 'No, disable telemetry'],
-						initial: on ? 0 : 1,
-					},
-				],
-			},
-		}
-	}
-	if (answers?.telemetry && !blocked) config.update({ telemetry: answers.telemetry === enable })
-	if (!more && !answers?.telemetry) {
+	if (answers?.terms !== read) {
 		return {
 			say: automatic && !greeted ? intro.greeting : undefined,
-			ask: { text: title, fields: [{ type: 'choice', name: 'terms', options: [read, accept] }] },
+			ask: { text: title, noEscape: true, fields: [{ type: 'choice', name: 'terms', options: [read, accept] }] },
 		}
 	}
-	let detail = blocked ? 'DO_NOT_TRACK is set. Telemetry is off.' : 'Telemetry is off.'
-	if (telemetry.enabled()) detail = 'Telemetry is on.'
 	return {
-		stream,
+		stream: show(blocked ? dnt : usage),
 		ask: {
-			text: `Do you accept Hal's Terms of Use?\n${detail}`,
-			fields: [{ type: 'choice', name: 'terms', options: ['Accept'], help }],
+			text: blocked
+				? "Do you accept Hal's Terms of Use?"
+				: 'Both answers accept the Terms. May we collect this usage data?',
+			noEscape: true,
+			fields: [
+				blocked
+					? { type: 'choice', name: 'terms', options: [accept] }
+					: {
+							type: 'choice',
+							name: 'termsTelemetry',
+							options: [enable, disable],
+							initial: telemetry.enabled() ? 0 : 1,
+						},
+			],
 		},
 	}
 }

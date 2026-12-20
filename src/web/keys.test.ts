@@ -161,6 +161,19 @@ test('a paste outside any field goes into the box; in a field it stays native', 
 	expect(typed).toEqual(['pasted'])
 })
 
+test('Terms ignore Escape and Ctrl-C leaves without answering', () => {
+	app.onEvent({
+		type: 'question',
+		sessionId,
+		id: 'q',
+		form: { text: 'Terms', noEscape: true, fields: [{ type: 'choice', name: 'terms', options: ['Accept'] }] },
+	})
+	expect(press('Escape', other)).toBe(true)
+	expect(sent).toEqual([])
+	expect(press('c', other, { ctrlKey: true })).toBe(true)
+	expect(sent).toEqual([{ type: 'pause', sessionId }])
+})
+
 test('Tab and link Enter stay native in a pending question, while input Enter answers', () => {
 	app.onEvent({
 		type: 'snapshot',

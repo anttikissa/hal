@@ -12,7 +12,7 @@ import { browser, browserTest, useChrome } from './web-chrome-fixture.test.ts'
 useWeb()
 useChrome()
 
-browserTest('reading the Terms allows opting out before Accept', async () => {
+browserTest('after reading the Terms, opting out goes straight to the setup tips', async () => {
 	let { doNotTrack, post } = telemetry
 	let b = await browser()
 	let reports: string[] = []
@@ -39,10 +39,11 @@ browserTest('reading the Terms allows opting out before Accept', async () => {
 		await pick('Read the Terms')
 		await b.waitFor(`document.body.innerText.includes('Have fun and be responsible.')`)
 		expect(await b.evaluate(`document.body.innerText.includes('DO_NOT_TRACK')`)).toBe(false)
-		await pick('No, disable telemetry')
-		await b.waitFor(`document.querySelector('.Question')?.innerText.includes('Telemetry is off')`)
+		await b.waitFor(`document.querySelector('.Question')?.innerText.includes('Both answers accept the Terms.')`)
+		expect(await b.evaluate(`!!document.querySelector('.Question .dismiss')`)).toBe(false)
+		await b.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape' })
 		expect(telemetry.store().accepted).toBeUndefined()
-		await pick('Accept')
+		await pick('No, disable telemetry')
 		await b.waitFor(`document.body.innerText.includes('Type /login')`)
 		expect(await b.evaluate(`document.body.innerText.split('HAL 9001').length`)).toBe(2)
 		expect(telemetry.store().accepted).toBe(true)

@@ -46,7 +46,7 @@ export type Quote = { text: string; marks?: [number, number][] }
 
 // `skip`: Escape skips the question (a canceled answer; whoever asked
 // runs again and moves on) instead of pausing the turn.
-export type Form = { text: string; quote?: Quote; fields: Field[]; skip?: true }
+export type Form = { text: string; quote?: Quote; fields: Field[]; skip?: true; noEscape?: true }
 
 // Field name → value. A choice's value is one of its options.
 export type Answers = Record<string, string>
@@ -94,6 +94,7 @@ function invalid(value: unknown): string | undefined {
 			return 'quote marks must be [start, end] offsets into its text'
 	}
 	if (f.skip !== undefined && f.skip !== true) return 'skip must be true'
+	if (f.noEscape !== undefined && (f.noEscape !== true || f.skip)) return 'noEscape must be true without skip'
 	let names = new Set<string>()
 	for (let field of f.fields) {
 		if (!field || typeof field.name !== 'string' || names.has(field.name)) return 'every field needs a unique name'
@@ -319,7 +320,7 @@ function step(st: FormState, key: Key, now = Date.now()): { state: FormState; ac
 	}
 	switch (key.key) {
 		case 'escape':
-			return { state: st, action: { type: 'cancel' } }
+			return st.form.noEscape ? { state: st } : { state: st, action: { type: 'cancel' } }
 		case 'enter':
 			if (!plain) return { state: st }
 			return forms.enterAction(st) === 'submit'

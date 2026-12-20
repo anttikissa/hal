@@ -174,6 +174,10 @@ function key(e: KeyInput, target: Target): boolean {
 		return true
 	}
 	if (st.view.form) {
+		if (st.view.form.form.noEscape && action === 'quit') {
+			app.sendForm({ type: 'cancel' })
+			return true
+		}
 		// A question that opened while typing waits for it to stop (forms.settleIn).
 		if (k && !e.metaKey && !e.ctrlKey && forms.settleIn(st.view.form)) {
 			app.setView(view.formKey(st.view, k).state)

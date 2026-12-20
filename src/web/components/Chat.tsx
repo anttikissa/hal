@@ -243,6 +243,7 @@ export function Chat() {
 		}
 		notices.onChange = () => app.changed()
 		let onKey = (e: KeyboardEvent) => {
+			if (e.ctrlKey && e.key === 'c' && document.getSelection()?.toString()) return
 			let where = target(e)
 			if (keys.key(e, where)) e.preventDefault()
 			else if (
