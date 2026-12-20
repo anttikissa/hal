@@ -20,6 +20,7 @@ import { sessions } from './sessions.ts'
 import { slash } from './slash.ts'
 import { theme } from './commands/theme.ts'
 import { synthetic, type Reply } from './synthetic.ts'
+import { telemetry } from './telemetry.ts'
 
 // Example answers the language field rotates through, most useful
 // first: tones (some like the Claude and ChatGPT style presets),
@@ -120,7 +121,6 @@ function languages(): string[] {
 }
 
 const greeting = 'Hello — I am HAL 9001, the no-bloat agent harness. You can call me Hal.'
-// The automatic first run only says this; the user types the commands.
 const welcome = `${greeting}
 
 Type /intro to personalize your experience. (You can also do this later.)
@@ -222,8 +222,6 @@ function said(records: HistoryRecord[], text: string): boolean {
 	return records.some((r) => r.type === 'assistant' && r.block.type === 'text' && r.block.text.includes(text))
 }
 
-// Every intro question is skippable: Escape moves on instead of
-// pausing a scripted turn that only an answer can continue.
 function run(records: HistoryRecord[], answers?: Answers, sessionId?: string): Reply {
 	records = replay.current(records)
 	records = records.slice(records.findLastIndex((r) => r.type === 'reset') + 1)
@@ -475,8 +473,12 @@ Press Ctrl-C to quit (or Ctrl-R to reload if you're hacking on Hal itself).
 
 The web client is at ${settings.webUrl()}. /auth gives you the login code.`)
 	if (!loggedIn.names.length) say.push('Use /login to sign in with a subscription or add an API key.')
+	let complete = () => telemetry.complete(model, (name) => answered(run, name))
 	if (!model)
-		return reply({ say: 'Try "Start ELIZA" or "tic-tac-toe". To choose a model later, press Ctrl-M or type /model.' })
+		return reply({
+			after: complete,
+			say: 'Try "Start ELIZA" or "tic-tac-toe". To choose a model later, press Ctrl-M or type /model.',
+		})
 	let label = models.names([model])[model] ?? chosen ?? model
 	return {
 		stream: handoff(beforeTips, say.join('\n\n'), label),
@@ -485,6 +487,7 @@ The web client is at ${settings.webUrl()}. /auth gives you the login code.`)
 			config.state.data!.model = model
 			liveFiles.save(config.state.data!)
 			if (sessionId) slash.change(sessionId, { model })
+			complete()
 		},
 	}
 }

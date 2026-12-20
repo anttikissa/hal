@@ -42,6 +42,7 @@ import { promptCache } from './prompt-cache.ts'
 import { provider } from './provider.ts'
 import { settings } from '../common/settings.ts'
 import { webDiagnostics } from './web-diagnostics.ts'
+import { telemetry } from './telemetry.ts'
 import { diag } from './diag.ts'
 import { usage } from './usage.ts'
 import { commandCheck } from '../common/command-check.ts'
@@ -403,6 +404,7 @@ function reset(): void {
 	noticeHistory.reset()
 	busy.reset()
 	drafts.reset()
+	telemetry.reset()
 	webLinks.reset()
 	clients.reset()
 }

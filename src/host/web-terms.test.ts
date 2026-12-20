@@ -1,0 +1,51 @@
+// Verify the first-run Terms and opt-out in the browser.
+import { expect } from 'bun:test'
+import { config } from './config.ts'
+import { server } from './server.ts'
+import { tabs } from './tabs.ts'
+import { telemetry } from './telemetry.ts'
+import { web } from './web.ts'
+import { webAuth } from './web-auth.ts'
+import { useWeb, base } from './web-fixture.test.ts'
+import { browser, browserTest, useChrome } from './web-chrome-fixture.test.ts'
+
+useWeb()
+useChrome()
+
+browserTest('Read more allows opting out before Accept', async () => {
+	let { doNotTrack, post } = telemetry
+	let b = await browser()
+	let reports: string[] = []
+	try {
+		telemetry.doNotTrack = () => false
+		telemetry.post = async (body) => {
+			reports.push(body)
+			return new Response(null, { status: 204 })
+		}
+		config.reset()
+		let id = tabs.create('/tmp')
+		await server.serve()
+		web.start()
+		await b.call('Page.navigate', { url: `${base()}/${id}?auth=${webAuth.issue()}` })
+		let pick = async (label: string) => {
+			let button = `document.querySelector('.Question button[value^="${label}"]')`
+			await b.waitFor(`!!${button}`)
+			await b.evaluate(`${button}.click()`)
+		}
+		await b.waitFor(`document.querySelector('.Question')?.innerText.includes('Esc or Ctrl-C')`)
+		await pick('Read more')
+		await b.waitFor(`document.body.innerText.includes('cryptographically random')`)
+		await pick('Disable telemetry')
+		await b.waitFor(`document.querySelector('.Question')?.innerText.includes('Telemetry is off')`)
+		expect(telemetry.store().accepted).toBeUndefined()
+		await pick('Accept')
+		await b.waitFor(`document.body.innerText.includes('HAL 9001')`)
+		expect(telemetry.store().accepted).toBe(true)
+		expect(telemetry.enabled()).toBe(false)
+		expect(reports).toEqual([])
+	} finally {
+		Object.assign(telemetry, { doNotTrack, post })
+		config.reset()
+		await b.close()
+	}
+})

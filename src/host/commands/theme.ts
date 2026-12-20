@@ -145,7 +145,7 @@ function samples(names: string[]): Record<string, Sample[]> {
 	return out
 }
 
-export const theme = { none, names, active, select, migrate, initDefault, file, preview, samples }
+export const theme = { none, names, active, select, migrate, initDefault, file, preview, samples, bundled: BUNDLED }
 
 export const command: SlashCommand = {
 	help: () =>

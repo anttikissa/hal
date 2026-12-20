@@ -1,0 +1,138 @@
+// Exercise the real intro and host state with a recording transport.
+import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { readFileSync } from 'fs'
+import { transcript } from '../common/transcript.ts'
+import { apiKeys } from './api-keys.ts'
+import { config } from './config.ts'
+import { client, created, restartHost, until, useHost } from './host-fixture.test.ts'
+import { paths } from './paths.ts'
+import { synthetic } from './synthetic.ts'
+import { telemetry } from './telemetry.ts'
+import { version } from './version.ts'
+
+useHost()
+let reports: Record<string, unknown>[] = []
+const { post, doNotTrack } = telemetry
+const { pauseMs } = synthetic
+const { head } = version.state
+beforeEach(() => {
+	paths.init()
+	synthetic.pauseMs = 0
+	version.state.head = 'abc1234'
+	telemetry.doNotTrack = () => false
+	reports = []
+	telemetry.post = async (body) => {
+		reports.push(JSON.parse(body))
+		return new Response(null, { status: 204 })
+	}
+})
+afterEach(() => {
+	version.state.head = head
+	synthetic.pauseMs = pauseMs
+	Object.assign(telemetry, { post, doNotTrack })
+})
+
+function guide() {
+	let c = client(),
+		sessionId = created(c)
+	let send = (command: object) => c.conn.send({ sessionId, ...command })
+	let question = () => transcript.question(c.views.get(sessionId))
+	async function wait(name: string) {
+		await until(() => question()?.form.fields[0]?.name === name)
+		return question()!
+	}
+	async function answer(name: string, value: string) {
+		let q = await wait(name)
+		send({
+			type: 'answer',
+			question: q.id,
+			answers: name === 'toolCards' ? { toolCards: value, thinkingCards: 'long' } : { [name]: value },
+		})
+	}
+	send({ type: 'submit', text: '/intro' })
+	return { send, wait, answer, c }
+}
+
+test('only explicit acceptance reports, then the first complete guide sends preset choices alone', async () => {
+	await telemetry.start()
+	telemetry.used('openai/gpt-6-sol')
+	apiKeys.save('opencode-go', 'test-key')
+	let { send, wait, answer, c } = guide()
+	let q = await wait('terms')
+	expect(q.form.skip).toBeFalsy()
+	expect(q.form.fields[0]?.help).toContain('Esc or Ctrl-C')
+	send({ type: 'pause' })
+	await until(() => c.of('turn-end').some((e) => e.status === 'paused'))
+	send({ type: 'continue' })
+	expect((await wait('terms')).id).not.toBe(q.id)
+	expect(telemetry.store()).toEqual({})
+	expect(reports).toEqual([])
+	await answer('terms', 'Accept')
+	await wait('name')
+	let id = telemetry.store().id
+	expect(id).toMatch(/^[0-9a-hjkmnp-tv-z]{16}$/)
+	expect(reports).toEqual([{ id, commit: 'abc1234' }])
+	await answer('name', 'Private name')
+	await answer('model', 'Continue without a model')
+	await answer('toolCards', 'short')
+	await answer('language', 'Private tone')
+	await answer('customize', 'No')
+	await until(() => reports.length === 2)
+	expect(reports[1]).toEqual({
+		id,
+		commit: 'abc1234',
+		answers: { model: 'none', toolCards: 'short', thinkingCards: 'long', customize: 'No' },
+	})
+	telemetry.used('openai/gpt-6.3-astra')
+	restartHost()
+	await telemetry.start()
+	telemetry.complete('ollama/secret', () => 'Yes')
+	expect(reports.slice(2)).toEqual([{ id, commit: 'abc1234', model: 'openai/gpt-6.3-astra' }])
+})
+
+test('reading and opting out does not accept or create an id; the switch survives a restart', async () => {
+	let { answer, wait } = guide()
+	await answer('terms', 'Read more (4 short paragraphs)')
+	await answer('telemetry', 'Disable telemetry')
+	await wait('terms')
+	expect(telemetry.store()).toEqual({})
+	await answer('terms', 'Accept')
+	await wait('name')
+	expect(readFileSync(paths.configFile(), 'utf8')).toContain('telemetry: false')
+	restartHost()
+	config.reset()
+	await telemetry.start()
+	telemetry.used('openai/gpt-6-sol')
+	expect(telemetry.store()).toEqual({ accepted: true })
+	expect(reports).toEqual([])
+})
+
+test('DO_NOT_TRACK replaces the choice and prevents collection and deferred intro reports', async () => {
+	telemetry.doNotTrack = () => true
+	let { answer, wait, c } = guide()
+	await answer('terms', 'Read more (4 short paragraphs)')
+	expect((await wait('terms')).form.fields[0]).toMatchObject({ options: ['Accept'] })
+	expect(JSON.stringify(c.events)).toContain('Hal sends no usage data')
+	await answer('terms', 'Accept')
+	await wait('name')
+	telemetry.used('openai/gpt-6-sol')
+	telemetry.complete(undefined, () => 'Yes')
+	await telemetry.start()
+	expect(telemetry.store()).toEqual({ accepted: true, completed: true })
+	expect(reports).toEqual([])
+	telemetry.doNotTrack = () => false
+	telemetry.complete(undefined, () => 'Yes')
+	expect(reports).toEqual([])
+})
+
+test('private labels never become model or theme telemetry', async () => {
+	telemetry.accept()
+	let id = telemetry.store().id
+	telemetry.used('ollama/private-name')
+	await telemetry.start()
+	telemetry.complete('private/account', () => 'private choice')
+	expect(reports.slice(1)).toEqual([
+		{ id, commit: 'abc1234', model: 'ollama' },
+		{ id, commit: 'abc1234', answers: { model: 'other' } },
+	])
+})

@@ -12,6 +12,7 @@ import { liveFiles } from './live-file.ts'
 import { sessions } from './sessions.ts'
 import { synthetic } from './synthetic.ts'
 import { intro } from './intro.ts'
+import { telemetry } from './telemetry.ts'
 import { profile } from './profile.ts'
 import { apiKeys } from './api-keys.ts'
 import { auth } from './auth.ts'
@@ -32,8 +33,11 @@ let home = ''
 beforeEach(() => {
 	home = mkdtempSync(`${tmpdir()}/hal-questions-`)
 	paths.state.home = home
+	paths.init()
 	for (let key of keyNames) delete process.env[key]
 	liveFiles.onError = () => {}
+	telemetry.store().accepted = true
+	config.update({ telemetry: false })
 	synthetic.models = { ...origModels }
 	synthetic.pauseMs = 0
 	models.known = () => ['anthropic/claude-opus-5-5', 'openai/gpt-6-sol', 'opencode-go/test-go']

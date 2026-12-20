@@ -10,6 +10,7 @@ import { models } from './models.ts'
 import { nativeTool } from './native-tool.ts'
 import { promptCache } from './prompt-cache.ts'
 import { sessions } from './sessions.ts'
+import { telemetry } from './telemetry.ts'
 import { turns } from './turns.ts'
 import { bash } from './tools/bash.ts'
 
@@ -52,6 +53,7 @@ async function* stream(
 		signal,
 	)) {
 		if (signal.aborted) return
+		if (event.type === 'done') telemetry.used(model)
 		if (event.type !== 'tool_call') {
 			yield event
 			continue

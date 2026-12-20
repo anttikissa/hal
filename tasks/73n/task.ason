@@ -1,6 +1,10 @@
 {
-	title: 'First-start defaults question',
-	spec: 'A new install asks one question: A) use the defaults (check models.dev for new models twice a day, minimal telemetry with no personal data, ...) or B) customize, which asks one question per default. Choosing A, whose text names telemetry, counts as the explicit opt-in the privacy rule requires.',
-	status: 'planned',
-	needs: ['jst']
+	title: 'Ask for Terms first and report minimal usage after acceptance',
+	spec: 'Before the automatic welcome or /intro, ask whether to accept the Terms of Use. Offer Read more (four short paragraphs) and Accept. Hint that Esc and Ctrl-C do not accept. Only a fresh Accept answer counts. Remember acceptance per installation. Explain responsibility for use and subscription terms, official Claude Agent SDK and Antigravity agy acp interfaces as of December 2026, the risk of routing customer requests through personal plans and why Google AI account rotation defaults off. Disclose usage reporting up front. Only Read more offers to disable or enable it before accepting; /config has a nonportable telemetry switch (default true). DO_NOT_TRACK, even empty, suppresses the choice and all telemetry; explain why. Diagnostics remain opt-in. No collection before acceptance. When enabled POST immediately on acceptance and on later host starts to https://hal.kissa.dev/api/hello with a cryptographically random installation id, running commit and last used model when known. On first completed intro only, send id, commit and selected preset choices (login route, model, search, card verbosity, color customization and bundled theme). Never send personal or free text, credentials, private model names, language, names or fingerprints. Explain the data and its use for active install counts, popular models, preferences and affected versions. Store consent, id, latest model and first completion locally outside synced settings. Never replay skipped reports.',
+	status: 'done',
+	notes: [
+		'Browser tests that supply their own question must initialize providerHome before tabs.create. Otherwise the automatic Terms question replaces the fixture. Exercise a fresh installation separately in web-terms.'
+	],
+	needs: ['vc', 'pc', 'jst'],
+	foldInto: ['vc']
 }

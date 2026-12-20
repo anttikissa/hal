@@ -95,9 +95,9 @@ of scope.
 
 # Privacy
 
-Diagnostics and telemetry are opt-in, always: off by default, on only
-through an explicit setting. Never collect or send anything until the
-user turns it on.
+Diagnostics are opt-in. Usage telemetry starts only after the user
+accepts the Terms. It defaults on; DO_NOT_TRACK or a disabled telemetry
+setting prevents collection and reporting (task 73n).
 
 Gitignored files (plugins/, local.ts, auth, state, AGENTS.local.md) are
 private and exempt from task tracking. Nothing about them belongs in

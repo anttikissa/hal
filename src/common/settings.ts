@@ -139,6 +139,15 @@ const table: Setting[] = [
 			'Send each prompt to the model under a [time id] header; false sends the prompt text alone (e.g. for replay benchmarks that match it exactly).',
 	},
 	{
+		name: 'telemetry',
+		portable: false,
+		label: 'Usage telemetry',
+		type: { kind: 'boolean' },
+		default: true,
+		description:
+			'After you accept the Terms, send Hal a random installation ID, the commit, the last model and preset choices from your first /intro. DO_NOT_TRACK overrides this setting.',
+	},
+	{
 		name: 'webDiagnostics',
 		label: 'Web diagnostics',
 		type: { kind: 'boolean' },

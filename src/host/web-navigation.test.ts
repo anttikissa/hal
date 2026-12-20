@@ -11,7 +11,7 @@ import { server } from './server.ts'
 import { sessions } from './sessions.ts'
 import { web } from './web.ts'
 import { webAuth } from './web-auth.ts'
-import { useWeb, base, cookieParts } from './web-fixture.test.ts'
+import { useWeb, base, cookieParts, providerHome } from './web-fixture.test.ts'
 import { browser, browserTest, useChrome } from './web-chrome-fixture.test.ts'
 
 useWeb()
@@ -21,6 +21,7 @@ browserTest(
 	'in a browser a block address loads its page, marks its card and opens the whole output',
 	async () => {
 		// The linked tool result sits in the first turn, pages away from the tail.
+		providerHome()
 		let id = tabs.create('/tmp')
 		let output = Array.from({ length: 40 }, (_, i) => `row ${i + 1}`).join('\n')
 		let { blob } = blobs.store(id, 'image/gif', 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7')
@@ -125,6 +126,7 @@ browserTest(
 )
 
 browserTest('answering a linked question keeps following new output at the bottom', async () => {
+	providerHome()
 	let id = tabs.create('/tmp')
 	history.append(id, { type: 'user', blocks: [{ type: 'text', text: 'Earlier history\n'.repeat(80) }] })
 	let question = history.append(id, {
@@ -161,6 +163,7 @@ browserTest('answering a linked question keeps following new output at the botto
 })
 
 browserTest('Find keeps focus stable while results arrive and filters take focus', async () => {
+	providerHome()
 	let id = tabs.create('/tmp')
 	history.append(id, { type: 'user', blocks: [{ type: 'text', text: 'findneedle' }] })
 	history.append(id, { type: 'turn_end', status: 'completed', usage: {} })
