@@ -12,11 +12,11 @@ const dnt = "Telemetry: You've set DO_NOT_TRACK, so Hal sends us no usage data."
 const read = 'Read the Terms'
 const accept = 'Accept the Terms'
 const enable = 'Yes'
-const title = 'First things first. Our Terms of Use are short and cover telemetry and how you can use Hal.'
+const title = 'Care to review our four-paragraph Terms of Use?'
 const disable = 'Yes, but no telemetry please'
 
 async function* show(text: string): AsyncGenerator<StreamEvent> {
-	let terms = `We do our best to keep up with the providers' ever-changing terms. Hal uses Anthropic's official Claude Agent SDK to access your Claude subscription and Google's Antigravity CLI via ACP to access Gemini models. That said, the rules can change, and the risk of getting your account banned is yours to take.
+	let terms = `Hal does its best to keep up with the providers' ever-changing terms. Hal uses Anthropic's official Claude Agent SDK to access your Claude subscription and Google's Antigravity CLI via ACP to access Gemini models. That said, the rules can change, and the risk of getting your account banned is yours to take.
 
 Hal is easy to automate (try \`hal -p\`), but don't use it to resell your subscriptions. That's a good way to get banned. If you're routing your customers' requests through Hal, use API keys instead.
 
