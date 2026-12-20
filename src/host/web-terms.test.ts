@@ -34,8 +34,9 @@ browserTest('reading the Terms allows opting out before Accept', async () => {
 		}
 		await b.waitFor(`document.querySelector('.Question')?.innerText.includes('First things first.')`)
 		await pick('Read the Terms')
-		await b.waitFor(`document.body.innerText.includes('cryptographically random')`)
-		await pick('Disable telemetry')
+		await b.waitFor(`document.body.innerText.includes('Have fun and be responsible.')`)
+		expect(await b.evaluate(`document.body.innerText.includes('DO_NOT_TRACK')`)).toBe(false)
+		await pick('No, disable telemetry')
 		await b.waitFor(`document.querySelector('.Question')?.innerText.includes('Telemetry is off')`)
 		expect(telemetry.store().accepted).toBeUndefined()
 		await pick('Accept')

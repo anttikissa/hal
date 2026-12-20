@@ -5,27 +5,23 @@ import { config } from './config.ts'
 import type { Reply } from './synthetic.ts'
 import { telemetry } from './telemetry.ts'
 
-const terms = `Use Hal at your own risk. What you do with it is your business and your responsibility. Hal's authors take no responsibility for it.
-
-Anthropic, OpenAI, Google and others have their own rules, especially for subscriptions. Hal does its best to play by them. It's up to you to do the same.
-
-As of December 2026, Hal uses Anthropic's Claude Agent SDK for Claude subscriptions. It talks to Google's Antigravity CLI through the Agent Client Protocol (agy acp).
-
-Don't route your customers' requests through your personal subscription. That's a good way to get banned. Automatic account rotation on Google AI plans is a gray area, so we've disabled it by default to be on the safe side.`
-
-const usage = `Hal sends a unique, cryptographically random installation ID, Hal's commit and the last model you used. No fingerprint. No email. The first time you finish /intro, Hal also sends your preset choices. Your name, language preferences, keys and anything you type stay out of these reports.
-
-This helps us count active installations, see which models and settings people prefer and check how many installations a security bug affects.`
-
-const dnt = "You've set DO_NOT_TRACK. Hal sends no usage data to anyone except the providers you choose to use."
+const usage = `Telemetry: Hal sends a unique, random installation ID, its version, the last model you used and your intro answers, minus personal information. Opt out below if you'd rather we didn't track you at all.`
+const dnt = "Telemetry: You've set DO_NOT_TRACK, so Hal sends us no usage data."
 const read = 'Read the Terms'
 const accept = 'Accept the Terms'
-const disable = 'Disable telemetry'
+const enable = "Yes, that's fine"
 const title = 'First things first. Our Terms of Use are short and cover telemetry and how you can use Hal.'
 const help = 'Esc or Ctrl-C to decline.'
 
 async function* show(text: string): AsyncGenerator<StreamEvent> {
-	yield { type: 'text', text: `${terms}\n\n${text}` }
+	let terms = `We do our best to keep up with the providers' ever-changing terms. Hal uses Anthropic's official Claude Agent SDK to access your Claude subscription and Google's Antigravity CLI via ACP to access Gemini models. That said, the rules can change, and the risk of getting your account banned is yours to take.
+
+Hal is easy to automate (try \`hal -p\`), but don't use it to resell your subscriptions. That's a good way to get banned. If you're routing your customers' requests through Hal, use API keys instead.
+
+${text}
+
+Hal is open source. Hack it all you want. Install any plugin you like. It's yours now. Have fun and be responsible.`
+	yield { type: 'text', text: terms }
 	yield { type: 'done', reason: 'end' }
 }
 
@@ -43,19 +39,19 @@ function ask(answers?: Answers): Reply | undefined {
 		return {
 			stream,
 			ask: {
-				text: "Usage telemetry\nHal respects DO_NOT_TRACK. If you had it set, we wouldn't even be asking.",
+				text: 'May we collect this usage data?',
 				fields: [
 					{
 						type: 'choice',
 						name: 'telemetry',
-						options: [disable, on ? 'Keep telemetry enabled' : 'Enable telemetry'],
-						initial: on ? 1 : 0,
+						options: [enable, 'No, disable telemetry'],
+						initial: on ? 0 : 1,
 					},
 				],
 			},
 		}
 	}
-	if (answers?.telemetry && !blocked) config.update({ telemetry: answers.telemetry !== disable })
+	if (answers?.telemetry && !blocked) config.update({ telemetry: answers.telemetry === enable })
 	if (!more && !answers?.telemetry) {
 		return { ask: { text: title, fields: [{ type: 'choice', name: 'terms', options: [read, accept] }] } }
 	}

@@ -93,7 +93,10 @@ test('only explicit acceptance reports, then the first complete guide sends pres
 test('reading and opting out does not accept or create an id; the switch survives a restart', async () => {
 	let { answer, wait } = guide()
 	await answer('terms', 'Read the Terms')
-	await answer('telemetry', 'Disable telemetry')
+	let form = (await wait('telemetry')).form
+	expect(form.text).toBe('May we collect this usage data?')
+	expect(form.fields[0]).toMatchObject({ options: ["Yes, that's fine", 'No, disable telemetry'], initial: 0 })
+	await answer('telemetry', 'No, disable telemetry')
 	await wait('terms')
 	expect(telemetry.store()).toEqual({})
 	await answer('terms', 'Accept')
@@ -112,7 +115,7 @@ test('DO_NOT_TRACK replaces the choice and prevents collection and deferred intr
 	let { answer, wait, c } = guide()
 	await answer('terms', 'Read the Terms')
 	expect((await wait('terms')).form.fields[0]).toMatchObject({ options: ['Accept'] })
-	expect(JSON.stringify(c.events)).toContain('Hal sends no usage data')
+	expect(JSON.stringify(c.events)).toContain("Telemetry: You've set DO_NOT_TRACK, so Hal sends us no usage data.")
 	await answer('terms', 'Accept')
 	await wait('name')
 	telemetry.used('openai/gpt-6-sol')
