@@ -36,7 +36,11 @@ export type HelpInput = {
 function question(st: FormState): Hint[] {
 	let field = st.form.fields[st.focus]
 	let out: Hint[] = []
-	if (field?.type === 'choice' && field.options.length > 1) out.push(['←/→', 'choose'], ['first letter', 'answer'])
+	if (field?.type === 'choice' && field.options.length > 1) {
+		out.push(['←/→', 'choose'])
+		let initials = new Set(field.options.map((o) => o.toLowerCase()[0]))
+		if (initials.size === field.options.length) out.push(['first letter', 'answer'])
+	}
 	if (st.form.fields.length > 1) out.push([field?.type === 'choice' && field.inline ? '↑/↓' : 'tab', 'next field'])
 	return [
 		...out,

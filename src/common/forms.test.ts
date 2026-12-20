@@ -76,6 +76,16 @@ test('y/N: Enter takes the default, y answers at once, arrows change it', () => 
 	expect(press(start, [k('q', 'q'), k('y', 'y', { ctrl: true })]).action).toBeUndefined()
 })
 
+test('a shared initial neither changes nor submits the selection', () => {
+	let st = forms.start('q', {
+		text: 'Pick',
+		fields: [{ type: 'choice', name: 'c', options: ['Yes', 'yes, but no telemetry please', 'Other'], initial: 1 }],
+	})
+	expect(press(st, [k('Y', 'Y')])).toEqual({ st, action: undefined })
+	expect(press(st, [k('enter')]).action).toEqual({ type: 'submit', answers: { c: 'yes, but no telemetry please' } })
+	expect(press(st, [k('o', 'o')]).action).toEqual({ type: 'submit', answers: { c: 'Other' } })
+})
+
 test('choice options form a column: arrows move down it and past its ends to other fields', () => {
 	let form: Form = {
 		text: 'Pick',

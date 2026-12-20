@@ -1,5 +1,5 @@
 {
-	version: 99,
+	version: 100,
 	changes: [
 		{
 			version: 2,
@@ -1869,6 +1869,17 @@
 					kind: 'compatible',
 					target: 'common/forms.Form',
 					description: 'Adds noEscape for questions declined with Ctrl-C'
+				}
+			]
+		},
+		{
+			version: 100,
+			changes: [
+				{
+					kind: 'breaking',
+					target: 'common/forms.forms.step',
+					description: 'Shared initials no longer select the first matching option',
+					port: 'Use distinct initials or select with arrows and Enter'
 				}
 			]
 		}

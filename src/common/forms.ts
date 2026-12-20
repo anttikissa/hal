@@ -296,7 +296,7 @@ function enterAction(st: FormState) {
 // fields; Escape cancels (the client pauses the session). A choice's
 // options stand in a column: up and down (left and right alike) move
 // through them and past its ends to the field above or below. A typed
-// initial picks an option, which on a one-field form also submits (y on
+// unique initial picks an option, which on a one-field form also submits (y on
 // y/N).
 function step(st: FormState, key: Key, now = Date.now()): { state: FormState; action?: FormAction } {
 	if (forms.settleIn(st, now)) return { state: { ...st, settling: now } }
@@ -335,9 +335,10 @@ function step(st: FormState, key: Key, now = Date.now()): { state: FormState; ac
 	}
 	if (field.type === 'choice') {
 		let typed = plain && key.text?.toLowerCase()
-		let pick = typed ? field.options.find((o) => o.toLowerCase().startsWith(typed)) : undefined
-		if (!pick) return { state: st }
-		let state = forms.set(st, st.focus, pick)
+		if (!typed) return { state: st }
+		let matches = field.options.filter((o) => o.toLowerCase().startsWith(typed))
+		if (matches.length !== 1) return { state: st }
+		let state = forms.set(st, st.focus, matches[0]!)
 		return st.form.fields.length === 1
 			? { state, action: { type: 'submit', answers: forms.answers(state) } }
 			: { state }

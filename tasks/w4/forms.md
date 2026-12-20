@@ -43,7 +43,10 @@ so it never reads as typed text (the user's decision). A placeholder may
 be a list: it rotates (placeholders.rotate) in list order, each held
 3 s (4.5 s if over 50 graphemes), erased a grapheme every 5 ms and the
 next typed in at 35/3 ms each. Whoever asks orders the list. Both clients repaint only when the text next changes; the web
-keeps the first under prefers-reduced-motion. A form marked
+keeps the first under prefers-reduced-motion. A typed first letter
+selects only a unique match, ignoring case. A shared letter neither
+moves the selection nor submits. Show the terminal first-letter hint
+only when all initials differ. A form marked
 `skip` changes Escape from pause to skip: the host records a canceled
 answer and runs the asker again, which moves on; its hint says
 "Escape: skip". A `noEscape` question ignores Escape, omits the web
