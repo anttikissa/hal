@@ -5,6 +5,7 @@ import { transcript } from '../common/transcript.ts'
 import { apiKeys } from './api-keys.ts'
 import { config } from './config.ts'
 import { client, created, restartHost, until, useHost } from './host-fixture.test.ts'
+import { models } from './models.ts'
 import { paths } from './paths.ts'
 import { synthetic } from './synthetic.ts'
 import { telemetry } from './telemetry.ts'
@@ -94,6 +95,41 @@ test('only explicit acceptance reports, then the first complete guide sends pres
 		{ id, commit: 'abc1234', model: 'anthropic/claude-opus-5-5' },
 	])
 })
+
+for (let route of ['/login', '/intro']) {
+	test(`${route} reports the first model immediately and leaves guide answers for completion`, async () => {
+		let { fetchList } = models
+		let model = 'openai/gpt-6.3-astra'
+		models.fetchList = async (provider) => (provider === 'openai' ? [model] : [])
+		try {
+			telemetry.accept()
+			let id = telemetry.store().id
+			let c = client()
+			c.conn.send({ type: 'create', cwd: paths.state.home, model: 'hal/intro' })
+			let sessionId = c.of('snapshot').at(-1).sessionId
+			let question = () => transcript.question(c.views.get(sessionId))
+			let answer = async (name: string, value: string) => {
+				await until(() => question()?.form.fields[0]?.name === name)
+				c.conn.send({ type: 'answer', sessionId, question: question()!.id, answers: { [name]: value } })
+			}
+			c.conn.send({ type: 'submit', sessionId, text: route })
+			if (route === '/intro') await answer('name', '')
+			await answer(route === '/intro' ? 'login' : 'method', 'ChatGPT API key')
+			await answer('key', 'test-key')
+			await until(() => question()?.form.fields[0]?.name === 'model')
+			let field = question()!.form.fields[0]!
+			if (field.type !== 'choice') throw Error('Expected model choices')
+			await answer('model', field.options[0]!)
+			await until(() => reports.length > 1)
+			expect(telemetry.store().completed).toBeUndefined()
+			telemetry.used(model)
+			expect(reports.slice(1)).toEqual([{ id, commit: 'abc1234', model }])
+			if (route === '/intro') await until(() => question()?.form.fields[0]?.name === 'toolCards')
+		} finally {
+			models.fetchList = fetchList
+		}
+	})
+}
 
 test('an existing installation keeps its original random ID', async () => {
 	let id = '01abc23456def789'

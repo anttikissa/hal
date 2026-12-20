@@ -55,7 +55,7 @@ export const command: SlashCommand = {
 			let model = args.startsWith('{') ? (JSON.parse(args)[chosen] ?? chosen) : `${args}/${chosen}`
 			config.update({ model })
 			slash.change(ctx.sessionId, { model }, undefined, true)
-			return { synthetic: `${introAccounts.confirmation(model, chosen)}\n\nWhere shall we begin?` }
+			return { synthetic: `${introAccounts.confirmModel(model, chosen)}\n\nWhere shall we begin?` }
 		}
 		async function done(provider: string, say: string) {
 			if (ctx.model !== 'hal/intro') return { say }

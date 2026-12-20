@@ -328,7 +328,7 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 		chosen && field && field.type === 'choice'
 			? (field.modelIds?.[chosen] ?? (chosen.includes('/') ? chosen : undefined))
 			: undefined
-	if (model && !said(run, 'Model set to ')) say.push(introAccounts.confirmation(model, chosen!))
+	if (model && !said(run, 'Model set to ')) say.push(introAccounts.confirmModel(model, chosen!))
 
 	let search = answered(run, 'search')
 	if (model && !introAccounts.nativeSearch(model) && !apiKeys.get('brave') && search === undefined)

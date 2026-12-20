@@ -10,6 +10,7 @@ import { modelAliases } from '../common/model-aliases.ts'
 import { chatgptLogin } from './login-chatgpt.ts'
 import { loginAgy } from './login-agy.ts'
 import { paths } from './paths.ts'
+import { telemetry } from './telemetry.ts'
 
 type Entry = Record<string, any>
 
@@ -137,9 +138,11 @@ function nativeSearch(model: string): boolean {
 	)
 }
 
-function confirmation(model: string, label: string): string {
-	let name = label === model ? models.names([model])[model] : label
+function confirmModel(model: string, label: string): string {
+	let { id } = models.selection(model)
+	if (!id.startsWith('hal/')) telemetry.used(id)
+	let name = label === model ? models.names([id])[id] : label
 	return `Model set to ${name ? `${name} (${model})` : model}.\n\nTo change models, press Ctrl-M or type /model.`
 }
 
-export const introAccounts = { confirmation, accounts, methods, loginQuestion, question, nativeSearch }
+export const introAccounts = { confirmModel, accounts, methods, loginQuestion, question, nativeSearch }
