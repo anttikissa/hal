@@ -15,7 +15,6 @@ import { liveFiles } from './live-file.ts'
 import { models } from './models.ts'
 import { nativeTool } from './native-tool.ts'
 import { profile } from './profile.ts'
-import { provider } from './provider.ts'
 import { sessions } from './sessions.ts'
 import { slash } from './slash.ts'
 import { theme } from './commands/theme.ts'
@@ -127,12 +126,6 @@ Type /login to set up a provider.`
 const saved = 'I saved your '
 const closing = "Now you're all set."
 const restart = 'Starting the intro.'
-const hasAgy = (): boolean =>
-	Boolean(Object.hasOwn(provider.state.providers, 'agy') && provider.state.providers.agy?.available?.())
-const subscriptions = (): string =>
-	hasAgy()
-		? 'Hal works with your Claude, ChatGPT, OpenCode Go and Antigravity (agy) subscriptions: /login signs in. API keys work too, in environment variables or through /login.'
-		: 'Hal works with your Claude, ChatGPT and OpenCode Go subscriptions: /login signs in. API keys work too, in environment variables or through /login.'
 const yesNo = (name: string, text: string): Form => ({
 	text,
 	fields: [{ type: 'choice', name, options: ['Yes', 'No'], initial: 0 }],
@@ -305,49 +298,37 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 
 	let loggedIn = introAccounts.accounts()
 	let login = answered(run, 'login')
-	// Environment keys alone still get the offer: a subscription may be
-	// what the user wants, and they may not know Hal found the key.
-	if (!loggedIn.stored && login === undefined)
-		return reply({
-			say: `${subscriptions()}${loggedIn.names.length ? `\n\nFound: ${loggedIn.names.join(', ')}. Choose Skip to continue without signing in.` : ''}`,
-			ask: {
-				text: 'Sign in now?',
-				fields: [
-					{
-						type: 'choice',
-						name: 'login',
-						options: [
-							'/login claude',
-							'/login chatgpt',
-							'/login opencode',
-							...(hasAgy() ? ['/login agy'] : []),
-							'Skip',
-						],
-						initial: 0,
-					},
-				],
-			},
-		})
-	if (!loggedIn.stored && login?.startsWith('/login ') && !run.some((r) => r.type === 'command' && r.text === login)) {
-		// The intro turn ends paused first; the command's records follow it.
-		let start = () =>
-			sessionId && slash.command(sessionId, login, { name: 'login', args: login.slice('/login '.length) })
+	if (!loggedIn.names.length && login === undefined) return reply({ ask: introAccounts.loginQuestion(true) })
+	let method = login && introAccounts.methods()[login]
+	let command = method ? `/login ${method}` : login
+	if (
+		!loggedIn.names.length &&
+		command?.startsWith('/login ') &&
+		!run.some((r) => r.type === 'command' && r.text === command)
+	) {
+		let start = () => sessionId && slash.command(sessionId, command, { name: 'login', args: command.slice(7) })
 		return reply({ pause: 'waiting for /login', after: start })
 	}
 
-	let options = introAccounts.choices(loggedIn.providers)
 	let chosen = answered(run, 'model')
-	if ((options.size || loggedIn.names.length) && chosen === undefined)
-		return reply({
-			say: loggedIn.names.length
-				? `Configured: ${loggedIn.names.join(', ')}.\n\nLater, you can use /login to add other providers or more accounts with the same provider. Hal can switch accounts automatically when you reach a usage limit.`
-				: 'Ollama runs models on this computer.',
-			ask: introAccounts.question(options),
-		})
-	let model = introAccounts.selected(options, chosen)
-	let tip =
-		'To change models later, press Ctrl-M or type `/model <model>`. Short names work too: `/model opus`, `/model astra`, `/model neon`.'
-	if (model && !said(run, tip)) say.push(tip)
+	if (chosen === undefined && (loggedIn.names.length || models.cached('ollama')?.ids.length)) {
+		if (!method && loggedIn.names.length) say.push(`Configured: ${loggedIn.names.join(', ')}.`)
+		let result: Reply = { stream: choose() }
+		async function* choose(): AsyncGenerator<StreamEvent> {
+			let question = introAccounts.question(loggedIn.providers, true)
+			yield* synthetic.typed(say.join('\n\n'))
+			result.ask = { ...(await question), skip: true }
+			yield { type: 'done', reason: 'end' }
+		}
+		return result
+	}
+	let q = run.findLast((r) => r.type === 'question' && !r.from && r.form.fields[0]?.name === 'model')
+	let field = q?.type === 'question' && q.form.fields[0]
+	let model =
+		chosen && field && field.type === 'choice'
+			? (field.modelIds?.[chosen] ?? (chosen.includes('/') ? chosen : undefined))
+			: undefined
+	if (model && !said(run, 'Model set to ')) say.push(introAccounts.confirmation(model, chosen!))
 
 	let search = answered(run, 'search')
 	if (model && !introAccounts.nativeSearch(model) && !apiKeys.get('brave') && search === undefined)
@@ -471,7 +452,7 @@ Press Ctrl-C to quit (or Ctrl-R to reload if you're hacking on Hal itself).
 
 The web client is at ${settings.webUrl()}. /auth gives you the login code.`)
 	if (!loggedIn.names.length) say.push('Use /login to sign in with a subscription or add an API key.')
-	let complete = () => telemetry.complete(model, (name) => answered(run, name))
+	let complete = () => telemetry.complete(model, (name) => (name === 'login' ? command : answered(run, name)))
 	if (!model)
 		return reply({
 			after: complete,
@@ -484,7 +465,7 @@ The web client is at ${settings.webUrl()}. /auth gives you the login code.`)
 			config.init()
 			config.state.data!.model = model
 			liveFiles.save(config.state.data!)
-			if (sessionId) slash.change(sessionId, { model })
+			if (sessionId) slash.change(sessionId, { model }, undefined, true)
 			complete()
 		},
 	}

@@ -406,13 +406,12 @@ test('intro offers /login agy only when agy is available and recognizes stored a
 	]
 	provider.state.providers.agy = { ...agyProvider, available: () => false }
 	let withoutAgy = intro.run(afterName)
-	expect((withoutAgy.ask?.fields[0] as any)?.options).not.toContain('/login agy')
+	expect((withoutAgy.ask?.fields[0] as any)?.options).not.toContain('Antigravity (agy)')
 	expect(withoutAgy.say).not.toContain('Antigravity')
 
 	provider.state.providers.agy = { ...agyProvider, available: () => true }
 	let withAgy = intro.run(afterName)
-	expect((withAgy.ask?.fields[0] as any)?.options).toContain('/login agy')
-	expect(withAgy.say).toContain('Antigravity (agy)')
+	expect((withAgy.ask?.fields[0] as any)?.options).toContain('Antigravity (agy)')
 
 	writeAuth({ agy: { email: 'user@example.com', keychain: true } })
 	expect(introAccounts.accounts()).toMatchObject({

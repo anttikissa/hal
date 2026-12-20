@@ -190,7 +190,7 @@ test('/login asks for a method; choosing one continues cleanly without losing ot
 		type: 'choice',
 		name: 'method',
 		options: expect.arrayContaining([
-			'Claude subscription (Agent SDK)',
+			'Claude subscription',
 			'ChatGPT subscription',
 			'Claude API key',
 			'ChatGPT API key',
@@ -212,7 +212,7 @@ test('/login asks for a method; choosing one continues cleanly without losing ot
 		'new-key',
 	])
 
-	let subscription = await command.run('', { method: 'Claude subscription (Agent SDK)' }, ctx)
+	let subscription = await command.run('', { method: 'Claude subscription' }, ctx)
 	expect(subscription.askArgs).toMatch(/^claude [0-9a-f-]+$/)
 	expect(subscription.ask?.fields[0]).toMatchObject({ type: 'secret', name: 'code' })
 	let done = await command.run(subscription.askArgs!, { code: 'personal@example.com' }, ctx)
@@ -304,7 +304,7 @@ test('a blocked turn accepts bare /login and /login claude, then resumes after s
 				type: 'answer',
 				sessionId: id,
 				question: method.id,
-				answers: { method: 'Claude subscription (Agent SDK)' },
+				answers: { method: 'Claude subscription' },
 			})
 		}
 		await until(() => open() && (events.findLast((e) => e.type === 'question') as any).form.fields[0].name === 'code')

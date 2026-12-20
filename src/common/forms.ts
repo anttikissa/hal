@@ -31,6 +31,7 @@ export type Field = { help?: string } &
 				label?: string
 				options: string[]
 				modelPicker?: string
+				modelIds?: Record<string, string>
 				initial?: number
 				inline?: true
 				cards?: string

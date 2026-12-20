@@ -332,19 +332,27 @@ test('Claude login highlights the newest Opus regardless of provider order', asy
 		c.conn.send({ type: 'submit', sessionId: id, text: '/login' })
 		let question = () => transcript.question(c.views.get(id))
 		for (let [name, value] of [
-			['method', 'Claude subscription (Agent SDK)'],
+			['method', 'Claude subscription'],
 			['code', 'test'],
 		] as const) {
 			await until(() => question()?.form.fields[0]?.name === name)
 			c.conn.send({ type: 'answer', sessionId: id, question: question()!.id, answers: { [name]: value } })
 		}
-		await until(() => question()?.form.fields[0]?.name === 'loginModel')
+		await until(() => question()?.form.fields[0]?.name === 'model')
 		let field = question()!.form.fields[0]!
 		if (field.type !== 'choice') throw Error('Expected model choices')
 		expect(field.initial).toBe(0)
-		expect(field.options).toEqual(['Claude Opus 5.5', 'Claude Sonnet 5.5', 'Claude Fable 5.2', 'Claude Haiku 5.5'])
-		c.conn.send({ type: 'answer', sessionId: id, question: question()!.id, answers: { loginModel: field.options[0]! } })
-		await until(() => outputs(c.views.get(id)!).includes('Where shall we begin?'))
+		expect(field.options).toEqual([
+			'Claude Opus 5.5',
+			'Claude Sonnet 5.5',
+			'Claude Fable 5.2',
+			'Claude Haiku 5.5',
+			'Choose another model...',
+		])
+		c.conn.send({ type: 'answer', sessionId: id, question: question()!.id, answers: { model: field.options[0]! } })
+		await until(() =>
+			c.views.get(id)!.items.some((i) => i.type === 'text' && i.synthetic && i.text.endsWith('Where shall we begin?')),
+		)
 		expect(sessions.open(id).model).toBe('anthropic/claude-opus-5-5')
 		expect(models.defaultModel()).toBe('anthropic/claude-opus-5-5')
 	} finally {
@@ -380,13 +388,19 @@ test('a bare /login chatgpt never turns an idle tab into a working turn, includi
 		c.conn.send({ type: 'answer', sessionId: id, question: q.id, answers: { method: 'ChatGPT subscription' } })
 		await until(() => pending.length === 2)
 		pending[1]!('test@example.com')
-		await until(() => transcript.question(c.views.get(id))?.form.fields[0]?.name === 'loginModel')
+		await until(() => transcript.question(c.views.get(id))?.form.fields[0]?.name === 'model')
 		let pick = transcript.question(c.views.get(id))!
 		let field = pick.form.fields[0]!
 		if (field.type !== 'choice') throw Error('Expected model choices')
-		expect(field.options).toEqual([expect.stringMatching(/astra/i), expect.stringMatching(/sol/i)])
-		c.conn.send({ type: 'answer', sessionId: id, question: pick.id, answers: { loginModel: field.options[0]! } })
-		await until(() => outputs(c.views.get(id)!).includes('Where shall we begin?'))
+		expect(field.options).toEqual([
+			expect.stringMatching(/astra/i),
+			expect.stringMatching(/sol/i),
+			'Choose another model...',
+		])
+		c.conn.send({ type: 'answer', sessionId: id, question: pick.id, answers: { model: field.options[0]! } })
+		await until(() =>
+			c.views.get(id)!.items.some((i) => i.type === 'text' && i.synthetic && i.text.endsWith('Where shall we begin?')),
+		)
 		expect(models.defaultModel()).toBe('openai/gpt-6.3-astra')
 		pending[0]!('first@example.com')
 		await until(() => outputs(c.views.get(id)!).some((o) => o.includes('first@example.com')))

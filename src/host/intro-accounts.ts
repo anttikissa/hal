@@ -6,7 +6,9 @@ import { provider as anthropic } from './providers/anthropic.ts'
 import { provider as openai } from './providers/openai.ts'
 import { auth } from './auth.ts'
 import { models } from './models.ts'
-import { modelsDev } from './models-dev.ts'
+import { modelAliases } from '../common/model-aliases.ts'
+import { chatgptLogin } from './login-chatgpt.ts'
+import { loginAgy } from './login-agy.ts'
 import { paths } from './paths.ts'
 
 type Entry = Record<string, any>
@@ -23,6 +25,7 @@ function accounts(): { names: string[]; providers: string[]; stored: number } {
 		['anthropic', 'Claude', 'Anthropic API key', 'ANTHROPIC_API_KEY'],
 		['openai', 'ChatGPT', 'OpenAI API key', 'OPENAI_API_KEY'],
 		['opencode-go', 'OpenCode Go', 'OpenCode Go API key', 'OPENCODE_API_KEY'],
+		['openrouter', 'OpenRouter', 'OpenRouter API key', 'OPENROUTER_API_KEY'],
 	] as const) {
 		let entries = data[kind] === undefined ? [] : Array.isArray(data[kind]) ? data[kind] : [data[kind]]
 		for (let entry of entries)
@@ -52,48 +55,77 @@ function accounts(): { names: string[]; providers: string[]; stored: number } {
 	return { names, providers, stored }
 }
 
-// The claude, gpt and neon aliases' current targets a credential can use,
-// by display name: label → id.
-// Then local Ollama models, if the greeting's warm-up found any.
-function choices(providers: string[]): Map<string, string> {
-	let out = new Map<string, string>()
-	for (let [alias, family] of [
-		['claude', 'Claude'],
-		['gpt', 'GPT'],
-		['neon', 'Gemini'],
-	] as const) {
-		let id = models.resolve(alias).id
-		if (id && providers.includes(id.split('/')[0]!))
-			out.set(models.names([id])[id] ?? modelsDev.displayName(id) ?? family, id)
-	}
-	for (let id of models.cached('ollama')?.ids.slice(0, 4) ?? [])
-		out.set(`${id.slice('ollama/'.length)} (Ollama, local)`, id)
-	return out
-}
-
-function question(options: Map<string, string>): Form {
-	let modelPicker = options.size ? 'Choose another model...' : 'Choose a model...'
+function methods(): Record<string, string> {
 	return {
-		text: 'Which model should Hal use by default?',
-		fields: [
-			{
-				type: 'choice',
-				name: 'model',
-				options: [...options.keys(), modelPicker, 'Continue without a model'],
-				modelPicker,
-				initial: 0,
-			},
-		],
+		'Claude subscription': 'claude',
+		'ChatGPT subscription': 'chatgpt',
+		...(loginAgy.available() && { 'Antigravity (agy)': 'agy' }),
+		'Claude API key': 'anthropic-key',
+		'ChatGPT API key': 'openai-key',
+		'OpenCode API key': 'opencode',
+		'OpenRouter API key': 'openrouter-key',
 	}
 }
 
-function selected(options: Map<string, string>, chosen?: string): string | undefined {
-	if (!chosen) return
-	if (options.has(chosen)) return options.get(chosen)
-	if (chosen.includes('/')) return chosen
-	return [...options.values()].find((id) =>
-		id.startsWith(/^claude/i.test(chosen) ? 'anthropic/' : /^gpt/i.test(chosen) ? 'openai/' : '-'),
-	)
+function loginQuestion(guide = false): Form {
+	let options = Object.keys(methods())
+	if (guide) options.push('Skip')
+	return {
+		text: chatgptLogin.local()
+			? 'Select authentication method.'
+			: 'Select authentication method. For ChatGPT subscription login, first turn on Enable device code sign-in at https://chatgpt.com/#settings/Security',
+		fields: [{ type: 'choice', name: guide ? 'login' : 'method', options, initial: 0 }],
+	}
+}
+
+const families: Record<string, string[]> = {
+	anthropic: ['opus', 'sonnet', 'fable', 'haiku'],
+	openai: ['astra', 'sol', 'luna', 'terra'],
+	agy: ['neon', 'hydrogen'],
+	'opencode-go': ['kimi', 'qwen', 'deepseek', 'glm', 'minimax'],
+}
+
+async function choices(provider: string): Promise<string[]> {
+	let ids = (await models.fetchList(provider)) ?? []
+	let latest = (families[provider] ?? Object.values(families).flat())
+		.map((family) => modelAliases.select(family, ids))
+		.filter((id): id is string => !!id)
+	return (latest.length ? latest : ids).slice(0, 5)
+}
+
+async function question(providers: string[], guide = false) {
+	let lists = await Promise.all([...new Set(providers)].map(choices))
+	if (guide) lists.push(models.cached('ollama')?.ids.slice(0, 4) ?? [])
+	let ids = lists.flat()
+	if (ids.length > 8) {
+		let perProvider = Math.floor(8 / lists.filter((list) => list.length).length)
+		ids = lists.flatMap((list) => list.slice(0, perProvider))
+	}
+	let names = models.names(ids)
+	let modelIds: Record<string, string> = {}
+	for (let id of ids) {
+		let name =
+			names[id] ??
+			id
+				.split('/')
+				.at(-1)!
+				.replace(/(\d)-(?=\d)/g, '$1.')
+				.replaceAll('-', ' ')
+				.replace(/\b[a-z]/g, (c) => c.toUpperCase())
+				.replace(/^Gpt /, 'GPT ')
+		if (id.startsWith('ollama/')) name += ' (Ollama, local)'
+		if (id.startsWith('openrouter/')) name += ' (OpenRouter)'
+		if (Object.hasOwn(modelIds, name)) name += ` (${id})`
+		modelIds[name] = id
+	}
+	let options = Object.keys(modelIds)
+	let modelPicker = options.length ? 'Choose another model...' : 'Choose a model...'
+	options.push(modelPicker)
+	if (guide) options.push('Continue without a model')
+	return {
+		text: 'Choose a model',
+		fields: [{ type: 'choice' as const, name: 'model', options, modelPicker, modelIds, initial: 0 }] as const,
+	} satisfies Form
 }
 
 function nativeSearch(model: string): boolean {
@@ -105,4 +137,9 @@ function nativeSearch(model: string): boolean {
 	)
 }
 
-export const introAccounts = { accounts, choices, question, selected, nativeSearch }
+function confirmation(model: string, label: string): string {
+	let name = label === model ? models.names([model])[model] : label
+	return `Model set to ${name ? `${name} (${model})` : model}.\n\nTo change models, press Ctrl-M or type /model.`
+}
+
+export const introAccounts = { confirmation, accounts, methods, loginQuestion, question, nativeSearch }

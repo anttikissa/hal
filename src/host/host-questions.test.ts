@@ -25,8 +25,9 @@ const savedHome = paths.state.home
 const origOnError = liveFiles.onError
 const origModels = synthetic.models
 const origPause = synthetic.pauseMs
+const originalFetch = models.fetchList
 const originalKnown = models.known
-const keyNames = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OPENCODE_API_KEY'] as const
+const keyNames = ['ANTHROPIC_API_KEY', 'OPENAI_API_KEY', 'OPENCODE_API_KEY', 'OPENROUTER_API_KEY'] as const
 const savedKeys = keyNames.map((key) => process.env[key])
 let home = ''
 
@@ -40,7 +41,14 @@ beforeEach(() => {
 	config.update({ telemetry: false })
 	synthetic.models = { ...origModels }
 	synthetic.pauseMs = 0
-	models.known = () => ['anthropic/claude-opus-5-5', 'openai/gpt-6-sol', 'opencode-go/test-go']
+	models.fetchList = async (provider) => models.known().filter((id) => id.startsWith(provider + '/'))
+	models.known = () => [
+		'anthropic/claude-sonnet-5-5',
+		'openrouter/anthropic/claude-opus-5.5',
+		'anthropic/claude-opus-5-5',
+		'openai/gpt-6-sol',
+		'opencode-go/test-go',
+	]
 })
 
 afterEach(() => {
@@ -51,6 +59,7 @@ afterEach(() => {
 	auth.close()
 	synthetic.models = origModels
 	synthetic.pauseMs = origPause
+	models.fetchList = originalFetch
 	models.known = originalKnown
 	liveFiles.onError = origOnError
 	keyNames.forEach((key, i) => {
@@ -197,16 +206,13 @@ test('intro resumes through profile, save and a native-search model without Brav
 	process.env.OPENAI_API_KEY = 'test-openai-key'
 	await until(() => field(c, id)?.name === 'name')
 	expect(texts(c.views.get(id)!).join('')).not.toContain('HAL 9001')
-	await reply(c, id, 'name', 'Rowan', 'login')
+	await reply(c, id, 'name', 'Rowan', 'model')
 	// A restart between steps keeps answers in history.
 	host.reset()
 	sessions.closeAll()
 	history.state.running.clear()
 	c = await opened(id)
-	// An environment key alone still gets the sign-in offer.
-	expect(field(c, id)?.name).toBe('login')
-	expect(texts(c.views.get(id)!).at(-1)).toContain('OpenAI API key (OPENAI_API_KEY)')
-	await reply(c, id, 'login', 'Skip', 'model')
+	expect(field(c, id)?.name).toBe('model')
 	expect(texts(c.views.get(id)!).at(-1)).toContain(
 		'Configured: Anthropic API key (ANTHROPIC_API_KEY), OpenAI API key (OPENAI_API_KEY)',
 	)
@@ -216,10 +222,10 @@ test('intro resumes through profile, save and a native-search model without Brav
 	expect(texts(c.views.get(id)!).join('\n')).toContain(`I saved your name to ${home}/USER.md.`)
 	let options = (field(c, id) as { options: string[] }).options
 	// Friendly names of the aliases a credential can use, never ids.
-	expect(options).toContain('Continue without a model')
+	expect(options.slice(0, 2)).toEqual(['Claude Opus 5.5', 'Claude Sonnet 5.5'])
 	expect(options.join()).not.toContain('/')
 	await reply(c, id, 'model', options[0]!, 'toolCards')
-	expect(texts(c.views.get(id)!).join('\n')).toContain('/model astra')
+	expect(texts(c.views.get(id)!).join('\n')).toContain('Model set to Claude Opus 5.5 (anthropic/claude-opus-5-5).')
 	expect(sessions.open(id).model).toBe('hal/intro')
 	expect(c.views.get(id)!.items.find((i) => i.type === 'tool-result')?.output).toContain('That day.\n— Emily Dickinson')
 	expect(
@@ -264,7 +270,7 @@ test('with no credential the intro offers /login, pauses for it and goes on once
 	await reply(c, id, 'name', '', 'login')
 	// Nothing answered, nothing saved.
 	expect(profile.text()).toBe('')
-	await reply(c, id, 'login', '/login opencode', 'key')
+	await reply(c, id, 'login', 'OpenCode API key', 'key')
 	await until(() => c.views.get(id)!.state.type === 'paused')
 	expect(c.of('command').at(-1)?.text).toBe('/login opencode')
 	// The intro's paused turn end comes first, then the login it started.
@@ -273,10 +279,10 @@ test('with no credential the intro offers /login, pauses for it and goes on once
 		records.findLastIndex((r) => r.type === 'command'),
 	)
 	await reply(c, id, 'key', 'test-key', 'model')
-	expect(texts(c.views.get(id)!).at(-1)).toContain('Configured: OpenCode Go API key')
+	expect(field(c, id)).toMatchObject({ options: ['Test Go', 'Choose another model...', 'Continue without a model'] })
 	let q = transcript.question(c.views.get(id))!
 	let form = forms.start(q.id, q.form)
-	c.conn.send(forms.command(id, form, { type: 'submit', answers: forms.answers(form) }))
+	c.conn.send(forms.command(id, form, { type: 'submit', answers: { model: 'Choose another model...' } }))
 	await until(() => c.of('models').length)
 	let event = c.of('models')[0]
 	let st = picker.receive(event)
@@ -303,11 +309,12 @@ test('with no credential the intro offers /login, pauses for it and goes on once
 })
 
 test('continuing without a model skips Brave and leaves ELIZA available', async () => {
-	apiKeys.save('opencode-go', 'test-key')
+	apiKeys.save('openrouter', 'test-key')
 	let c = client(),
 		id = created(c)
 	c.conn.send({ type: 'submit', sessionId: id, text: '/intro' })
 	await reply(c, id, 'name', '', 'model')
+	expect(field(c, id)).toMatchObject({ options: expect.arrayContaining([expect.stringContaining('(OpenRouter)')]) })
 	await reply(c, id, 'model', 'Continue without a model', 'toolCards')
 	await reply(c, id, 'toolCards', 'short', 'language')
 	await reply(c, id, 'language', '', 'customize')
@@ -323,8 +330,7 @@ test('Maybe later, an empty key or Escape leaves Brave setup silently', async ()
 		let c = client(),
 			id = created(c)
 		c.conn.send({ type: 'submit', sessionId: id, text: '/intro' })
-		await reply(c, id, 'name', '', 'login')
-		await reply(c, id, 'login', 'Skip', 'model')
+		await reply(c, id, 'name', '', 'model')
 		await reply(c, id, 'model', 'opencode-go/test-go', 'search')
 		if (skip === 'later') await reply(c, id, 'search', 'Maybe later')
 		else {

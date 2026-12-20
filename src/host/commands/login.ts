@@ -8,14 +8,13 @@
 // /login opencode stores an OpenCode Go API key (api-keys.ts): the key
 // is the whole credential, so there is no OAuth round trip.
 
-import { modelAliases } from '../../common/model-aliases.ts'
+import { introAccounts } from '../intro-accounts.ts'
 import type { SlashCommand } from '../commands.ts'
 import { apiKeys } from '../api-keys.ts'
 import { login } from '../login.ts'
 import { loginAgy } from '../login-agy.ts'
 import { chatgptLogin } from '../login-chatgpt.ts'
 import { config } from '../config.ts'
-import { models } from '../models.ts'
 import { sessions } from '../sessions.ts'
 import { status } from '../status.ts'
 import { slash } from '../slash.ts'
@@ -37,28 +36,10 @@ const ALIASES: Record<string, string> = {
 	'opencode-go-key': 'opencode-go-key',
 	'openrouter-key': 'openrouter-key',
 }
-function methods(): Record<string, string> {
-	return {
-		'Claude subscription (Agent SDK)': 'claude',
-		'ChatGPT subscription': 'chatgpt',
-		...(loginAgy.available() && { 'Antigravity (agy)': 'agy' }),
-		'Claude API key': 'anthropic-key',
-		'ChatGPT API key': 'openai-key',
-		'OpenCode API key': 'opencode-go-key',
-		'OpenRouter API key': 'openrouter-key',
-	}
-}
 function providers(): string[] {
 	return loginAgy.available() ? ['claude', 'chatgpt', 'opencode', 'agy'] : ['claude', 'chatgpt', 'opencode']
 }
 const KEYS = 'API keys: set ANTHROPIC_API_KEY, OPENAI_API_KEY, OPENCODE_API_KEY or OPENROUTER_API_KEY'
-
-const families: Record<string, string[]> = {
-	anthropic: ['opus', 'sonnet', 'fable', 'haiku'],
-	openai: ['astra', 'sol', 'luna', 'terra'],
-	agy: ['neon', 'hydrogen'],
-	'opencode-go': ['kimi', 'qwen', 'deepseek', 'glm', 'minimax'],
-}
 
 export const command: SlashCommand = {
 	help: () =>
@@ -68,54 +49,26 @@ export const command: SlashCommand = {
 			.filter((p) => ALIASES[p] !== 'agy' || loginAgy.available())
 			.filter((p) => p.startsWith(args)),
 	async run(args, answers, ctx) {
-		if (answers?.loginModel) {
+		let chosen = answers?.model ?? answers?.loginModel
+		if (chosen) {
 			if (ctx.model !== 'hal/intro') return {}
-			let model = args.startsWith('{') ? JSON.parse(args)[answers.loginModel] : `${args}/${answers.loginModel}`
+			let model = args.startsWith('{') ? (JSON.parse(args)[chosen] ?? chosen) : `${args}/${chosen}`
 			config.update({ model })
 			slash.change(ctx.sessionId, { model }, undefined, true)
-			return { say: 'Where shall we begin?' }
+			return { synthetic: `${introAccounts.confirmation(model, chosen)}\n\nWhere shall we begin?` }
 		}
 		async function done(provider: string, say: string) {
-			if (ctx.model !== 'hal/intro' || status.stateOf(ctx.sessionId).type !== 'idle') return { say }
-			let ids = await models.fetchList(provider)
-			if (!ids?.length || sessions.open(ctx.sessionId).model !== 'hal/intro') return { say }
-			let latest = families[provider]
-				?.map((family) => modelAliases.select(family, ids))
-				.filter((id): id is string => !!id)
-			let options = ids.map((id) => id.slice(provider.length + 1))
-			let askArgs = provider
-			if (latest?.length) {
-				let names = models.names(latest)
-				options = latest.map(
-					(id) =>
-						names[id] ??
-						id
-							.slice(provider.length + 1)
-							.replace(/(\d)-(?=\d)/g, '$1.')
-							.replaceAll('-', ' ')
-							.replace(/\b[a-z]/g, (c) => c.toUpperCase())
-							.replace(/^Gpt /, 'GPT '),
-				)
-				if (new Set(options).size !== latest.length) options = latest.map((id) => id.slice(provider.length + 1))
-				askArgs = JSON.stringify(Object.fromEntries(options.map((label, i) => [label, latest[i]])))
-			}
-			return {
-				ask: { text: 'Choose a model', fields: [{ type: 'choice' as const, name: 'loginModel', options, initial: 0 }] },
-				askArgs,
-			}
+			if (ctx.model !== 'hal/intro') return { say }
+			let state = status.stateOf(ctx.sessionId)
+			if (state.type !== 'idle') return state.type === 'paused' ? {} : { say }
+			let ask = await introAccounts.question([provider])
+			if (sessions.open(ctx.sessionId).model !== 'hal/intro') return { say }
+			return { ask, askArgs: JSON.stringify(ask.fields[0].modelIds) }
 		}
 		let [first = '', rest = ''] = args.trim().split(/\s+/, 2)
 		let selected = first
-		if (!selected && !answers)
-			return {
-				ask: {
-					text: chatgptLogin.local()
-						? 'Select authentication method.'
-						: 'Select authentication method. For ChatGPT subscription login, first turn on Enable device code sign-in at https://chatgpt.com/#settings/Security',
-					fields: [{ type: 'choice', name: 'method', options: Object.keys(methods()), initial: 0 }],
-				},
-			}
-		if (!selected) selected = methods()[answers?.method ?? ''] ?? ''
+		if (!selected && !answers) return { ask: introAccounts.loginQuestion() }
+		if (!selected) selected = introAccounts.methods()[answers?.method ?? ''] ?? ''
 		let which = ALIASES[selected]
 		if (!which) {
 			return {
@@ -164,6 +117,6 @@ export const command: SlashCommand = {
 			}
 		}
 		let account = await login.finish(rest, answers.code ?? '')
-		return done('anthropic', `logged in to Claude (Agent SDK) as ${account}`)
+		return done('anthropic', `logged in to Claude as ${account}`)
 	},
 }
