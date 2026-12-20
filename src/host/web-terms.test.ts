@@ -33,10 +33,12 @@ browserTest('after reading the Terms, opting out goes straight to the setup tips
 			await b.evaluate(`${button}.click()`)
 		}
 		await b.waitFor(
-			`document.querySelector('.Question')?.innerText.includes('Care to review our four-paragraph Terms of Use?')`,
+			`document.querySelector('.Question')?.innerText.includes('First things first. Care to review our four-paragraph Terms of Use?')`,
 		)
 		let before = (await b.evaluate('document.body.innerText')) as string
-		expect(before).toMatch(/Hello — I am HAL 9001[\s\S]*Care to review our four-paragraph Terms of Use\?/)
+		expect(before).toMatch(
+			/Hello — I am HAL 9001[\s\S]*First things first\. Care to review our four-paragraph Terms of Use\?/,
+		)
 		expect(before).not.toContain('Type /intro')
 		await pick('Read the Terms')
 		await b.waitFor(`document.body.innerText.includes('Have fun and be responsible.')`)
