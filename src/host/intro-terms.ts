@@ -52,7 +52,7 @@ function ask(records: HistoryRecord[], answers?: Answers): Reply | undefined {
 	return {
 		stream: show(blocked ? dnt : usage),
 		ask: {
-			text: blocked ? 'Agree?' : 'Accept the terms as such?',
+			text: 'Agree?',
 			noEscape: true,
 			fields: [
 				blocked

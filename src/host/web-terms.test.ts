@@ -39,7 +39,7 @@ browserTest('after reading the Terms, opting out goes straight to the setup tips
 		await pick('Read the Terms')
 		await b.waitFor(`document.body.innerText.includes('Have fun and be responsible.')`)
 		expect(await b.evaluate(`document.body.innerText.includes('DO_NOT_TRACK')`)).toBe(false)
-		await b.waitFor(`document.querySelector('.Question')?.innerText.includes('Accept the terms as such?')`)
+		await b.waitFor(`document.querySelector('.Question')?.innerText.includes('Agree?')`)
 		expect(await b.evaluate(`!!document.querySelector('.Question .dismiss')`)).toBe(false)
 		await b.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape' })
 		expect(telemetry.store().accepted).toBeUndefined()

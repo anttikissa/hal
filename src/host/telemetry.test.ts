@@ -116,7 +116,7 @@ test('opting out accepts the Terms without creating an id; the switch survives a
 	await answer('terms', 'Read the Terms')
 	let form = (await wait('termsTelemetry')).form
 	expect(form.noEscape).toBe(true)
-	expect(form.text).toContain('Accept the terms as such?')
+	expect(form.text).toBe('Agree?')
 	expect(form.fields[0]).toMatchObject({ options: ['Yes', 'Yes, but no telemetry please'], initial: 0 })
 	expect(telemetry.store()).toEqual({})
 	await answer('termsTelemetry', 'Yes, but no telemetry please')
