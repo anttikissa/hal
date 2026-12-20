@@ -8,6 +8,7 @@
 // /login opencode stores an OpenCode Go API key (api-keys.ts): the key
 // is the whole credential, so there is no OAuth round trip.
 
+import { modelAliases } from '../../common/model-aliases.ts'
 import type { SlashCommand } from '../commands.ts'
 import { apiKeys } from '../api-keys.ts'
 import { login } from '../login.ts'
@@ -52,6 +53,13 @@ function providers(): string[] {
 }
 const KEYS = 'API keys: set ANTHROPIC_API_KEY, OPENAI_API_KEY, OPENCODE_API_KEY or OPENROUTER_API_KEY'
 
+const families: Record<string, string[]> = {
+	anthropic: ['opus', 'sonnet', 'fable', 'haiku'],
+	openai: ['astra', 'sol', 'luna', 'terra'],
+	agy: ['neon', 'hydrogen'],
+	'opencode-go': ['kimi', 'qwen', 'deepseek', 'glm', 'minimax'],
+}
+
 export const command: SlashCommand = {
 	help: () =>
 		`/login: choose a Claude, ChatGPT${loginAgy.available() ? ', Antigravity (agy)' : ''} or OpenCode login, or paste an API key for Claude, ChatGPT, OpenCode or OpenRouter.\n/login ${providers().join(' | ')} also work directly.\n\nKeys may instead be set in environment variables.`,
@@ -62,19 +70,38 @@ export const command: SlashCommand = {
 	async run(args, answers, ctx) {
 		if (answers?.loginModel) {
 			if (ctx.model !== 'hal/intro') return {}
-			let model = `${args}/${answers.loginModel}`
+			let model = args.startsWith('{') ? JSON.parse(args)[answers.loginModel] : `${args}/${answers.loginModel}`
 			config.update({ model })
 			slash.change(ctx.sessionId, { model }, undefined, true)
-			return {}
+			return { say: 'Where shall we begin?' }
 		}
 		async function done(provider: string, say: string) {
 			if (ctx.model !== 'hal/intro' || status.stateOf(ctx.sessionId).type !== 'idle') return { say }
 			let ids = await models.fetchList(provider)
 			if (!ids?.length || sessions.open(ctx.sessionId).model !== 'hal/intro') return { say }
+			let latest = families[provider]
+				?.map((family) => modelAliases.select(family, ids))
+				.filter((id): id is string => !!id)
 			let options = ids.map((id) => id.slice(provider.length + 1))
+			let askArgs = provider
+			if (latest?.length) {
+				let names = models.names(latest)
+				options = latest.map(
+					(id) =>
+						names[id] ??
+						id
+							.slice(provider.length + 1)
+							.replace(/(\d)-(?=\d)/g, '$1.')
+							.replaceAll('-', ' ')
+							.replace(/\b[a-z]/g, (c) => c.toUpperCase())
+							.replace(/^Gpt /, 'GPT '),
+				)
+				if (new Set(options).size !== latest.length) options = latest.map((id) => id.slice(provider.length + 1))
+				askArgs = JSON.stringify(Object.fromEntries(options.map((label, i) => [label, latest[i]])))
+			}
 			return {
 				ask: { text: 'Choose a model', fields: [{ type: 'choice' as const, name: 'loginModel', options, initial: 0 }] },
-				askArgs: provider,
+				askArgs,
 			}
 		}
 		let [first = '', rest = ''] = args.trim().split(/\s+/, 2)

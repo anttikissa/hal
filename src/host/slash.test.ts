@@ -16,6 +16,7 @@ import { turns } from './turns.ts'
 import { liveFiles } from './live-file.ts'
 import { sessions } from './sessions.ts'
 import { synthetic } from './synthetic.ts'
+import { login } from './login.ts'
 import { chatgptLogin } from './login-chatgpt.ts'
 import { models } from './models.ts'
 import { config } from './config.ts'
@@ -301,6 +302,58 @@ test('no two commands share a key', () => {
 	expect(new Set(keys).size).toBe(keys.length)
 })
 
+test('Claude login highlights the newest Opus regardless of provider order', async () => {
+	let { start, finish } = login,
+		fetchList = models.fetchList
+	try {
+		login.start = async () => ({ id: 'test', url: 'https://example.org' })
+		login.finish = async () => 'test'
+		models.fetchList = async () =>
+			[
+				'sonnet-5-5',
+				'opus-5',
+				'opus-4-7',
+				'opus-4-5-20251101',
+				'opus-4-8',
+				'sonnet-4-6',
+				'fable-5-1',
+				'opus-4-6',
+				'fable-5',
+				'opus-4-5',
+				'haiku-5-5',
+				'haiku-4-5-20251001',
+				'sonnet-5',
+				'opus-5-5',
+				'fable-5-2',
+				'haiku-4-5',
+			].map((id) => 'anthropic/claude-' + id)
+		let c = client(),
+			id = created(c)
+		c.conn.send({ type: 'submit', sessionId: id, text: '/login' })
+		let question = () => transcript.question(c.views.get(id))
+		for (let [name, value] of [
+			['method', 'Claude subscription (Agent SDK)'],
+			['code', 'test'],
+		] as const) {
+			await until(() => question()?.form.fields[0]?.name === name)
+			c.conn.send({ type: 'answer', sessionId: id, question: question()!.id, answers: { [name]: value } })
+		}
+		await until(() => question()?.form.fields[0]?.name === 'loginModel')
+		let field = question()!.form.fields[0]!
+		if (field.type !== 'choice') throw Error('Expected model choices')
+		expect(field.initial).toBe(0)
+		expect(field.options).toEqual(['Claude Opus 5.5', 'Claude Sonnet 5.5', 'Claude Fable 5.2', 'Claude Haiku 5.5'])
+		c.conn.send({ type: 'answer', sessionId: id, question: question()!.id, answers: { loginModel: field.options[0]! } })
+		await until(() => outputs(c.views.get(id)!).includes('Where shall we begin?'))
+		expect(sessions.open(id).model).toBe('anthropic/claude-opus-5-5')
+		expect(models.defaultModel()).toBe('anthropic/claude-opus-5-5')
+	} finally {
+		login.start = start
+		login.finish = finish
+		models.fetchList = fetchList
+	}
+})
+
 test('a bare /login chatgpt never turns an idle tab into a working turn, including after reopen', async () => {
 	let original = chatgptLogin.run
 	let fetchList = models.fetchList
@@ -329,11 +382,11 @@ test('a bare /login chatgpt never turns an idle tab into a working turn, includi
 		pending[1]!('test@example.com')
 		await until(() => transcript.question(c.views.get(id))?.form.fields[0]?.name === 'loginModel')
 		let pick = transcript.question(c.views.get(id))!
-		expect(pick.form.fields[0]).toMatchObject({ options: ['gpt-6-sol', 'gpt-6.3-astra'] })
-		let before = outputs(c.views.get(id)!)
-		c.conn.send({ type: 'answer', sessionId: id, question: pick.id, answers: { loginModel: 'gpt-6.3-astra' } })
-		await until(() => sessions.open(id).model !== 'hal/intro')
-		expect(outputs(c.views.get(id)!)).toEqual(before)
+		let field = pick.form.fields[0]!
+		if (field.type !== 'choice') throw Error('Expected model choices')
+		expect(field.options).toEqual([expect.stringMatching(/astra/i), expect.stringMatching(/sol/i)])
+		c.conn.send({ type: 'answer', sessionId: id, question: pick.id, answers: { loginModel: field.options[0]! } })
+		await until(() => outputs(c.views.get(id)!).includes('Where shall we begin?'))
 		expect(models.defaultModel()).toBe('openai/gpt-6.3-astra')
 		pending[0]!('first@example.com')
 		await until(() => outputs(c.views.get(id)!).some((o) => o.includes('first@example.com')))
