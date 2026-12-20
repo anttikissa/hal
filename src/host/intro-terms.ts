@@ -18,9 +18,10 @@ const usage = `Hal sends a unique, cryptographically random installation ID, Hal
 This helps us count active installations, see which models and settings people prefer and check how many installations a security bug affects.`
 
 const dnt = "You've set DO_NOT_TRACK. Hal sends no usage data to anyone except the providers you choose to use."
-const read = 'Read more (4 short paragraphs)'
+const read = 'Read the Terms'
+const accept = 'Accept the Terms'
 const disable = 'Disable telemetry'
-const title = "First, do you accept Hal's Terms of Use?"
+const title = 'First things first. Our Terms of Use are short and cover telemetry and how you can use Hal.'
 const help = 'Esc or Ctrl-C to decline.'
 
 async function* show(text: string): AsyncGenerator<StreamEvent> {
@@ -30,7 +31,7 @@ async function* show(text: string): AsyncGenerator<StreamEvent> {
 
 function ask(answers?: Answers): Reply | undefined {
 	if (telemetry.store().accepted === true) return
-	if (answers?.terms === 'Accept') {
+	if (answers?.terms === accept || answers?.terms === 'Accept') {
 		telemetry.accept()
 		return
 	}
@@ -55,14 +56,16 @@ function ask(answers?: Answers): Reply | undefined {
 		}
 	}
 	if (answers?.telemetry && !blocked) config.update({ telemetry: answers.telemetry !== disable })
-	let reviewed = more || !!answers?.telemetry
+	if (!more && !answers?.telemetry) {
+		return { ask: { text: title, fields: [{ type: 'choice', name: 'terms', options: [read, accept] }] } }
+	}
 	let detail = blocked ? 'DO_NOT_TRACK is set. Telemetry is off.' : 'Telemetry is off.'
-	if (telemetry.enabled()) detail = reviewed ? 'Telemetry is on.' : 'Telemetry is on. Choose Read more to turn it off.'
+	if (telemetry.enabled()) detail = 'Telemetry is on.'
 	return {
 		stream,
 		ask: {
-			text: `${reviewed ? "Do you accept Hal's Terms of Use?" : title}\n${detail}`,
-			fields: [{ type: 'choice', name: 'terms', options: reviewed ? ['Accept'] : [read, 'Accept'], help }],
+			text: `Do you accept Hal's Terms of Use?\n${detail}`,
+			fields: [{ type: 'choice', name: 'terms', options: ['Accept'], help }],
 		},
 	}
 }

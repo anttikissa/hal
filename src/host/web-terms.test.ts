@@ -12,7 +12,7 @@ import { browser, browserTest, useChrome } from './web-chrome-fixture.test.ts'
 useWeb()
 useChrome()
 
-browserTest('Read more allows opting out before Accept', async () => {
+browserTest('reading the Terms allows opting out before Accept', async () => {
 	let { doNotTrack, post } = telemetry
 	let b = await browser()
 	let reports: string[] = []
@@ -32,8 +32,8 @@ browserTest('Read more allows opting out before Accept', async () => {
 			await b.waitFor(`!!${button}`)
 			await b.evaluate(`${button}.click()`)
 		}
-		await b.waitFor(`document.querySelector('.Question')?.innerText.includes('Esc or Ctrl-C')`)
-		await pick('Read more')
+		await b.waitFor(`document.querySelector('.Question')?.innerText.includes('First things first.')`)
+		await pick('Read the Terms')
 		await b.waitFor(`document.body.innerText.includes('cryptographically random')`)
 		await pick('Disable telemetry')
 		await b.waitFor(`document.querySelector('.Question')?.innerText.includes('Telemetry is off')`)

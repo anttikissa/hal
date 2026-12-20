@@ -60,14 +60,14 @@ test('only explicit acceptance reports, then the first complete guide sends pres
 	let { send, wait, answer, c } = guide()
 	let q = await wait('terms')
 	expect(q.form.skip).toBeFalsy()
-	expect(q.form.fields[0]?.help).toContain('Esc or Ctrl-C')
+	expect(q.form.fields[0]?.help).toBeUndefined()
 	send({ type: 'pause' })
 	await until(() => c.of('turn-end').some((e) => e.status === 'paused'))
 	send({ type: 'continue' })
 	expect((await wait('terms')).id).not.toBe(q.id)
 	expect(telemetry.store()).toEqual({})
 	expect(reports).toEqual([])
-	await answer('terms', 'Accept')
+	await answer('terms', 'Accept the Terms')
 	await wait('name')
 	let id = telemetry.store().id
 	expect(id).toMatch(/^[0-9a-hjkmnp-tv-z]{16}$/)
@@ -92,7 +92,7 @@ test('only explicit acceptance reports, then the first complete guide sends pres
 
 test('reading and opting out does not accept or create an id; the switch survives a restart', async () => {
 	let { answer, wait } = guide()
-	await answer('terms', 'Read more (4 short paragraphs)')
+	await answer('terms', 'Read the Terms')
 	await answer('telemetry', 'Disable telemetry')
 	await wait('terms')
 	expect(telemetry.store()).toEqual({})
@@ -110,7 +110,7 @@ test('reading and opting out does not accept or create an id; the switch survive
 test('DO_NOT_TRACK replaces the choice and prevents collection and deferred intro reports', async () => {
 	telemetry.doNotTrack = () => true
 	let { answer, wait, c } = guide()
-	await answer('terms', 'Read more (4 short paragraphs)')
+	await answer('terms', 'Read the Terms')
 	expect((await wait('terms')).form.fields[0]).toMatchObject({ options: ['Accept'] })
 	expect(JSON.stringify(c.events)).toContain('Hal sends no usage data')
 	await answer('terms', 'Accept')
