@@ -84,16 +84,64 @@ function scratch<T>(
 	}
 }
 
+function alignRules(base: string[], side: string[]): (string | undefined)[] | undefined {
+	if (side.length === base.length) return side
+	let i = 0
+	let aligned = base.map((line) => (line === side[i] ? side[i++] : undefined))
+	return i === side.length ? aligned : undefined
+}
+
+function mergeRules(output: string) {
+	let conflicts = 0
+	function conflict(local: string, server: string) {
+		conflicts++
+		return `<<<<<<< local\n${local}=======\n${server}>>>>>>> server\n`
+	}
+	let text = output.replace(
+		/^<<<<<<< local\r?\n([^]*?)^\|{7} base\r?\n([^]*?)^=======\r?\n([^]*?)^>>>>>>> server\r?\n/gm,
+		(_, local: string, ancestor: string, server: string) => {
+			let lines = (s: string) => s.match(/[^\n]*\n/g) ?? []
+			let base = lines(ancestor),
+				a = alignRules(base, lines(local)),
+				b = alignRules(base, lines(server))
+			if (!a || !b) return conflict(local, server)
+			return base
+				.map((line, i) => {
+					let left = a[i] ?? '',
+						right = b[i] ?? ''
+					if (left === line || left === right) return right
+					if (right === line) return left
+					return conflict(left, right)
+				})
+				.join('')
+		},
+	)
+	return { text, conflicts }
+}
+
 // A three-way merge of `ours` and `theirs` from `base`: the merged text,
 // with conflict markers when `conflicts` (their count) is above 0.
-function merge(base: string, ours: string, theirs: string): { text: string; conflicts: number } {
+function merge(base: string, ours: string, theirs: string, rules = false): { text: string; conflicts: number } {
 	return scratch({ base, ours, theirs }, (git) => {
 		let r = git(
-			['merge-file', '-p', '-L', 'local', '-L', 'base', '-L', 'server', 'ours', 'base', 'theirs'],
+			[
+				'merge-file',
+				...(rules ? ['--diff3'] : []),
+				'-p',
+				'-L',
+				'local',
+				'-L',
+				'base',
+				'-L',
+				'server',
+				'ours',
+				'base',
+				'theirs',
+			],
 			undefined,
 			(code) => code >= 0 && code < 128,
 		)
-		return { text: r.out, conflicts: r.code }
+		return rules && r.code ? mergeRules(r.out) : { text: r.out, conflicts: r.code }
 	})
 }
 

@@ -85,7 +85,7 @@ function merge(f: SyncFile): { text: string; conflicts: number } | undefined {
 	if (f.client === undefined || f.server === undefined) return
 	return f.file === 'config.ason'
 		? configSync.combine(f.base, f.client, f.server)
-		: textDiff.merge(f.base ?? '', f.client, f.server)
+		: textDiff.merge(f.base ?? '', f.client, f.server, f.file === 'USER.md' && f.base !== undefined)
 }
 
 // The merge's conflict blocks, numbered, with their line numbers.

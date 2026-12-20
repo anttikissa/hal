@@ -40,7 +40,7 @@ The user already sees the list of differing files. Do not repeat it.
 	- Clean changes in one line, e.g. "USER.md: h.example.com added the Alko rule; merges cleanly."
 	- Numbered items only where the computers disagree, each with a suggested choice, e.g. "1. Talk-first rule: you shortened it, h.example.com edited it. Suggest: keep h.example.com's."
 	- End with "Say ok to take all suggestions, or answer by number." and then, on its own last line, the page link.
-3. On "ok", "merge all" or answers: SYNC propose every file, preferring { use: 'merge', pick: [...] }, { use: 'local' } or { use: 'server' } to writing the file. Then write one line per file saying what changes, and ask one yes for all.
+3. On "ok", "merge all" or answers: SYNC propose every file with { use: 'merge', pick: [...] } when possible. Keep every one-sided change, including deletions, even inside conflicts. Choose a whole copy only if the user requests it or there is no merge. Then write one line per file saying what changes, and ask one yes for all.
 4. Only after the user says yes, SYNC apply each file. Never apply before that, even when the changes merge cleanly.
 
 # Rules

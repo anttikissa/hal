@@ -14,7 +14,8 @@ The model replies in the chat: a short summary of who changed what, numbered ite
 		'SYNC compare stays compact: per-side numbered diffs and only the numbered conflict blocks, never full merge texts (the first live run produced 125 KB, paged through READ_ENTRY for a minute). Without a shared version, it and the page diff the two copies directly; diffing each against an empty file showed near-identical files as entirely new.',
 		'SYNC propose takes { use: merge | local | server } and pick per conflict, so "merge all" is one propose per file and one yes; the model never retypes whole files.',
 		'Invariant: a session whose tool list lacks COMMAND gets no naming reminder (naming.prepare); the review tab tried /rename and failed.',
-		"Invariant: /sync's plain comparison is a visible output (slash.output), never a notice: notices reach only the model, so the tab stayed blank when files matched."
+		"Invariant: /sync's plain comparison is a visible output (slash.output), never a notice: notices reach only the model, so the tab stayed blank when files matched.",
+		'Invariant: merge preserves one-sided changes and deletions. A neighboring conflict must not restore an unchanged old rule. For USER.md with shared history, use git merge-file --diff3 and compare aligned rules line by line within conflicts (equal line counts or pure deletions). Keep ambiguous blocks for review. Prefer merge with conflict choices over copying a whole file. Verify that choosing the server edit still keeps an adjacent client rewrite.'
 	],
 	needs: ['b81'],
 	foldInto: ['b81']

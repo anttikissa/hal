@@ -3,6 +3,18 @@ import { textDiff } from './text-diff.ts'
 import { diff } from '../common/diff.ts'
 import { agyCards } from './agy-cards.ts'
 
+test('a deleted rule stays deleted beside an edit on the other computer', () => {
+	let base = 'Keep this.\nDrop this.\n'
+	let edited = 'Keep the edit.\nDrop this.\n'
+	let removed = 'Keep this.\n'
+	for (let [a, b] of [
+		[edited, removed],
+		[removed, edited],
+	] as const) {
+		expect(textDiff.merge(base, a, b, true)).toEqual({ text: 'Keep the edit.\n', conflicts: 0 })
+	}
+})
+
 // An EDIT card's numbers and changed lines (task ese).
 test('a numbered diff numbers removals in the old file and the rest in the new', () => {
 	let a = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`).join('\n') + '\n'

@@ -42,10 +42,18 @@ test('/sync lists the differing files, then the model reviews over SYNC on the i
 	expect(sessions.open(old)).toMatchObject({ model: 'fake/m1', name: `Sync ${home.slice(0, 6)}` })
 	expect(reviews(a).at(-1)).toMatchObject({ review: old, ask: { op: 'compare' } })
 	expect(calls.length).toBe(0)
-	let files = [{ file: 'USER.md', base: 'a\nb\n', client: 'a\nb\nmine\n', server: 'theirs\na\nb\n' }]
+	let files = [
+		{
+			file: 'USER.md',
+			base: 'Ask first.\nAsk two.\n',
+			client: 'Ask later.\nAsk only for approval.\n',
+			server: 'Ask before edits.\nAsk two.\n',
+		},
+		{ file: 'notes.ts', base: 'a\nb\n', client: 'a\nb\nmine\n', server: 'theirs\na\nb\n' },
+	]
 	a.conn.send({ type: 'sync', op: 'step', session: old, say: '', files, me: 'air', host: 'h.example.com', id: 's1' })
 	await until(() => calls.length === 1)
-	expect(outputs(old).at(-1)).toMatch(new RegExp(`USER\\.md.*merges cleanly[^]*/file/sync-${old}/$`))
+	expect(outputs(old).at(-1)).toMatch(new RegExp(`notes\\.ts.*merges cleanly[^]*/file/sync-${old}/$`))
 	expect(calls[0]!.input.system).toContain('SYNC compare')
 
 	// The model's first compare reuses that comparison.
@@ -60,11 +68,18 @@ test('/sync lists the differing files, then the model reviews over SYNC on the i
 	calls[1]!.push(syncCall('t2', "SYNC apply 'USER.md'"), { type: 'done', reason: 'tool_use' })
 	await until(() => calls.length === 3)
 	expect(result(2)).toContain('Nothing proposed')
-	calls[2]!.push(syncCall('t3', "SYNC propose 'USER.md' { use: 'merge' }"), { type: 'done', reason: 'tool_use' })
+	calls[2]!.push(syncCall('t3', "SYNC propose 'USER.md' { use: 'merge', pick: ['server'] }"), {
+		type: 'done',
+		reason: 'tool_use',
+	})
 	await until(() => calls.length === 4)
 	calls[3]!.push(syncCall('t4', "SYNC apply 'USER.md'"), { type: 'done', reason: 'tool_use' })
 	await until(() => reviews(a).length === 2)
-	expect(reviews(a).at(-1).ask).toEqual({ op: 'apply', file: 'USER.md', text: 'theirs\na\nb\nmine\n' })
+	expect(reviews(a).at(-1).ask).toEqual({
+		op: 'apply',
+		file: 'USER.md',
+		text: 'Ask before edits.\nAsk only for approval.\n',
+	})
 	a.conn.send({ type: 'sync', op: 'step', session: old, say: 'USER.md is now the same.', id: 's2' })
 	await until(() => calls.length === 5)
 	calls[4]!.push({ type: 'text', text: 'Done.' }, { type: 'done', reason: 'end' })
