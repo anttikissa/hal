@@ -1,5 +1,5 @@
 {
-	version: 97,
+	version: 98,
 	changes: [
 		{
 			version: 2,
@@ -1843,6 +1843,22 @@
 					kind: 'compatible',
 					target: 'host/commands/theme.theme.bundled',
 					description: 'Exposes the bundled theme names'
+				}
+			]
+		},
+		{
+			version: 98,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'host/intro.intro',
+					description: 'Exposes the greeting and setup tips separately'
+				},
+				{
+					kind: 'breaking',
+					target: 'host/intro-terms.introTerms.ask',
+					description: 'Uses history to avoid repeating the greeting',
+					port: 'Pass history records before the answers'
 				}
 			]
 		}

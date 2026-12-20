@@ -56,7 +56,7 @@ export const synthetic = {
 		tool: (records, _answers, id) =>
 			(require('./tool-model.ts') as typeof import('./tool-model.ts')).toolModel.run(records, id!),
 		intro: (records, answers, id) =>
-			(require('./intro-terms.ts') as typeof import('./intro-terms.ts')).introTerms.ask(answers) ??
+			(require('./intro-terms.ts') as typeof import('./intro-terms.ts')).introTerms.ask(records, answers) ??
 			(require('./intro.ts') as typeof import('./intro.ts')).intro.run(records, answers, id),
 		'scroll-test': (records) =>
 			(require('./scroll-test.ts') as typeof import('./scroll-test.ts')).scrollTest.run(records),

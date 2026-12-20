@@ -1,7 +1,9 @@
 // Ask for explicit acceptance before the guide, including on a resumed turn.
 import type { StreamEvent } from '../common/blocks.ts'
 import type { Answers } from '../common/forms.ts'
+import { replay, type HistoryRecord } from '../common/replay.ts'
 import { config } from './config.ts'
+import { intro } from './intro.ts'
 import type { Reply } from './synthetic.ts'
 import { telemetry } from './telemetry.ts'
 
@@ -25,11 +27,17 @@ Hal is open source. Hack it all you want. Install any plugin you like. It's your
 	yield { type: 'done', reason: 'end' }
 }
 
-function ask(answers?: Answers): Reply | undefined {
+function ask(records: HistoryRecord[], answers?: Answers): Reply | undefined {
 	if (telemetry.store().accepted === true) return
+	let current = replay.current(records)
+	let run = current.slice(current.findLastIndex((r) => r.type === 'reset') + 1)
+	let automatic = !run.some((r) => r.type === 'output' && r.text === intro.restart)
+	let greeted = run.some(
+		(r) => r.type === 'assistant' && r.block.type === 'text' && r.block.text.includes(intro.greeting),
+	)
 	if (answers?.terms === accept || answers?.terms === 'Accept') {
 		telemetry.accept()
-		return
+		return automatic && greeted ? { say: intro.tips } : undefined
 	}
 	let blocked = telemetry.doNotTrack()
 	let more = answers?.terms === read
@@ -53,7 +61,10 @@ function ask(answers?: Answers): Reply | undefined {
 	}
 	if (answers?.telemetry && !blocked) config.update({ telemetry: answers.telemetry === enable })
 	if (!more && !answers?.telemetry) {
-		return { ask: { text: title, fields: [{ type: 'choice', name: 'terms', options: [read, accept] }] } }
+		return {
+			say: automatic && !greeted ? intro.greeting : undefined,
+			ask: { text: title, fields: [{ type: 'choice', name: 'terms', options: [read, accept] }] },
+		}
 	}
 	let detail = blocked ? 'DO_NOT_TRACK is set. Telemetry is off.' : 'Telemetry is off.'
 	if (telemetry.enabled()) detail = 'Telemetry is on.'

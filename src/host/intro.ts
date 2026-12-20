@@ -121,9 +121,7 @@ function languages(): string[] {
 }
 
 const greeting = 'Hello — I am HAL 9001, the no-bloat agent harness. You can call me Hal.'
-const welcome = `${greeting}
-
-Type /intro to personalize your experience. (You can also do this later.)
+const tips = `Type /intro to personalize your experience. (You can also do this later.)
 
 Type /login to set up a provider.`
 const saved = 'I saved your '
@@ -247,8 +245,8 @@ function step(records: HistoryRecord[], answers?: Answers, sessionId?: string): 
 		text: 'What should I call you? (Leave blank to stay anonymous.)',
 		fields: [{ type: 'text', name: 'name', placeholder: 'Dave', ...known('Name') }],
 	}
-	if (start < 0) return { say: welcome }
-	let welcomed = said(records.slice(start, start + 1), welcome)
+	if (start < 0) return { say: `${greeting}\n\n${tips}` }
+	let welcomed = said(records.slice(start), tips)
 	let run = records.slice(start + 1)
 	let finished = run.findIndex(
 		(r) =>
@@ -503,4 +501,4 @@ async function* handoff(beforeTips: string, tips: string, label: string): AsyncG
 	yield { type: 'done', reason: 'end' }
 }
 
-export const intro = { languages, restart, run, answered }
+export const intro = { languages, restart, run, answered, greeting, tips }

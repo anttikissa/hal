@@ -33,6 +33,9 @@ browserTest('reading the Terms allows opting out before Accept', async () => {
 			await b.evaluate(`${button}.click()`)
 		}
 		await b.waitFor(`document.querySelector('.Question')?.innerText.includes('First things first.')`)
+		let before = (await b.evaluate('document.body.innerText')) as string
+		expect(before).toMatch(/Hello — I am HAL 9001[\s\S]*First things first\./)
+		expect(before).not.toContain('Type /intro')
 		await pick('Read the Terms')
 		await b.waitFor(`document.body.innerText.includes('Have fun and be responsible.')`)
 		expect(await b.evaluate(`document.body.innerText.includes('DO_NOT_TRACK')`)).toBe(false)
@@ -40,7 +43,8 @@ browserTest('reading the Terms allows opting out before Accept', async () => {
 		await b.waitFor(`document.querySelector('.Question')?.innerText.includes('Telemetry is off')`)
 		expect(telemetry.store().accepted).toBeUndefined()
 		await pick('Accept')
-		await b.waitFor(`document.body.innerText.includes('HAL 9001')`)
+		await b.waitFor(`document.body.innerText.includes('Type /login')`)
+		expect(await b.evaluate(`document.body.innerText.split('HAL 9001').length`)).toBe(2)
 		expect(telemetry.store().accepted).toBe(true)
 		expect(telemetry.enabled()).toBe(false)
 		expect(reports).toEqual([])
