@@ -4,23 +4,11 @@ What changed in each Hal release, newest first.
 
 ## 0.3.0 - 2026-12-20
 
-### New
-- Themes are built from a few base colors. A theme can set card
-  lightness separately from the page, and errors are vivid red in
-  every theme.
-- The intro shows each theme with real transcript cards, asks which
-  model Hal should use by default, and offers a prompt that builds
-  your own live theme editor.
-- /sync shows a plain file list first and can merge everything in one
-  step.
-- Settings show every config name and highlight the ones you changed.
-
-### Fixed
-- Ctrl-F works while Hal updates its search index. It shows progress
-  and the number of matches. A typical search takes 0.5 s instead
-  of 8 s.
-- New tabs, forks and subagents keep the account you chose with
-  /account.
+- A better intro.
+- /sync, the command that syncs local and remote files with hal -r, is
+  now AI-assisted.
+- Fixed: the Find dialog is fast again.
+- Fixed: keep the current account when creating a new tab.
 
 ## 0.2.0 - 2026-12-18
 
@@ -34,6 +22,6 @@ the terminal experience first.
 - Tabs that run side by side, in the terminal and the browser.
 - Plugins that reload when you save them.
 - Ctrl-F search across every tab.
-- Undo for /clear, /compact and /rebase.
+- /rebase: edit a tab's context like a Git rebase. Drop or rewrite
+  earlier prompts, replies and tool output, then carry on.
 - Background jobs, scheduled jobs and subagents.
-- Color themes, and one-command setup on a server.

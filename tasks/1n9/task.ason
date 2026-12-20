@@ -1,6 +1,6 @@
 {
 	title: 'CHANGELOG.md tells users what each release changed',
-	spec: 'CHANGELOG.md at the repo root lists releases newest first: "## <version> - <date>", then short plain-language bullets under New, Changed or Fixed (only the headings a release needs). It names what users notice, never commit hashes, task IDs, tests or refactors. 0.2.0 is the first entry: a short description of Hal and its highlights. Each release commit adds its section along with the package.json version (task jjr).',
+	spec: 'CHANGELOG.md at the repo root tells users, in human-readable words, what each release changed, newest first. 0.2.0, the first release with a real version, is the first entry. Each release commit adds its section along with the package.json version (task jjr).',
 	status: 'done',
 	needs: ['jjr']
 }
