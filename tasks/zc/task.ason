@@ -14,7 +14,8 @@ Tests: the placeholder is replaced even after typing moved the cursor, a failed 
 		'The long-paste limit is the pasteLines setting (default 7); the browser gets it from config.ason through the page (task rr).',
 		'client/app.ts and web/app.ts sit at the 400-line limit; the terminal tab keys moved to tabs.key to make room. Next additions there need another split.',
 		'Image paste obeys the caret like text paste: the marker goes at the caret and replaces a selection (the old Hal appended it to the end and the user had to ask twice). Pastes and typing with focus outside any field go to the message box (task 4s), so an image pasted anywhere on the page attaches.',
-		"The too-large error states the file size, the overage and the limit (e.g. '7.3 MB, 2.3 MB over the 5 MB limit'), so the user knows how much to shrink."
+		"The too-large error states the file size, the overage and the limit (e.g. '7.3 MB, 2.3 MB over the 5 MB limit'), so the user knows how much to shrink.",
+		"Image and text attachments go up to 10 MB (attachments.maxBytes). Image-fit shrinks each image to its provider's cap at request time, so the upload limit need not match Anthropic's 5 MB image cap."
 	],
 	needs: ['kr', '2a']
 }

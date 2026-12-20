@@ -210,11 +210,11 @@ test('a paste longer than the setting becomes a text attachment; a short one sta
 test('an image too large to send is not read or sent; an error text is pasted', () => {
 	let big = `${dir}/big.png`
 	writeFileSync(big, png)
-	truncateSync(big, 6 * 1024 * 1024)
+	truncateSync(big, 11 * 1024 * 1024)
 	app.onEvent(snapshot())
 	app.onKeys([key('paste', big)])
 	expect(attaches()).toEqual([])
-	expect(text()).toContain('6 MB, 1 MB over the 5 MB limit')
+	expect(text()).toContain('11 MB, 1 MB over the 10 MB limit')
 })
 
 test('attachments separate text and consecutive pastes, including typing on an empty line', async () => {

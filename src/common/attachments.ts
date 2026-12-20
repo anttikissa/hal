@@ -133,8 +133,8 @@ export const attachments = {
 	fileMarker,
 	newName,
 	nameType,
-	// Largest image or text attachment, decoded (Anthropic caps images at 5 MB).
-	maxBytes: 5 * 1024 * 1024,
+	// Largest image or text attachment, decoded; image-fit shrinks images to each provider's cap.
+	maxBytes: 10 * 1024 * 1024,
 	// Largest opaque binary attachment ([file/...], never sent inline to providers).
 	maxFileBytes: 50 * 1024 * 1024,
 	limit,
