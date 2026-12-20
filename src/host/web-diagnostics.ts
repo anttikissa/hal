@@ -7,7 +7,9 @@ import {
 	diagnosticBooleans,
 	diagnosticDetails,
 	diagnosticKinds,
+	diagnosticLimit,
 	diagnosticNumbers,
+	diagnosticTarget,
 	type BrowserReport,
 } from '../common/web-diagnostics.ts'
 import { paths } from './paths.ts'
@@ -28,7 +30,7 @@ function clean(v: unknown): BrowserReport | undefined {
 		!number(v.at) ||
 		!object(v.context) ||
 		!Array.isArray(v.entries) ||
-		v.entries.length > 32
+		v.entries.length > diagnosticLimit
 	)
 		return
 	let context: BrowserReport['context'] = {}
@@ -52,10 +54,12 @@ function clean(v: unknown): BrowserReport | undefined {
 		// A page newer than this host may know labels it does not: skip them.
 		if (!diagnosticKinds.includes(e.kind) || !diagnosticDetails.includes(e.detail)) continue
 		let entry = { at: e.at, kind: e.kind, detail: e.detail } as BrowserReport['entries'][number]
-		for (let key of ['line', 'column', 'ms', 'bytes', 'tab'] as const) {
+		for (let key of ['line', 'column', 'ms', 'bytes', 'tab', 'x', 'y'] as const) {
 			if (e[key] !== undefined && !number(e[key])) return
 			if (e[key] !== undefined) entry[key] = e[key]
 		}
+		if (e.target !== undefined && (typeof e.target !== 'string' || !diagnosticTarget.test(e.target))) return
+		if (e.target !== undefined) entry.target = e.target
 		entries.push(entry)
 	}
 	return { page: v.page, version: v.version, at: v.at, context, entries }
@@ -71,7 +75,7 @@ async function receive(req: Request): Promise<Response> {
 		received = 0
 	}
 	if (++received > 30) return new Response(null, { status: 429 })
-	if (Number(req.headers.get('content-length')) > 16_384) return new Response(null, { status: 413 })
+	if (Number(req.headers.get('content-length')) > 65_536) return new Response(null, { status: 413 })
 	let reader = req.body?.getReader(),
 		chunks: Uint8Array[] = [],
 		size = 0
@@ -81,7 +85,7 @@ async function receive(req: Request): Promise<Response> {
 			let { done, value } = await reader.read()
 			if (done || !value) break
 			size += value.length
-			if (size > 16_384) {
+			if (size > 65_536) {
 				await reader.cancel()
 				return new Response(null, { status: 413 })
 			}

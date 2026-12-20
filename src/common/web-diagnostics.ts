@@ -21,7 +21,15 @@ export const diagnosticKinds = [
 	'send',
 	'outcome',
 	'longtask',
+	'touchstart',
+	'touchend',
+	'touchcancel',
 ] as const
+// Most entries in one report; the page drops the oldest beyond it.
+export const diagnosticLimit = 128
+// The tapped element and two ancestors as tag.class chains, e.g.
+// "button.go < div.actions < form.Composer": structure, never text.
+export const diagnosticTarget = /^[a-z0-9 ._<-]{1,200}$/i
 export const diagnosticDetails = [
 	'other',
 	'tabs',
@@ -109,6 +117,9 @@ export type Breadcrumb = {
 	ms?: number
 	bytes?: number
 	tab?: number
+	x?: number
+	y?: number
+	target?: string
 }
 // heap: the page's JS heap in MiB (Chrome only, coarse: web/memory.ts).
 export const diagnosticNumbers = [

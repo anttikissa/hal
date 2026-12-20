@@ -57,7 +57,7 @@ test('browser diagnostics enforce auth/origin, filter private data and rotate bo
 				)
 			).status,
 		).toBe(204)
-		expect((await post('x'.repeat(16_385), headers)).status).toBe(413)
+		expect((await post('x'.repeat(65_537), headers)).status).toBe(413)
 		let dirty = {
 			...report(),
 			url: 'https://private.example/?auth=secret',
@@ -102,5 +102,8 @@ test('diagnostic validation rejects malformed collections and numeric state', ()
 		entries: [{ at: 1, kind: 'load', detail: 'parsed', ms: 2.5, bytes: 10, tab: 3, text: 'private' }],
 	})
 	expect(cleaned?.entries).toEqual([{ at: 1, kind: 'load', detail: 'parsed', ms: 2.5, bytes: 10, tab: 3 }])
-	expect(webDiagnostics.clean({ ...report(), entries: Array(33).fill(report().entries[0]) })).toBeUndefined()
+	expect(webDiagnostics.clean({ ...report(), entries: Array(129).fill(report().entries[0]) })).toBeUndefined()
+	let tap = { at: 1, kind: 'pointer', detail: 'other', x: 3, y: 4, target: 'div.Shade < main.App < body' } as const
+	expect(webDiagnostics.clean({ ...report(), entries: [tap] })?.entries).toEqual([tap])
+	expect(webDiagnostics.clean({ ...report(), entries: [{ ...tap, target: 'private "text"' }] })).toBeUndefined()
 })

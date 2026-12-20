@@ -5,6 +5,7 @@
 import type { Event as HostEvent } from '../common/protocol.ts'
 import {
 	diagnosticDetails,
+	diagnosticLimit,
 	type DiagnosticDetail,
 	type Breadcrumb,
 	type DiagnosticContext,
@@ -19,11 +20,22 @@ let page = '',
 	timer: ReturnType<typeof setTimeout> | undefined,
 	busy = false,
 	last = 0
-// Keeps the newest 32 entries; answers how many it dropped.
+// Keeps the newest entries, dropping host events and loads before taps;
+// answers how many it dropped.
 function retain(entries: Breadcrumb[]): number {
-	let n = Math.max(0, entries.length - 32)
-	entries.splice(0, n)
+	let n = 0
+	for (; entries.length > diagnosticLimit; n++) {
+		let i = entries.findIndex((e) => e.kind === 'event' || e.kind === 'load')
+		entries.splice(Math.max(0, i), 1)
+	}
 	return n
+}
+// The element and two ancestors as tag.class chains, structure only.
+function describe(el: Element | null): string | undefined {
+	let parts: string[] = []
+	for (; el && parts.length < 3; el = el.parentElement)
+		parts.push([el.tagName.toLowerCase(), ...el.classList].join('.').replace(/[^a-z0-9._-]/gi, ''))
+	return parts.join(' < ').slice(0, 200) || undefined
 }
 function record(
 	kind: DiagnosticKind,
@@ -116,14 +128,35 @@ function init(context: () => DiagnosticContext): void {
 						? 'card'
 						: 'other'
 	}
-	for (let name of ['pointerdown', 'pointerup', 'pointercancel', 'click'] as const)
+	// Every tap, wherever it lands: an element covering a button shows
+	// up as the target.
+	for (let name of [
+		'pointerdown',
+		'pointerup',
+		'pointercancel',
+		'click',
+		'touchstart',
+		'touchend',
+		'touchcancel',
+	] as const)
 		document.addEventListener(
 			name,
 			(e) => {
 				let detail = area(e)
-				if (detail === 'other') return
 				if (e.target instanceof Element && e.target.closest('button:disabled')) record('disabled', detail)
-				record(name === 'pointerdown' ? 'pointer' : name, detail)
+				let entry = record(name === 'pointerdown' ? 'pointer' : name, detail)
+				let point =
+					typeof TouchEvent !== 'undefined' && e instanceof TouchEvent
+						? e.changedTouches[0]
+						: e instanceof MouseEvent
+							? e
+							: undefined
+				if (entry && point) {
+					entry.x = Math.max(0, Math.round(point.clientX))
+					entry.y = Math.max(0, Math.round(point.clientY))
+				}
+				let target = describe(e.target instanceof Element ? e.target : null)
+				if (entry && target) entry.target = target
 				if (name === 'click') {
 					let start = performance.now()
 					setTimeout(() => {
