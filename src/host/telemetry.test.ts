@@ -84,10 +84,15 @@ test('only explicit acceptance reports, then the first complete guide sends pres
 		answers: { model: 'none', toolCards: 'short', thinkingCards: 'long', customize: 'No' },
 	})
 	telemetry.used('openai/gpt-6.3-astra')
+	await until(() => reports.length === 3)
+	telemetry.used('anthropic/claude-opus-5-5')
 	restartHost()
 	await telemetry.start()
 	telemetry.complete('ollama/secret', () => 'Yes')
-	expect(reports.slice(2)).toEqual([{ id, commit: 'abc1234', model: 'openai/gpt-6.3-astra' }])
+	expect(reports.slice(2)).toEqual([
+		{ id, commit: 'abc1234', model: 'openai/gpt-6.3-astra' },
+		{ id, commit: 'abc1234', model: 'anthropic/claude-opus-5-5' },
+	])
 })
 
 test('an existing installation keeps its original random ID', async () => {
@@ -152,9 +157,11 @@ test('private labels never become model or theme telemetry', async () => {
 	telemetry.accept()
 	let id = telemetry.store().id
 	telemetry.used('ollama/private-name')
+	await until(() => reports.length === 2)
 	await telemetry.start()
 	telemetry.complete('private/account', () => 'private choice')
 	expect(reports.slice(1)).toEqual([
+		{ id, commit: 'abc1234', model: 'ollama' },
 		{ id, commit: 'abc1234', model: 'ollama' },
 		{ id, commit: 'abc1234', answers: { model: 'other' } },
 	])

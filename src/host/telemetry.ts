@@ -70,7 +70,10 @@ function accept(): void {
 
 function used(model: string): void {
 	let data = store()
-	if (data.accepted === true && enabled()) data.model = publicModel(model)
+	if (data.accepted !== true || !enabled()) return
+	let first = !data.model
+	data.model = publicModel(model)
+	if (first) void send()
 }
 
 function complete(model: string | undefined, answer: (name: string) => string | undefined): void {
