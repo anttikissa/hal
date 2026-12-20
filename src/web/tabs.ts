@@ -122,16 +122,17 @@ function onEvent(event: Event): boolean {
 function connected(): void {
 	delete app.state.seen
 	let timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+	let opening = !connection.state.joined
 	let addressed = router.parse(router.href())
 	let reload = (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming)?.type === 'reload'
 	if (!app.state.shown && addressed && !reload) {
 		app.state.landing = addressed
 		let id = connection.nextId()
 		app.state.asked.add(id)
-		connection.send({ type: 'tab-resume', id, sessionId: addressed, timezone })
+		connection.send({ type: 'tab-resume', id, sessionId: addressed, timezone, opening })
 	} else {
 		let last = app.state.shown ?? addressed ?? router.store.load()
-		connection.send(last ? { type: 'tab-start', last, timezone } : { type: 'tab-start', timezone })
+		connection.send({ type: 'tab-start', ...(last && { last }), timezone, opening })
 	}
 }
 

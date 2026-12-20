@@ -53,7 +53,7 @@ async function* stream(
 		signal,
 	)) {
 		if (signal.aborted) return
-		if (event.type === 'done') telemetry.used(model)
+		if (event.type === 'done' && promptCache.interactive(id)) telemetry.used(model)
 		if (event.type !== 'tool_call') {
 			yield event
 			continue

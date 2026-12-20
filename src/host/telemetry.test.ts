@@ -4,7 +4,8 @@ import { readFileSync } from 'fs'
 import { transcript } from '../common/transcript.ts'
 import { apiKeys } from './api-keys.ts'
 import { config } from './config.ts'
-import { client, created, restartHost, until, useHost } from './host-fixture.test.ts'
+import { clock } from './clock.ts'
+import { calls, client, created, restartHost, until, useHost } from './host-fixture.test.ts'
 import { models } from './models.ts'
 import { paths } from './paths.ts'
 import { synthetic } from './synthetic.ts'
@@ -16,6 +17,7 @@ let reports: Record<string, unknown>[] = []
 const { post, doNotTrack } = telemetry
 const { pauseMs } = synthetic
 const { head } = version.state
+const { now } = clock
 beforeEach(() => {
 	paths.init()
 	synthetic.pauseMs = 0
@@ -28,6 +30,7 @@ beforeEach(() => {
 	}
 })
 afterEach(() => {
+	clock.now = now
 	version.state.head = head
 	synthetic.pauseMs = pauseMs
 	Object.assign(telemetry, { post, doNotTrack })
@@ -55,7 +58,7 @@ function guide() {
 }
 
 test('only explicit acceptance reports, then the first complete guide sends preset choices alone', async () => {
-	await telemetry.start()
+	await telemetry.activity()
 	telemetry.used('openai/gpt-6-sol')
 	apiKeys.save('opencode-go', 'test-key')
 	let { send, wait, answer, c } = guide()
@@ -88,7 +91,10 @@ test('only explicit acceptance reports, then the first complete guide sends pres
 	await until(() => reports.length === 3)
 	telemetry.used('anthropic/claude-opus-5-5')
 	restartHost()
-	await telemetry.start()
+	await telemetry.activity()
+	expect(reports).toHaveLength(3)
+	clock.now = () => now() + 86400000
+	await telemetry.activity()
 	telemetry.complete('ollama/secret', () => 'Yes')
 	expect(reports.slice(2)).toEqual([
 		{ id, commit: 'abc1234', model: 'openai/gpt-6.3-astra' },
@@ -131,16 +137,31 @@ for (let route of ['/login', '/intro']) {
 	})
 }
 
-test('an existing installation keeps its original random ID', async () => {
+test('opening reports once per active day across restarts; reconnects and hal -p do not count', async () => {
 	let id = '01abc23456def789'
 	Object.assign(telemetry.store(), { accepted: true, id })
-	await telemetry.start()
+	let time = now()
+	clock.now = () => time
+	client().conn.send({ type: 'tab-start', opening: true })
+	expect(reports).toEqual([{ id, commit: 'abc1234' }])
 	restartHost()
-	await telemetry.start()
-	expect(reports).toEqual([
-		{ id, commit: 'abc1234' },
-		{ id, commit: 'abc1234' },
-	])
+	let c = client()
+	let sessionId = created(c)
+	c.conn.send({ type: 'tab-resume', sessionId, opening: true })
+	time += 2 * 86400000
+	c.conn.send({ type: 'tab-start', opening: false })
+	c.conn.send({ type: 'submit', sessionId, text: 'automated', interactive: false })
+	await until(() => calls.length === 1)
+	calls[0]!.push({ type: 'done', reason: 'end' })
+	await until(() => c.of('turn-end').length)
+	expect(telemetry.store().model).toBeUndefined()
+	expect(reports).toHaveLength(1)
+	c.conn.send({ type: 'submit', sessionId, text: 'hello' })
+	expect(reports).toEqual(Array(2).fill({ id, commit: 'abc1234' }))
+	await until(() => calls.length === 2)
+	calls[1]!.push({ type: 'done', reason: 'end' })
+	await until(() => c.of('turn-end').length === 2)
+	expect(reports.slice(2)).toEqual([{ id, commit: 'abc1234', model: 'other' }])
 })
 
 test('enabling telemetry accepts the Terms and reports immediately', async () => {
@@ -165,10 +186,34 @@ test('opting out accepts the Terms without creating an id; the switch survives a
 	expect(readFileSync(paths.configFile(), 'utf8')).toContain('telemetry: false')
 	restartHost()
 	config.reset()
-	await telemetry.start()
+	await telemetry.activity()
 	telemetry.used('openai/gpt-6-sol')
 	expect(telemetry.store()).toEqual({ accepted: true })
 	expect(reports).toEqual([])
+})
+
+test('DO_NOT_TRACK=false prevents every telemetry request, including on later days', async () => {
+	let previous = process.env.DO_NOT_TRACK
+	try {
+		process.env.DO_NOT_TRACK = 'false'
+		telemetry.doNotTrack = doNotTrack
+		telemetry.accept()
+		telemetry.used('openai/gpt-6.3-astra')
+		telemetry.complete(undefined, () => 'Yes')
+		restartHost()
+		clock.now = () => now() + 86400000
+		let c = client()
+		c.conn.send({ type: 'tab-start', opening: true })
+		c.conn.send({ type: 'submit', sessionId: created(c), text: 'hello' })
+		await until(() => calls.length === 1)
+		calls[0]!.push({ type: 'done', reason: 'end' })
+		await until(() => c.of('turn-end').length)
+		expect(telemetry.store()).toEqual({ accepted: true, completed: true })
+		expect(reports).toEqual([])
+	} finally {
+		if (previous === undefined) delete process.env.DO_NOT_TRACK
+		else process.env.DO_NOT_TRACK = previous
+	}
 })
 
 test('DO_NOT_TRACK replaces the choice and prevents collection and deferred intro reports', async () => {
@@ -181,7 +226,7 @@ test('DO_NOT_TRACK replaces the choice and prevents collection and deferred intr
 	await wait('name')
 	telemetry.used('openai/gpt-6-sol')
 	telemetry.complete(undefined, () => 'Yes')
-	await telemetry.start()
+	await telemetry.activity()
 	expect(telemetry.store()).toEqual({ accepted: true, completed: true })
 	expect(reports).toEqual([])
 	telemetry.doNotTrack = () => false
@@ -194,7 +239,8 @@ test('private labels never become model or theme telemetry', async () => {
 	let id = telemetry.store().id
 	telemetry.used('ollama/private-name')
 	await until(() => reports.length === 2)
-	await telemetry.start()
+	clock.now = () => now() + 86400000
+	await telemetry.activity()
 	telemetry.complete('private/account', () => 'private choice')
 	expect(reports.slice(1)).toEqual([
 		{ id, commit: 'abc1234', model: 'ollama' },

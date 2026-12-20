@@ -38,7 +38,6 @@ import { modelWatch } from './host/model-watch.ts'
 import { turns } from './host/turns.ts'
 import { promptCache } from './host/prompt-cache.ts'
 import { version } from './host/version.ts'
-import { telemetry } from './host/telemetry.ts'
 import { marksWorker } from './host/marks-worker.ts'
 import { paths } from './host/paths.ts'
 import { toolView } from './client/tool-view.ts'
@@ -198,7 +197,6 @@ function joinHost(onEvent: (event: Event) => void, onState?: (state: LinkState) 
 async function becomeHost(): Promise<boolean> {
 	if (!(await server.serve())) return false
 	perf.mark('host')
-	void telemetry.start()
 	main.later(() => {
 		find.init()
 		resources.init()

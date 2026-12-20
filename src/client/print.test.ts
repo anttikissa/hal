@@ -99,6 +99,7 @@ test('print submits after a silent /model and fails on its error', async () => {
 			run.begin()
 			event({ type: 'ack', id: sent[0].id, tab: '07-bah' })
 			let model = sent.find((s) => s.type === 'submit')
+			expect(model.interactive).toBe(false)
 			event({ type: 'ack', id: model.id })
 			if (error) event({ type: 'output', sessionId: '07-bah', text: 'no such model', error: true } as Event)
 			let probe = sent.at(-1)

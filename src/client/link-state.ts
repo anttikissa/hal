@@ -33,6 +33,7 @@ function onState(state: LinkState): void {
 		let timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
 		app.send({
 			type: 'tab-start',
+			opening: !joined,
 			...(cwd === undefined ? {} : { cwd }),
 			...(last === undefined ? {} : { last }),
 			...(timezone ? { timezone } : {}),

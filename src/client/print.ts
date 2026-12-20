@@ -125,7 +125,13 @@ function run(
 	let opened = () => {
 		if (!job.model) return submit()
 		modelId = connection.nextId()
-		connection.send({ type: 'submit', sessionId: session, text: `/model ${job.model}`, id: modelId })
+		connection.send({
+			type: 'submit',
+			sessionId: session,
+			text: `/model ${job.model}`,
+			id: modelId,
+			interactive: false,
+		})
 	}
 	let target = () => {
 		if (!begun || !targets || session || settled) return

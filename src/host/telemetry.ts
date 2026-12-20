@@ -1,5 +1,6 @@
 // Report installation activity and first-run choices only after Terms acceptance.
 import { card } from '../common/card.ts'
+import { clock } from './clock.ts'
 import { theme } from './commands/theme.ts'
 import { config } from './config.ts'
 import { liveFiles } from './live-file.ts'
@@ -9,7 +10,7 @@ import { version } from './version.ts'
 import { warnings } from './warnings.ts'
 import { tid } from './tid.ts'
 
-type State = { accepted?: true; id?: string; model?: string; completed?: true }
+type State = { accepted?: true; id?: string; model?: string; completed?: true; day?: number }
 
 function store(): State {
 	return (telemetry.state.file ??= liveFiles.liveFile<State>(
@@ -44,10 +45,13 @@ function publicModel(model: string): string {
 	return 'other'
 }
 
-async function send(answers?: Record<string, string>): Promise<void> {
+async function send(answers?: Record<string, string>, daily = false): Promise<void> {
 	try {
 		let data = store()
+		let day = Math.floor(clock.now() / 86400000)
+		if (daily && data.day === day) return
 		if (data.accepted !== true || !enabled()) return
+		data.day = day
 		let commit = version.state.head ?? (await version.head()) ?? 'unknown'
 		if (!enabled() || telemetry.state.file !== data) return
 		if (!data.id || !/^(?:t[0-9a-hjkmnp-tv-z]{11}|[0-9a-hjkmnp-tv-z]{16})$/.test(data.id)) data.id = tid('t')
@@ -117,5 +121,5 @@ export const telemetry = {
 	accept,
 	used,
 	complete,
-	start: () => send(),
+	activity: () => send(undefined, true),
 }

@@ -36,6 +36,7 @@ test('a block address resumes even a closed session, retaining its hash and hist
 	app.onState({ type: 'connected', role: 'client' })
 	expect(fx.sent).toContainEqual({
 		type: 'tab-resume',
+		opening: true,
 		id: expect.any(String),
 		sessionId: '2-bbb',
 		timezone: expect.any(String),

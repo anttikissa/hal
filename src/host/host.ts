@@ -221,6 +221,11 @@ function answer(client: Client, c: Command, outcome: Outcome, repeat = true): vo
 // slices), or undefined if it will answer later.
 function act(client: Client, c: Command): Outcome | Promise<Outcome> | undefined {
 	clients.input(client.record, c)
+	if (
+		((c.type === 'tab-start' || c.type === 'tab-resume') && c.opening === true) ||
+		(c.type === 'submit' && c.interactive !== false)
+	)
+		void telemetry.activity()
 	if (c.type === 'find') {
 		find.search(client, c.request, c.query, c.kinds, client.deliver, { here: c.here, limit: c.limit })
 		return {}
