@@ -70,7 +70,7 @@ test('only explicit acceptance reports, then the first complete guide sends pres
 	await answer('terms', 'Accept the Terms')
 	await wait('name')
 	let id = telemetry.store().id
-	expect(id).toMatch(/^[0-9a-hjkmnp-tv-z]{16}$/)
+	expect(id).toMatch(/^t[0-9a-hjkmnp-tv-z]{11}$/)
 	expect(reports).toEqual([{ id, commit: 'abc1234' }])
 	await answer('name', 'Private name')
 	await answer('model', 'Continue without a model')
@@ -88,6 +88,18 @@ test('only explicit acceptance reports, then the first complete guide sends pres
 	await telemetry.start()
 	telemetry.complete('ollama/secret', () => 'Yes')
 	expect(reports.slice(2)).toEqual([{ id, commit: 'abc1234', model: 'openai/gpt-6.3-astra' }])
+})
+
+test('an existing installation keeps its original random ID', async () => {
+	let id = '01abc23456def789'
+	Object.assign(telemetry.store(), { accepted: true, id })
+	await telemetry.start()
+	restartHost()
+	await telemetry.start()
+	expect(reports).toEqual([
+		{ id, commit: 'abc1234' },
+		{ id, commit: 'abc1234' },
+	])
 })
 
 test('enabling telemetry accepts the Terms and reports immediately', async () => {

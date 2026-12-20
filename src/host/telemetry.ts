@@ -7,7 +7,7 @@ import { modelsDev } from './models-dev.ts'
 import { paths } from './paths.ts'
 import { version } from './version.ts'
 import { warnings } from './warnings.ts'
-import { webAuth } from './web-auth.ts'
+import { tid } from './tid.ts'
 
 type State = { accepted?: true; id?: string; model?: string; completed?: true }
 
@@ -50,7 +50,7 @@ async function send(answers?: Record<string, string>): Promise<void> {
 		if (data.accepted !== true || !enabled()) return
 		let commit = version.state.head ?? (await version.head()) ?? 'unknown'
 		if (!enabled() || telemetry.state.file !== data) return
-		if (!data.id || !/^[0-9a-hjkmnp-tv-z]{16}$/.test(data.id)) data.id = webAuth.random(16)
+		if (!data.id || !/^(?:t[0-9a-hjkmnp-tv-z]{11}|[0-9a-hjkmnp-tv-z]{16})$/.test(data.id)) data.id = tid('t')
 		liveFiles.save(data)
 		let model = !answers && data.model ? publicModel(data.model) : undefined
 		let response = await telemetry.post(JSON.stringify({ id: data.id, commit, model, answers }))

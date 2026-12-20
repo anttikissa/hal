@@ -7,7 +7,7 @@ import { intro } from './intro.ts'
 import type { Reply } from './synthetic.ts'
 import { telemetry } from './telemetry.ts'
 
-const usage = `Telemetry: Hal sends a unique, random installation ID, its version, the last model you used and your intro answers, minus personal information. You can opt out below.`
+const usage = `Telemetry: Hal sends its version, an installation ID, the last model you used and your intro answers, minus personal information. New IDs include the time they were created. You can opt out below.`
 const dnt = "Telemetry: You've set DO_NOT_TRACK, so Hal sends us no usage data."
 const read = 'Read the Terms'
 const accept = 'Accept the Terms'
