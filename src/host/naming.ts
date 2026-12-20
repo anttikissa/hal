@@ -25,6 +25,8 @@ function prepare(id: string, record: Extract<HistoryRecord, { type: 'user' }>): 
 	// A scripted prompt (hal -p, a script's submit) has nobody juggling tabs.
 	if ((text.interactive ?? meta.interactive) === false) return
 	if (meta.autoclose || tabs.file().open.length < 4) return
+	// A tool-limited session without COMMAND cannot /rename.
+	if (meta.tools && !meta.tools.includes('command')) return
 	// History commits the counter with the prompt; reconcile a crash before meta saved.
 	let prior = pages.findLast(id, (r) => r.type === 'user' && r.naming?.version === (meta.nameVersion ?? 0))
 	let turn = Math.max(meta.nameTurns ?? 0, prior?.type === 'user' ? (prior.naming?.turn ?? 0) : 0) + 1

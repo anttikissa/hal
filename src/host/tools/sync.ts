@@ -3,6 +3,7 @@
 // it after the user agrees and stop or resume syncing a file (task 79m).
 // Requests go to the remote terminal through plugin-sync-session.ts; the
 // review page under paths.fileDir() shows the diffs and both copies.
+// `begin` gives /sync its plain list before the model starts.
 import { mkdirSync, writeFileSync } from 'fs'
 import { colors } from '../../common/colors.ts'
 import { oklch } from '../../common/oklch.ts'
@@ -15,15 +16,20 @@ import { textDiff } from '../text-diff.ts'
 import type { Tool, ToolContext } from '../tools.ts'
 
 type Entry = SyncFile & { proposal?: { text?: string }; synced?: true }
-type Review = { me: string; host: string; files: Map<string, Entry> }
+// `fresh`: compared by /sync and not yet given to the model.
+type Review = { me: string; host: string; say: string; files: Map<string, Entry>; fresh?: true }
+type Pick = 'local' | 'server' | 'both'
 
 const inPrompt = true
 const enableIf = '$sync_review'
 const summary = 'compare, propose and apply synced files'
 const help = `## SYNC
 
-SYNC compare                     // each differing file: both computers' changes, a merge, the page link
-SYNC propose '<file>'            // the whole file both computers should get
+SYNC compare                     // each differing file: both computers' changes and the merge's conflicts
+SYNC propose '<file>' { use: 'merge' }                        // the clean merge
+SYNC propose '<file>' { use: 'merge', pick: ['local', 'server', 'both'] }   // the merge, each conflict resolved in order
+SYNC propose '<file>' { use: 'local' }                        // the user's copy (server: the host's copy)
+SYNC propose '<file>'            // any other text: the whole file
 !!!START
 <text>
 !!END
@@ -39,6 +45,8 @@ const parameters = {
 		file: { type: 'string' },
 		text: { type: 'string' },
 		absent: { type: 'boolean' },
+		use: { type: 'string', enum: ['merge', 'local', 'server'] },
+		pick: { type: 'array', items: { type: 'string', enum: ['local', 'server', 'both'] } },
 	},
 	required: ['op'],
 	additionalProperties: false,
@@ -47,7 +55,7 @@ const parameters = {
 const syntax = {
 	positional: ['op', 'file'],
 	block: 'text',
-	usage: ['SYNC compare', "SYNC propose '<file>'", '!!START', '<text>', '!!END', "SYNC apply '<file>'"],
+	usage: ['SYNC compare', "SYNC propose '<file>' { use: 'merge' }", "SYNC apply '<file>'"],
 }
 
 // Per review session: the last comparison and its proposals.
@@ -64,30 +72,77 @@ function change(before: string | undefined, after: string | undefined, none: str
 	return textDiff.text(before ?? '', after, Infinity, true)
 }
 
-// A merge of both changes since the shared version, for the model to start from.
-function merged(f: SyncFile, me: string): string {
-	if (f.client === undefined || f.server === undefined) return ''
-	let m =
-		f.file === 'config.ason'
-			? configSync.combine(f.base, f.client, f.server)
-			: textDiff.merge(f.base ?? '', f.client, f.server)
-	return m.conflicts
-		? `Merge with ${m.conflicts} conflict${m.conflicts === 1 ? '' : 's'} (<<<<<<< local is ${me}, >>>>>>> server is the host):\n${m.text}`
-		: `Clean merge of both changes:\n${m.text}`
+// "+3 -1": the lines a diff adds and removes.
+function counts(before: string | undefined, after: string | undefined): string {
+	if (before === after) return 'no changes'
+	if (after === undefined) return 'deleted'
+	let rows = textDiff.text(before ?? '', after).split('\n')
+	return `+${rows.filter((l) => l.startsWith('+')).length} -${rows.filter((l) => l.startsWith('-')).length}`
+}
+
+// Both changes merged from the shared version; undefined when a side has no file.
+function merge(f: SyncFile): { text: string; conflicts: number } | undefined {
+	if (f.client === undefined || f.server === undefined) return
+	return f.file === 'config.ason'
+		? configSync.combine(f.base, f.client, f.server)
+		: textDiff.merge(f.base ?? '', f.client, f.server)
+}
+
+// The merge's conflict blocks, numbered, with their line numbers.
+function conflicts(text: string): string {
+	let out: string[] = [],
+		n = 0
+	text.split('\n').forEach((line, i) => {
+		if (line.startsWith('<<<<<<< ')) out.push(`Conflict ${++n} (line ${i + 1}):`)
+		if (n && out.length && !out.at(-1)!.startsWith('>>>>>>> ')) out.push(line)
+	})
+	return out.join('\n')
+}
+
+// `text` (a merge with markers) with conflict i resolved as `pick[i]`.
+function resolve(text: string, pick: Pick[]): string {
+	let out: string[] = [],
+		local: string[] = [],
+		server: string[] = [],
+		at: 'local' | 'server' | undefined,
+		n = 0
+	let lines = text.split('\n')
+	let total = lines.filter((l) => l.startsWith('<<<<<<< ')).length
+	if (total !== pick.length) throw new Error(`pick has ${pick.length} choices; the merge has ${total} conflicts.`)
+	for (let line of lines) {
+		if (line.startsWith('<<<<<<< ')) at = 'local'
+		else if (at === 'local' && line === '=======') at = 'server'
+		else if (at === 'server' && line.startsWith('>>>>>>> ')) {
+			let p = pick[n++]
+			out.push(...(p === 'local' ? local : p === 'server' ? server : [...local, ...server]))
+			local = []
+			server = []
+			at = undefined
+		} else if (at) (at === 'local' ? local : server).push(line)
+		else out.push(line)
+	}
+	return out.join('\n')
 }
 
 function describe(r: Review, f: SyncFile): string {
-	return [
-		`## ${f.file}`,
-		f.base === undefined ? 'No shared version: the two copies started separately. Diffs are from an empty file.' : '',
-		`${r.me} (the user's computer) changed since the shared version:`,
-		change(f.base, f.client, 'Nothing.'),
-		`${r.host} (the host) changed since the shared version:`,
-		change(f.base, f.server, 'Nothing.'),
-		merged(f, r.me),
-	]
-		.filter(Boolean)
-		.join('\n')
+	let m = merge(f)
+	let shared =
+		f.base === undefined
+			? [`No shared version. ${r.host}'s copy to ${r.me}'s:`, change(f.server, f.client, 'Same.')]
+			: [
+					`${r.me} (the user's computer, local) changed since the shared version:`,
+					change(f.base, f.client, 'Nothing.'),
+					`${r.host} (the host, server) changed since the shared version:`,
+					change(f.base, f.server, 'Nothing.'),
+				]
+	let status = !m
+		? ''
+		: !m.conflicts
+			? `Merges cleanly: { use: 'merge' }.`
+			: f.file === 'config.ason'
+				? `Merges; on ${m.conflicts} setting(s) changed on both, ${r.me}'s value stays: { use: 'merge' }.`
+				: `Merge has ${m.conflicts} conflict(s); resolve with { use: 'merge', pick: [...] }:\n${conflicts(m.text)}`
+	return [`## ${f.file}`, ...shared, status].filter(Boolean).join('\n')
 }
 
 // The review page: the data as JSON and the script that renders it.
@@ -109,36 +164,90 @@ function writePage(session: string, r: Review): void {
 	writeFileSync(`${dir}/index.html`, PAGE.replace('/*VARS*/', vars).replace('/*DATA*/', data), { mode: 0o600 })
 }
 
+async function ask(session: string, a: SyncRequest, signal?: AbortSignal): Promise<Step> {
+	let step = await pluginSyncSession.request(session, a, signal)
+	if (step.failed) throw new Error(step.say)
+	return step
+}
+
+// Compares through the terminal and writes the page.
+async function compare(session: string, signal?: AbortSignal): Promise<Review> {
+	let step = await ask(session, { op: 'compare' }, signal)
+	let r: Review = {
+		me: step.me ?? "the user's computer",
+		host: step.host ?? 'the host',
+		say: step.say,
+		files: new Map(),
+	}
+	for (let f of step.files ?? []) r.files.set(f.file, f)
+	reviews.set(session, r)
+	if (r.files.size) writePage(session, r)
+	return r
+}
+
+// /sync's first, plain comparison: one line per file, then the page link.
+async function begin(session: string): Promise<{ text: string; differs: boolean }> {
+	let r = await compare(session)
+	r.fresh = true
+	if (!r.files.size) return { text: r.say || `Synced files match ${r.host}.`, differs: false }
+	let rows = [...r.files.values()].map((f) => {
+		let m = merge(f)
+		let sides =
+			f.base === undefined
+				? `no shared version, copies differ ${counts(f.server, f.client)}`
+				: `${r.me} ${counts(f.base, f.client)}, ${r.host} ${counts(f.base, f.server)}`
+		let state = !m ? '' : m.conflicts && f.file !== 'config.ason' ? `, ${m.conflicts} conflict(s)` : ', merges cleanly'
+		return `- ${f.file}: ${sides}${state}`
+	})
+	return {
+		text: [`Files that differ between ${r.me} and ${r.host}:`, ...rows, r.say, `Diffs: ${pageUrl(session)}`]
+			.filter(Boolean)
+			.join('\n'),
+		differs: true,
+	}
+}
+
 async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<string> {
 	let op = input.op,
 		file = input.file
 	if (op !== 'compare' && typeof file !== 'string') throw new Error(`SYNC ${op} needs a file: SYNC ${op} '<file>'`)
-	let ask = async (a: SyncRequest): Promise<Step> => {
-		let step = await pluginSyncSession.request(ctx.sessionId, a, ctx.signal)
-		if (step.failed) throw new Error(step.say)
-		return step
-	}
 	if (op === 'compare') {
-		let step = await ask({ op: 'compare' })
-		let r: Review = { me: step.me ?? "the user's computer", host: step.host ?? 'the host', files: new Map() }
-		for (let f of step.files ?? []) r.files.set(f.file, f)
-		reviews.set(ctx.sessionId, r)
-		if (!r.files.size) return step.say
-		writePage(ctx.sessionId, r)
-		return [`Page: ${pageUrl(ctx.sessionId)}`, step.say, ...[...r.files.values()].map((f) => describe(r, f))]
+		let r = reviews.get(ctx.sessionId)
+		if (r?.fresh) delete r.fresh
+		else r = await compare(ctx.sessionId, ctx.signal)
+		if (!r.files.size) return r.say || `Synced files match ${r.host}.`
+		return [`Page: ${pageUrl(ctx.sessionId)}`, r.say, ...[...r.files.values()].map((f) => describe(r, f))]
 			.filter(Boolean)
 			.join('\n\n')
 	}
-	if (op === 'ignore' || op === 'unignore') return (await ask({ op, file: file as string })).say
+	if (op === 'ignore' || op === 'unignore')
+		return (await ask(ctx.sessionId, { op, file: file as string }, ctx.signal)).say
 	let r = reviews.get(ctx.sessionId)
 	let f = r?.files.get(file as string)
 	if (!r || !f) throw new Error(`${file} is not in this review's last comparison. Run SYNC compare.`)
 	if (op === 'propose') {
-		if (input.absent !== true && typeof input.text !== 'string')
-			throw new Error(`Give the whole file in a !!START block, or { absent: true } to delete it.`)
-		let text = input.absent === true ? undefined : (input.text as string)
-		// A block drops the last newline; keep it when the copies have one.
-		if (text !== undefined && !text.endsWith('\n') && [f.client, f.server].some((t) => t?.endsWith('\n'))) text += '\n'
+		let text: string | undefined
+		if (input.absent === true) text = undefined
+		else if (input.use === 'local' || input.use === 'server') {
+			text = input.use === 'local' ? f.client : f.server
+			if (text === undefined)
+				throw new Error(`The ${input.use} side has no ${f.file}; use { absent: true } to delete it.`)
+		} else if (input.use === 'merge') {
+			let m = merge(f)
+			if (!m)
+				throw new Error(
+					`One side has no ${f.file}, so there is no merge. Use { use: 'local' }, { use: 'server' } or { absent: true }.`,
+				)
+			let pick = Array.isArray(input.pick) ? (input.pick as Pick[]) : []
+			text = m.conflicts && f.file !== 'config.ason' ? resolve(m.text, pick) : m.text
+		} else if (typeof input.text === 'string') {
+			text = input.text
+			// A block drops the last newline; keep it when the copies have one.
+			if (!text.endsWith('\n') && [f.client, f.server].some((t) => t?.endsWith('\n'))) text += '\n'
+		} else
+			throw new Error(
+				`Give { use: 'merge' | 'local' | 'server' }, the whole file in a !!START block, or { absent: true }.`,
+			)
 		f.proposal = text === undefined ? {} : { text }
 		delete f.synced
 		writePage(ctx.sessionId, r)
@@ -148,12 +257,15 @@ async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<st
 			change(f.client, text, 'Nothing.'),
 			`${r.host} will change:`,
 			change(f.server, text, 'Nothing.'),
-			`Show the user what each computer will change and get a yes before SYNC apply '${f.file}'.`,
 		].join('\n')
 	}
 	if (op === 'apply') {
 		if (!f.proposal) throw new Error(`Nothing proposed for ${f.file}. SYNC propose it and get the user's yes first.`)
-		let step = await ask({ op: 'apply', file: f.file, ...(f.proposal.text !== undefined && { text: f.proposal.text }) })
+		let step = await ask(
+			ctx.sessionId,
+			{ op: 'apply', file: f.file, ...(f.proposal.text !== undefined && { text: f.proposal.text }) },
+			ctx.signal,
+		)
 		f.synced = true
 		writePage(ctx.sessionId, r)
 		return step.say
@@ -162,6 +274,7 @@ async function run(input: Record<string, unknown>, ctx: ToolContext): Promise<st
 }
 
 export const tool: Tool = { name: 'sync', inPrompt, enableIf, summary, help, parameters, syntax, run }
+export const syncTool = { begin, resolve }
 
 const PAGE = `<!doctype html>
 <html lang="en">
@@ -256,10 +369,10 @@ function rows(a, b, c) {
 	})
 	return '<pre>' + out + '</pre>'
 }
-function changed(before, after, c, note) {
+function changed(before, after, c) {
 	if (before === after) return '<p class="same">No changes.</p>'
 	if (after === undefined) return '<p class="del' + c + '">Deleted the file.</p>'
-	return (note ? '<p class="same">' + note + '</p>' : '') + rows(before, after, c)
+	return rows(before, after, c)
 }
 function file(t) {
 	if (t === undefined) return '<p class="same">No file.</p>'
@@ -273,10 +386,13 @@ function render() {
 	document.getElementById('views').innerHTML = VIEWS.map(([k, label]) =>
 		'<button data-view="' + k + '" aria-pressed="' + (k === view) + '">' + esc(label) + '</button>').join('')
 	document.getElementById('panel').innerHTML = D.files.map(f => {
-		let body, fresh = f.base === undefined ? 'No shared version. Compared with an empty file.' : ''
-		if (view === 'changes')
-			body = '<h3 class="add">' + esc(D.me) + ' (your computer) changed</h3><div class="box">' + changed(f.base, f.client, '', fresh) + '</div>' +
-				'<h3 class="add2">' + esc(D.host) + ' changed</h3><div class="box">' + changed(f.base, f.server, '2', fresh) + '</div>'
+		let body
+		if (view === 'changes' && f.base === undefined)
+			body = '<h3>No shared version. Lines only in ' + esc(D.host) + ' (-) and only in ' + esc(D.me) + ' (+)</h3><div class="box">' +
+				changed(f.server, f.client, '') + '</div>'
+		else if (view === 'changes')
+			body = '<h3 class="add">' + esc(D.me) + ' (your computer) changed</h3><div class="box">' + changed(f.base, f.client, '') + '</div>' +
+				'<h3 class="add2">' + esc(D.host) + ' changed</h3><div class="box">' + changed(f.base, f.server, '2') + '</div>'
 		else if (view === 'result')
 			body = !f.proposal ? '<p class="warn">No proposal yet. Answer the questions in the chat.</p>'
 				: (f.synced ? '<p class="add">Synced. Both computers have this file. Earlier versions stay in history.</p>' : '<p class="warn">Proposed. Say yes in the chat to apply it.</p>') +

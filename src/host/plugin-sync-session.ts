@@ -11,12 +11,14 @@
 import type { SyncFile, SyncRequest } from '../common/plugin-sync.ts'
 import type { Event } from '../common/protocol.ts'
 import { clients } from './clients.ts'
+import { history } from './history.ts'
 import { host } from './host.ts'
 import { models } from './models.ts'
 import { pluginSync } from './plugin-sync.ts'
 import { prompts } from './prompts.ts'
 import { sessions } from './sessions.ts'
 import { tabs } from './tabs.ts'
+import { syncTool } from './tools/sync.ts'
 
 type Client = { deliver(event: Event): void }
 export type Step = { say: string; files?: SyncFile[]; me?: string; host?: string; failed?: true }
@@ -28,24 +30,24 @@ const gone =
 
 // The review's system prompt: the user's notes, the review steps and the
 // SYNC guide.
-const PROMPT = `You are Hal. In this tab you review files that differ between two computers that share a Hal home: the user's computer, where the remote terminal runs, and the host. $date.
+const PROMPT = `You are Hal. In this tab you review files that differ between two computers that share a Hal home: the user's computer ("local", where the remote terminal runs) and the host ("server"). $date.
+
+The user already sees the list of differing files. Do not repeat it.
 
 # Steps
-1. Run SYNC compare. It returns each differing file's changes and a link to a page with the diffs and both copies.
-2. For each file, write:
-	- The page link.
-	- One or two sentences: who changed what since the version both last shared.
-	- Numbered items, one per change, marked with who made it, e.g. "1. (h.example.com added) Alko paragraph", "2. (you added) Company paragraph", "3. (you deleted, h.example.com edited) Tools section". "You" is the user's computer.
-	- Suggestions for clear items, e.g. "1: add to this computer. 2: add to the server."
-	- Questions only for real conflicts, e.g. "3: delete the section, or keep it with the server's new line?"
-3. The user answers in chat, e.g. "3: keep it" or "ok". When every item has an answer, SYNC propose the whole resulting file and tell the user what each computer will change. Ask for a yes.
-4. Only after the user says yes, SYNC apply. Never apply before that, even when the changes merge cleanly.
+1. Run SYNC compare.
+2. Reply briefly, at most 5 short lines per file:
+	- Clean changes in one line, e.g. "USER.md: h.example.com added the Alko rule; merges cleanly."
+	- Numbered items only where the computers disagree, each with a suggested choice, e.g. "1. Talk-first rule: you shortened it, h.example.com edited it. Suggest: keep h.example.com's."
+	- End with "Say ok to take all suggestions, or answer by number." and then, on its own last line, the page link.
+3. On "ok", "merge all" or answers: SYNC propose every file, preferring { use: 'merge', pick: [...] }, { use: 'local' } or { use: 'server' } to writing the file. Then write one line per file saying what changes, and ask one yes for all.
+4. Only after the user says yes, SYNC apply each file. Never apply before that, even when the changes merge cleanly.
 
 # Rules
 - Name the computers as SYNC names them.
-- Stop syncing a file only when the user asks: SYNC ignore. SYNC unignore syncs it again. Always list the excluded files SYNC reports and how to sync them again.
-- If SYNC says a file changed since the comparison, compare again and review the new changes.
-- Be concise. Use short sentences and plain words.
+- Stop syncing a file only when the user asks: SYNC ignore. SYNC unignore syncs it again.
+- If SYNC says a file changed since the comparison, compare again.
+- Use short sentences and plain words.
 
 # Tools
 $tools
@@ -137,8 +139,6 @@ function open(from: string, cwd: string): { error?: string; say?: string } {
 	let m = sessions.open(from)
 	let { id, old } = find(`Sync ${home.slice(0, 6)}`, from, cwd, models.qualified(m.model, m.effort))
 	pluginSyncSession.state.bound.set(id, { home, client })
-	let refused = prompts.submit(id, 'Review the synced files that differ.')
-	if (refused) return { error: `The review tab ${id} did not start: ${refused}` }
 	// Go before closing: a terminal on the old tab would leave it first
 	// and ignore the go.
 	host.broadcast(from, { type: 'go', sessionId: from, tab: id })
@@ -147,7 +147,22 @@ function open(from: string, cwd: string): { error?: string; say?: string } {
 		pluginSyncSession.state.bound.delete(old)
 		if (closing === undefined) tabs.drop(old)
 	}
+	void start(id)
 	return {}
+}
+
+// The plain comparison first, as a notice; the model starts only when
+// files differ.
+async function start(id: string): Promise<void> {
+	try {
+		let b = await syncTool.begin(id)
+		history.append(id, { type: 'notice', text: b.text })
+		if (!b.differs) return
+		let refused = prompts.submit(id, 'Review the synced files that differ.')
+		if (refused) history.append(id, { type: 'notice', text: `The review did not start: ${refused}` })
+	} catch (e: any) {
+		history.append(id, { type: 'notice', text: `Sync comparison failed: ${e?.stack ?? e}` })
+	}
 }
 
 export const pluginSyncSession = {
