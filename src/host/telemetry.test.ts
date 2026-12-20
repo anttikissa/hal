@@ -134,9 +134,9 @@ test('DO_NOT_TRACK replaces the choice and prevents collection and deferred intr
 	telemetry.doNotTrack = () => true
 	let { answer, wait, c } = guide()
 	await answer('terms', 'Read the Terms')
-	expect((await wait('terms')).form.fields[0]).toMatchObject({ options: ['Accept the Terms'] })
+	expect((await wait('terms')).form).toMatchObject({ text: 'Agree?', fields: [{ options: ['Yes'] }] })
 	expect(JSON.stringify(c.events)).toContain("Telemetry: You've set DO_NOT_TRACK, so Hal sends us no usage data.")
-	await answer('terms', 'Accept the Terms')
+	await answer('terms', 'Yes')
 	await wait('name')
 	telemetry.used('openai/gpt-6-sol')
 	telemetry.complete(undefined, () => 'Yes')

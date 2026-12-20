@@ -38,7 +38,7 @@ function ask(records: HistoryRecord[], answers?: Answers): Reply | undefined {
 	let choice = answers?.termsTelemetry
 	let chosen = choice === enable || choice === disable
 	let blocked = telemetry.doNotTrack()
-	if (chosen || answers?.terms === accept || answers?.terms === 'Accept') {
+	if (chosen || answers?.terms === accept || answers?.terms === 'Accept' || answers?.terms === 'Yes') {
 		if (chosen && !blocked) config.update({ telemetry: choice === enable })
 		telemetry.accept()
 		return automatic && greeted ? { say: intro.tips } : undefined
@@ -52,11 +52,11 @@ function ask(records: HistoryRecord[], answers?: Answers): Reply | undefined {
 	return {
 		stream: show(blocked ? dnt : usage),
 		ask: {
-			text: blocked ? "Do you accept Hal's Terms of Use?" : 'Accept the terms as such?',
+			text: blocked ? 'Agree?' : 'Accept the terms as such?',
 			noEscape: true,
 			fields: [
 				blocked
-					? { type: 'choice', name: 'terms', options: [accept] }
+					? { type: 'choice', name: 'terms', options: ['Yes'] }
 					: {
 							type: 'choice',
 							name: 'termsTelemetry',

@@ -45,7 +45,7 @@ function question(st: FormState): Hint[] {
 	return [
 		...out,
 		['enter', forms.enterAction(st)],
-		st.form.noEscape ? ['ctrl-c', 'decline'] : ['esc', st.form.skip ? 'skip question' : 'pause'],
+		st.form.noEscape ? ['ctrl-c', "sorry, I'll pass"] : ['esc', st.form.skip ? 'skip question' : 'pause'],
 	]
 }
 
