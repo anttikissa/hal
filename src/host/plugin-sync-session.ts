@@ -11,12 +11,12 @@
 import type { SyncFile, SyncRequest } from '../common/plugin-sync.ts'
 import type { Event } from '../common/protocol.ts'
 import { clients } from './clients.ts'
-import { history } from './history.ts'
 import { host } from './host.ts'
 import { models } from './models.ts'
 import { pluginSync } from './plugin-sync.ts'
 import { prompts } from './prompts.ts'
 import { sessions } from './sessions.ts'
+import { slash } from './slash.ts'
 import { tabs } from './tabs.ts'
 import { syncTool } from './tools/sync.ts'
 
@@ -151,17 +151,17 @@ function open(from: string, cwd: string): { error?: string; say?: string } {
 	return {}
 }
 
-// The plain comparison first, as a notice; the model starts only when
-// files differ.
+// The plain comparison first, shown to the user (a notice would reach
+// only the model); the model starts only when files differ.
 async function start(id: string): Promise<void> {
 	try {
 		let b = await syncTool.begin(id)
-		history.append(id, { type: 'notice', text: b.text })
+		slash.output(id, b.text)
 		if (!b.differs) return
 		let refused = prompts.submit(id, 'Review the synced files that differ.')
-		if (refused) history.append(id, { type: 'notice', text: `The review did not start: ${refused}` })
+		if (refused) slash.output(id, `The review did not start: ${refused}`, true)
 	} catch (e: any) {
-		history.append(id, { type: 'notice', text: `Sync comparison failed: ${e?.stack ?? e}` })
+		slash.output(id, `Sync comparison failed: ${e?.stack ?? e}`, true)
 	}
 }
 

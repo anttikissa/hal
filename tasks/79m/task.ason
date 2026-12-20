@@ -13,7 +13,8 @@ The model replies in the chat: a short summary of who changed what, numbered ite
 		'/sync first compares without a model and shows a plain notice in the review tab: one line per differing file, then the page link last. The model starts only when files differ, and its first SYNC compare reuses that comparison (no second terminal round trip).',
 		'SYNC compare stays compact: per-side numbered diffs and only the numbered conflict blocks, never full merge texts (the first live run produced 125 KB, paged through READ_ENTRY for a minute). Without a shared version, it and the page diff the two copies directly; diffing each against an empty file showed near-identical files as entirely new.',
 		'SYNC propose takes { use: merge | local | server } and pick per conflict, so "merge all" is one propose per file and one yes; the model never retypes whole files.',
-		'Invariant: a session whose tool list lacks COMMAND gets no naming reminder (naming.prepare); the review tab tried /rename and failed.'
+		'Invariant: a session whose tool list lacks COMMAND gets no naming reminder (naming.prepare); the review tab tried /rename and failed.',
+		"Invariant: /sync's plain comparison is a visible output (slash.output), never a notice: notices reach only the model, so the tab stayed blank when files matched."
 	],
 	needs: ['b81'],
 	foldInto: ['b81']

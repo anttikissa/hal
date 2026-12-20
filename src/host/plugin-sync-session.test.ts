@@ -21,7 +21,7 @@ const home = 'f'.repeat(16)
 const syncCall = (id: string, cmd: string) => ({ type: 'tool_call' as const, id, name: 'tool', input: { cmd } })
 const result = (n: number) => JSON.stringify(calls[n]!.input.messages.at(-1))
 const reviews = (a: ReturnType<typeof client>) => a.of('sync').filter((e: any) => e.review)
-const notices = (id: string) => history.readSync(id).flatMap((r) => (r.type === 'notice' ? [r.text] : []))
+const outputs = (id: string) => history.readSync(id).flatMap((r) => (r.type === 'output' ? [r.text] : []))
 
 test('/sync lists the differing files, then the model reviews over SYNC on the invoking model', async () => {
 	mkdirSync(join(testHome(), 'plugins'))
@@ -45,7 +45,7 @@ test('/sync lists the differing files, then the model reviews over SYNC on the i
 	let files = [{ file: 'USER.md', base: 'a\nb\n', client: 'a\nb\nmine\n', server: 'theirs\na\nb\n' }]
 	a.conn.send({ type: 'sync', op: 'step', session: old, say: '', files, me: 'air', host: 'h.example.com', id: 's1' })
 	await until(() => calls.length === 1)
-	expect(notices(old).at(-1)).toMatch(new RegExp(`USER\\.md.*merges cleanly[^]*/file/sync-${old}/$`))
+	expect(outputs(old).at(-1)).toMatch(new RegExp(`USER\\.md.*merges cleanly[^]*/file/sync-${old}/$`))
 	expect(calls[0]!.input.system).toContain('SYNC compare')
 
 	// The model's first compare reuses that comparison.
@@ -88,7 +88,9 @@ test('/sync lists the differing files, then the model reviews over SYNC on the i
 
 	// A terminal that leaves ends the wait with the reason.
 	a.conn.close()
-	await until(() => notices(go.tab).some((t) => t.includes('not connected')))
+	await until(() =>
+		history.readSync(go.tab).some((r) => r.type === 'output' && r.error && r.text.includes('not connected')),
+	)
 	pluginSyncSession.checkMs = 5000
 	expect(calls.length).toBe(5)
 	pluginHistory.state = {
