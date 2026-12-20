@@ -116,7 +116,12 @@ function context(id: string, sender?: Sender, command?: string): Context {
 // Changes the session's cwd or model: saved, told to followers, and
 // recorded before hard steering active work. The next request rebuilds
 // its system prompt from the new context; pause and tool safety stay intact.
-function change(id: string, patch: { cwd?: string; model?: string }, origin?: 'model'): string | undefined {
+function change(
+	id: string,
+	patch: { cwd?: string; model?: string },
+	origin?: 'model',
+	quiet = false,
+): string | undefined {
 	let meta = sessions.open(id)
 	let previous = { cwd: meta.cwd, model: modelList.qualified(meta.model, meta.effort) }
 	let changed: typeof patch = {}
@@ -149,7 +154,7 @@ function change(id: string, patch: { cwd?: string; model?: string }, origin?: 'm
 			? { type: 'meta', sessionId: id, meta: { ...meta } }
 			: { type: 'meta', sessionId: id, meta: { ...meta }, stats: stats.of(id) },
 	)
-	if (switched) slash.output(id, switched, false, origin)
+	if (switched && !quiet) slash.output(id, switched, false, origin)
 	let running = turns.state.running.get(id)
 	let continuing = running?.controller.signal.aborted ? undefined : running
 	let moved = changed.cwd === undefined ? '' : `Working directory changed from ${previous.cwd} to ${changed.cwd}.`

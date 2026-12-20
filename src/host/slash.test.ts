@@ -17,6 +17,8 @@ import { liveFiles } from './live-file.ts'
 import { sessions } from './sessions.ts'
 import { synthetic } from './synthetic.ts'
 import { chatgptLogin } from './login-chatgpt.ts'
+import { models } from './models.ts'
+import { config } from './config.ts'
 import { status } from './status.ts'
 import { tabs } from './tabs.ts'
 import { paths } from './paths.ts'
@@ -46,6 +48,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	host.reset()
+	config.reset()
 	sessions.closeAll()
 	history.state.running.clear()
 	Object.assign(commands, saved)
@@ -300,6 +303,8 @@ test('no two commands share a key', () => {
 
 test('a bare /login chatgpt never turns an idle tab into a working turn, including after reopen', async () => {
 	let original = chatgptLogin.run
+	let fetchList = models.fetchList
+	models.fetchList = async (provider) => [`${provider}/gpt-6-sol`, `${provider}/gpt-6.3-astra`]
 	let pending: ((email: string) => void)[] = []
 	chatgptLogin.run = (say) => {
 		say('Open the device page and enter its code')
@@ -322,7 +327,14 @@ test('a bare /login chatgpt never turns an idle tab into a working turn, includi
 		c.conn.send({ type: 'answer', sessionId: id, question: q.id, answers: { method: 'ChatGPT subscription' } })
 		await until(() => pending.length === 2)
 		pending[1]!('test@example.com')
-		await until(() => outputs(c.views.get(id)!).some((o) => o.includes('logged in')))
+		await until(() => transcript.question(c.views.get(id))?.form.fields[0]?.name === 'loginModel')
+		let pick = transcript.question(c.views.get(id))!
+		expect(pick.form.fields[0]).toMatchObject({ options: ['gpt-6-sol', 'gpt-6.3-astra'] })
+		let before = outputs(c.views.get(id)!)
+		c.conn.send({ type: 'answer', sessionId: id, question: pick.id, answers: { loginModel: 'gpt-6.3-astra' } })
+		await until(() => sessions.open(id).model !== 'hal/intro')
+		expect(outputs(c.views.get(id)!)).toEqual(before)
+		expect(models.defaultModel()).toBe('openai/gpt-6.3-astra')
 		pending[0]!('first@example.com')
 		await until(() => outputs(c.views.get(id)!).some((o) => o.includes('first@example.com')))
 		expect(status.stateOf(id)).toEqual({ type: 'idle' })
@@ -336,8 +348,17 @@ test('a bare /login chatgpt never turns an idle tab into a working turn, includi
 		).toEqual({ type: 'idle' })
 		let reopened = await opened(id)
 		expect(reopened.views.get(id)!.state).toEqual({ type: 'idle' })
+		let received = ''
+		turns.stream = async function* (model): AsyncGenerator<StreamEvent> {
+			received = model
+			yield { type: 'done', reason: 'end' }
+		}
+		c.conn.send({ type: 'submit', sessionId: id, text: 'hello?' })
+		await until(() => c.of('turn-end').length)
+		expect(received).toBe('openai/gpt-6.3-astra')
 	} finally {
 		chatgptLogin.run = original
+		models.fetchList = fetchList
 	}
 })
 

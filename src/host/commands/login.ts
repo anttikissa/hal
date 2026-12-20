@@ -13,6 +13,11 @@ import { apiKeys } from '../api-keys.ts'
 import { login } from '../login.ts'
 import { loginAgy } from '../login-agy.ts'
 import { chatgptLogin } from '../login-chatgpt.ts'
+import { config } from '../config.ts'
+import { models } from '../models.ts'
+import { sessions } from '../sessions.ts'
+import { status } from '../status.ts'
+import { slash } from '../slash.ts'
 
 const ALIASES: Record<string, string> = {
 	claude: 'claude',
@@ -55,6 +60,23 @@ export const command: SlashCommand = {
 			.filter((p) => ALIASES[p] !== 'agy' || loginAgy.available())
 			.filter((p) => p.startsWith(args)),
 	async run(args, answers, ctx) {
+		if (answers?.loginModel) {
+			if (ctx.model !== 'hal/intro') return {}
+			let model = `${args}/${answers.loginModel}`
+			config.update({ model })
+			slash.change(ctx.sessionId, { model }, undefined, true)
+			return {}
+		}
+		async function done(provider: string, say: string) {
+			if (ctx.model !== 'hal/intro' || status.stateOf(ctx.sessionId).type !== 'idle') return { say }
+			let ids = await models.fetchList(provider)
+			if (!ids?.length || sessions.open(ctx.sessionId).model !== 'hal/intro') return { say }
+			let options = ids.map((id) => id.slice(provider.length + 1))
+			return {
+				ask: { text: 'Choose a model', fields: [{ type: 'choice' as const, name: 'loginModel', options, initial: 0 }] },
+				askArgs: provider,
+			}
+		}
 		let [first = '', rest = ''] = args.trim().split(/\s+/, 2)
 		let selected = first
 		if (!selected && !answers)
@@ -86,11 +108,11 @@ export const command: SlashCommand = {
 				}
 			}
 			let email = await loginAgy.finish(rest, answers.code ?? '')
-			return { say: `logged in to agy as ${email}` }
+			return done('agy', `logged in to agy as ${email}`)
 		}
 		if (which === 'chatgpt') {
 			let email = await chatgptLogin.run((text) => ctx.say(text))
-			return { say: `logged in to ChatGPT${email ? ` as ${email}` : ''}` }
+			return done('openai', `logged in to ChatGPT${email ? ` as ${email}` : ''}`)
 		}
 		if (which === 'opencode' || which.endsWith('-key')) {
 			let provider = which === 'opencode' ? 'opencode-go' : which.slice(0, -4)
@@ -102,7 +124,7 @@ export const command: SlashCommand = {
 			let key = answers.key?.trim() ?? ''
 			if (!key) return { error: 'no key given; /login to try again' }
 			apiKeys.save(provider, key)
-			return { say: `logged in to ${provider === 'opencode-go' ? 'OpenCode Go' : provider} with an API key` }
+			return done(provider, `logged in to ${provider === 'opencode-go' ? 'OpenCode Go' : provider} with an API key`)
 		}
 		if (!answers || answers.method !== undefined) {
 			let { id, url } = await login.start(ctx.sessionId)
@@ -115,8 +137,6 @@ export const command: SlashCommand = {
 			}
 		}
 		let account = await login.finish(rest, answers.code ?? '')
-		return {
-			say: `logged in to Claude (Agent SDK) as ${account}`,
-		}
+		return done('anthropic', `logged in to Claude (Agent SDK) as ${account}`)
 	},
 }
