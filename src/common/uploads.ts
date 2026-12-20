@@ -54,7 +54,9 @@ function command(sessionId: string, id: string, mediaType: string, bytes: Uint8A
 // it, and one message that big may break the connection), or undefined.
 function tooBig(size: number, mediaType?: string): string | undefined {
 	let max = attachments.limit(mediaType)
-	return size > max ? `[upload failed: larger than ${max / 1024 / 1024} MB]` : undefined
+	if (size <= max) return undefined
+	let mb = (n: number) => `${+(n / 1024 / 1024).toFixed(1)} MB`
+	return `[upload failed: ${mb(size)}, ${mb(size - max)} over the ${mb(max)} limit]`
 }
 
 // Whether `marker` stands for an upload the host has not answered yet.

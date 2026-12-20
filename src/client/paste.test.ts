@@ -214,7 +214,7 @@ test('an image too large to send is not read or sent; an error text is pasted', 
 	app.onEvent(snapshot())
 	app.onKeys([key('paste', big)])
 	expect(attaches()).toEqual([])
-	expect(text()).toContain('larger than 5 MB')
+	expect(text()).toContain('6 MB, 1 MB over the 5 MB limit')
 })
 
 test('attachments separate text and consecutive pastes, including typing on an empty line', async () => {

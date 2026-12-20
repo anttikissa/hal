@@ -4,7 +4,6 @@
 Web: pasting or dropping an image into the composer, or choosing one with an attach button (a file input accepting images), attaches it the same way and puts the marker at the caret; long pasted text becomes an attachment by the same rule. A marker is edited as ordinary text; deleting it drops the attachment from the prompt.
 Tests: the placeholder is replaced even after typing moved the cursor, a failed upload leaves an error text rather than a stuck placeholder, and a submit during an upload waits.`,
 	status: 'done',
-	needs: ['kr', '2a'],
 	notes: [
 		"old-prompt.test.ts (task 1x) has 'waits for a pasted image upload before it can submit'. The old placeholder was found by lastIndexOf on its text; a user who typed the same text breaks that. Tie the placeholder to the command id instead.",
 		'old-PromptComposer.tsx and old-composer.ts are the old web paste, drop and attach-button code (pastedImage picks the first image/* item); reference only.',
@@ -14,6 +13,8 @@ Tests: the placeholder is replaced even after typing moved the cursor, a failed 
 		'Clipboard text wins over an image (Finder copies put the file name as text too); the image is read only when the text is empty or unreadable (xclip fails on an image-only clipboard). pasteboard.png(name) takes a named pasteboard so tests never touch the real clipboard.',
 		'The long-paste limit is the pasteLines setting (default 7); the browser gets it from config.ason through the page (task rr).',
 		'client/app.ts and web/app.ts sit at the 400-line limit; the terminal tab keys moved to tabs.key to make room. Next additions there need another split.',
-		"Image paste obeys the caret like text paste: the marker goes at the caret and replaces a selection (the old Hal appended it to the end and the user had to ask twice). Pastes and typing with focus outside any field go to the message box (task 4s), so an image pasted anywhere on the page attaches."
-	]
+		'Image paste obeys the caret like text paste: the marker goes at the caret and replaces a selection (the old Hal appended it to the end and the user had to ask twice). Pastes and typing with focus outside any field go to the message box (task 4s), so an image pasted anywhere on the page attaches.',
+		"The too-large error states the file size, the overage and the limit (e.g. '7.3 MB, 2.3 MB over the 5 MB limit'), so the user knows how much to shrink."
+	],
+	needs: ['kr', '2a']
 }
