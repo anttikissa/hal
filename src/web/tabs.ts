@@ -184,16 +184,9 @@ function onTabs(list: Tab[]): void {
 		if (!list.some((tab) => tab.id === id)) {
 			tabs.unfollow(id)
 		}
-	let ids = list.map((t) => t.id)
-	let closed =
-		st.shown && !ids.includes(st.shown)
-			? tabFocus.focus(
-					before.map((t) => t.id),
-					ids,
-					{ tab: st.shown, opener: st.opener },
-				).tab
-			: undefined
-	let target = closed ?? router.pick(list, landing ?? st.shown ?? router.parse(router.href()))
+	let ids = (l: Tab[]) => l.map((t) => t.id)
+	let to = tabFocus.focus(ids(before), ids(list), { tab: st.shown, opener: st.opener })
+	let target = to.tab ?? router.pick(list, landing ?? router.parse(router.href()))
 	if (target && target !== st.shown) return tabs.show(target, true)
 	tabs.seen()
 	app.changed()
@@ -240,8 +233,7 @@ function show(id: string, replace: boolean, block?: string): void {
 	tabs.backgroundStep()
 }
 
-// Show tab `id`, which this page opened, reopened or went to: closing
-// it while it shows goes back to the tab shown before.
+// Show tab `id`, opened here: closing it goes back (common/tab-focus.ts).
 function open(id: string, block?: string): void {
 	let from = app.state.shown
 	tabs.show(id, false, block)

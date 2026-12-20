@@ -47,8 +47,7 @@ export type AppState = {
 	seen?: string
 	landing?: string
 	asked: Set<string>
-	// The shown tab was opened, reopened or gone to here from `from`
-	// (common/tab-focus.ts); it lasts while that tab shows.
+	// The shown tab was opened here from `from` (common/tab-focus.ts).
 	opener?: { tab: string; from: string }
 	kill?: string
 	older: Map<string, Backfill>
