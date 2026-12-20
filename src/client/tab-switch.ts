@@ -20,7 +20,7 @@ import { app, type AppState } from './app.ts'
 import { appModals } from './app-modals.ts'
 import type { KeyEvent } from './keys.ts'
 import { tabKeys } from '../common/tab-keys.ts'
-import { tabs, type Focus } from './tabs.ts'
+import { tabFocus, type Focus } from '../common/tab-focus.ts'
 
 // What each tab keeps while another is shown.
 export type TabView = Pick<AppState, 'transcript' | 'prompt' | 'notice' | 'form' | 'editing'>
@@ -94,7 +94,7 @@ function onTabs(list: Tab[]): void {
 			st.background.delete(id)
 			app.send({ type: 'close', sessionId: id })
 		}
-	tabSwitch.focusOn(tabs.focus(old, ids, st.focus, asked))
+	tabSwitch.focusOn(tabFocus.focus(old, ids, st.focus, asked))
 	app.show()
 	tabSwitch.backgroundStep()
 }

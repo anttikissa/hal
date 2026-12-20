@@ -16,6 +16,7 @@ import { notices } from '../common/notices.ts'
 import { recall } from '../common/recall.ts'
 import type { Event, Tab } from '../common/protocol.ts'
 import { tabKeys } from '../common/tab-keys.ts'
+import { tabFocus } from '../common/tab-focus.ts'
 import { app } from './app.ts'
 import type { KeyInput } from './keys.ts'
 import { router } from './router.ts'
@@ -105,10 +106,10 @@ function onEvent(event: Event): boolean {
 		return false
 	} else if (event.type === 'go') {
 		if (st.shown === event.sessionId && st.tabs.some((tab) => tab.id === event.tab)) {
-			tabs.show(event.tab, false, event.block)
+			tabs.open(event.tab, event.block)
 			if (event.block) app.aim()
 		}
-	} else if (event.type === 'ack' && st.asked.delete(event.id) && event.tab) tabs.show(event.tab, false)
+	} else if (event.type === 'ack' && st.asked.delete(event.id) && event.tab) tabs.open(event.tab)
 	else if (event.type === 'notice') {
 		notices.add(notices.fromEvent(event))
 		push.noticed()
@@ -183,7 +184,16 @@ function onTabs(list: Tab[]): void {
 		if (!list.some((tab) => tab.id === id)) {
 			tabs.unfollow(id)
 		}
-	let target = router.pick(list, landing ?? st.shown ?? router.parse(router.href()), before)
+	let ids = list.map((t) => t.id)
+	let closed =
+		st.shown && !ids.includes(st.shown)
+			? tabFocus.focus(
+					before.map((t) => t.id),
+					ids,
+					{ tab: st.shown, opener: st.opener },
+				).tab
+			: undefined
+	let target = closed ?? router.pick(list, landing ?? st.shown ?? router.parse(router.href()))
 	if (target && target !== st.shown) return tabs.show(target, true)
 	tabs.seen()
 	app.changed()
@@ -206,6 +216,7 @@ function show(id: string, replace: boolean, block?: string): void {
 		delete st.target
 	}
 	st.shown = id
+	delete st.opener
 	diagnostics.load('selected', performance.now(), st.tabs.findIndex((t) => t.id === id) + 1)
 	let { editText, ...cached } = st.cached.get(id) ?? {}
 	st.view = cached
@@ -227,6 +238,14 @@ function show(id: string, replace: boolean, block?: string): void {
 	tabs.seen()
 	app.changed()
 	tabs.backgroundStep()
+}
+
+// Show tab `id`, which this page opened, reopened or went to: closing
+// it while it shows goes back to the tab shown before.
+function open(id: string, block?: string): void {
+	let from = app.state.shown
+	tabs.show(id, false, block)
+	if (from && from !== id) app.state.opener = { tab: id, from }
 }
 
 // Back or Forward: the tab the address names, if it is one.
@@ -286,6 +305,7 @@ export const tabs = {
 	key,
 	onTabs,
 	show,
+	open,
 	onPopState,
 	seen,
 	newTab,

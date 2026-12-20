@@ -49,13 +49,6 @@ test('an open wanted tab wins; otherwise the tab shown last, else the first', ()
 	expect(router.pick([], undefined)).toBeUndefined()
 })
 
-test('when the shown tab closes, its neighbor shows', () => {
-	let before = tabs('1-aaa', '2-bbb', '3-ccc')
-	last = '1-aaa'
-	expect(router.pick(tabs('1-aaa', '3-ccc'), '2-bbb', before)).toBe('3-ccc')
-	expect(router.pick(tabs('1-aaa', '2-bbb'), '3-ccc', before)).toBe('2-bbb')
-})
-
 test('choosing a tab pushes an entry, landing replaces it, the same address writes nothing', () => {
 	router.go('1-aaa', true)
 	router.go('2-bbb', false)

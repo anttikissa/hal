@@ -1,5 +1,5 @@
-// Which tab this terminal shows (tasks/7w): the host keeps the tabs,
-// every client its own focus. Pure: the rules as a function of the tab
+// Which tab a client shows (tasks/7w), the same rules in the terminal
+// and the web: the host keeps the tabs, every client its own focus. Pure: the rules as a function of the tab
 // list before and after a change, the focus, and the tab this client
 // asked for (the one its own tab command created, reopened or picked).
 
@@ -24,4 +24,4 @@ function focus(old: string[], next: string[], current: Focus, asked?: string): F
 	return to === undefined ? {} : { tab: to }
 }
 
-export const tabs = { focus }
+export const tabFocus = { focus }

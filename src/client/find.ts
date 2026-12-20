@@ -10,7 +10,7 @@ import { appModals } from './app-modals.ts'
 import { tabSwitch } from './tab-switch.ts'
 import { appView } from './app-view.ts'
 import { frame } from './frame.ts'
-import { tabs } from './tabs.ts'
+import { tabFocus } from '../common/tab-focus.ts'
 
 const hooks = {
 	get: () => app.state.modal,
@@ -54,7 +54,7 @@ function open(): void {
 function go(r: NonNullable<typeof find.target>): void {
 	find.target = r
 	let ids = app.state.tabs.map((t) => t.id)
-	if (ids.includes(r.sessionId)) tabSwitch.focusOn(tabs.focus(ids, ids, app.state.focus, r.sessionId))
+	if (ids.includes(r.sessionId)) tabSwitch.focusOn(tabFocus.focus(ids, ids, app.state.focus, r.sessionId))
 	else app.send({ type: 'tab-resume', sessionId: r.sessionId })
 	find.report()
 }

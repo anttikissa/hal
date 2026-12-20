@@ -159,7 +159,7 @@ test('when the shown tab closes, the page lands on its neighbor, replacing the e
 	expect(fx.history).toEqual(['http://h/1-aaa', 'http://h/3-ccc'])
 })
 
-test('a new tab opens in the shown tab cwd, after it, and shows once the host names it', () => {
+test('a new tab opens in the shown tab cwd, after it, shows once the host names it, and closing it goes back', () => {
 	app.onEvent(tabsEvent(tab('1-aaa'), tab('2-bbb')))
 	fx.sent = []
 	press('t', message(''), { ctrlKey: true })
@@ -173,6 +173,8 @@ test('a new tab opens in the shown tab cwd, after it, and shows once the host na
 	app.onEvent({ type: 'ack', id: c.id, tab: '4-ddd' } as Event)
 	expect(app.state.shown).toBe('4-ddd')
 	expect(fx.history.at(-1)).toBe('http://h/4-ddd')
+	app.onEvent(tabsEvent(tab('1-aaa'), tab('2-bbb')))
+	expect(app.state.shown).toBe('1-aaa')
 })
 
 test('the shown tab wanting attention is marked seen; other tabs keep theirs', () => {

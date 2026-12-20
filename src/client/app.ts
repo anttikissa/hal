@@ -4,7 +4,7 @@
 // here waits on the host. The prompt is the session's draft, kept and
 // shared through common/drafts.ts; a sent prompt shows at once, pending
 // until the host has it. It shows the host's tabs and one focused tab
-// (src/client/tabs.ts); each tab keeps its own client state meanwhile.
+// (src/common/tab-focus.ts); each tab keeps its own client state meanwhile.
 // Tasks: b3, tr, p0, rqq.
 
 import { hostname } from 'os'
@@ -37,7 +37,7 @@ import { paste } from './paste.ts'
 import { pulse } from './pulse.ts'
 import { halCursor } from './hal-cursor.ts'
 import { promptKeys, type Clip } from './prompt-keys.ts'
-import type { Focus } from './tabs.ts'
+import type { Focus } from '../common/tab-focus.ts'
 import { tabSwitch, type TabView } from './tab-switch.ts'
 import { appView } from './app-view.ts'
 import { appModals } from './app-modals.ts'

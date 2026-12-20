@@ -73,13 +73,11 @@ function format(id: string): string {
 }
 
 // The tab to show when `wanted` (what the address or page asked for)
-// may not be open: itself if it is; for a tab that just closed (in
-// `before`), its neighbor; else the tab shown last, else the first.
-function pick(tabs: Tab[], wanted: string | undefined, before: Tab[] = []): string | undefined {
+// may not be open: itself if it is; else the tab shown last, else the
+// first.
+function pick(tabs: Tab[], wanted: string | undefined): string | undefined {
 	let ids = tabs.map((t) => t.id)
 	if (wanted && ids.includes(wanted)) return wanted
-	let was = wanted ? before.findIndex((t) => t.id === wanted) : -1
-	if (was >= 0 && ids.length) return ids[Math.min(was, ids.length - 1)]
 	let last = router.store.load()
 	return last && ids.includes(last) ? last : ids[0]
 }
