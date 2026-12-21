@@ -2,6 +2,8 @@
 // changes above and below it (task tzg).
 import { expect } from 'bun:test'
 import type { StreamEvent } from '../common/blocks.ts'
+import { blobs } from './blobs.ts'
+import { history } from './history.ts'
 import { tabs } from './tabs.ts'
 import { turns } from './turns.ts'
 import { server } from './server.ts'
@@ -102,3 +104,68 @@ for (let anchoring of [true, false])
 		},
 		20000,
 	)
+
+browserTest(
+	'a screenshot above an upward swipe loads after a tab switch without moving the reply',
+	async () => {
+		providerHome()
+		let id = tabs.create('/tmp'),
+			other = tabs.create('/tmp')
+		let { blob } = blobs.store(
+			id,
+			'image/png',
+			'iVBORw0KGgoAAAANSUhEUgAAAHgAAAEEAQAAAADLiM1xAAAACXBIWXMAAAABAAAAAQBPJcTWAAAAG0lEQVR4nO3BgQAAAADDoPlT3+AEVQEAAAB8AxBAAAFGOA0dAAAAAElFTkSuQmCC',
+		)
+		history.append(id, {
+			type: 'user',
+			blocks: [
+				{ type: 'text', text: 'screenshot' },
+				{ type: 'image', blob, mediaType: 'image/png' },
+			],
+		})
+		history.append(id, { type: 'assistant', block: { type: 'text', text: 'Reading this reply.\n'.repeat(100) } })
+		history.append(id, { type: 'turn_end', status: 'completed', usage: {} })
+		let b = await browser()
+		try {
+			await server.serve()
+			web.start()
+			await b.call('Network.setCookie', { ...(await cookieParts()), url: base() })
+			await b.call('Emulation.setDeviceMetricsOverride', {
+				width: 393,
+				height: 852,
+				deviceScaleFactor: 1,
+				mobile: true,
+			})
+			await b.call('Page.navigate', { url: `${base()}/${other}` })
+			let link = `document.querySelector('.track a[href="/${id}"]')`
+			await b.waitFor(`!!${link}`)
+			await b.evaluate(`${link}.click()`)
+			await b.waitFor(`!!document.querySelector('.Card.image img') && !!document.querySelector('.Card.assistant')`)
+			let drift = await b.evaluate(`(async () => {
+			let t=document.querySelector('.Transcript'), img=t.querySelector('.image img'), reply=t.querySelector('.Card:last-of-type')
+			t.style.overflowAnchor='none'
+			let frame=()=>new Promise(r=>requestAnimationFrame(r))
+			img.loading='eager'
+			await img.decode()
+			let errors=[]
+			for (let scrollFirst of [true,false]) {
+				img.style.display='none'
+				await frame(); await frame()
+				t.scrollTop=650
+				await frame(); await frame()
+				let before=reply.getBoundingClientRect().top
+				if (scrollFirst) await new Promise(r=>setTimeout(r,0))
+				t.scrollTop-=24
+				img.style.display=''
+				await frame(); await frame()
+				errors.push(reply.getBoundingClientRect().top-before-24)
+			}
+			return errors
+		})()`)
+			expect(drift).toEqual([0, 0])
+		} finally {
+			await b.close()
+		}
+	},
+	20000,
+)
