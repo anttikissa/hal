@@ -15,15 +15,7 @@ function measure(el: HTMLElement) {
 	lastTop = el.scrollTop
 	lastEnd = el.scrollHeight - el.clientHeight
 	let row = 'reading' in position ? seen(el) : undefined
-	anchor = row && { row, y: row.getBoundingClientRect().top - el.getBoundingClientRect().top + lastTop }
-}
-function align(el: HTMLElement) {
-	if (!anchor?.row.isConnected) return
-	let shift = anchor.row.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop - anchor.y
-	if (!shift) return
-	el.style.overflow = 'hidden'
-	el.scrollTop += shift
-	requestAnimationFrame(() => (el.style.overflow = ''))
+	anchor = row && { row, y: row.getBoundingClientRect().top - el.getBoundingClientRect().top }
 }
 function navigated(el = scroll.state.el) {
 	if (!el) return
@@ -36,7 +28,6 @@ function moved(el: HTMLElement) {
 	let top = el.scrollTop
 	let towardBottom = 'following' in position && position.following === 0 && top > lastTop
 	if (!towardBottom && end === lastEnd && top !== lastTop && top >= 0 && top <= end + 1) return navigated(el)
-	if (end !== lastEnd && 'reading' in position) align(el)
 	measure(el)
 }
 function gap(el: Box) {
@@ -125,13 +116,13 @@ function keep(change: () => void) {
 function prepend(change: () => void) {
 	let el = scroll.state.el,
 		row = el?.querySelector('.rows > [data-scroll-key]')
-	if (!el || !row || 'following' in position) return quiet(change)
+	if (!el || !row || 'following' in position || (el.scrollTop > 0 && CSS.supports('overflow-anchor', 'auto')))
+		return quiet(change)
 	let y = row.getBoundingClientRect().top
 	quiet(change)
 	if (row.isConnected) {
 		let shift = row.getBoundingClientRect().top - y
 		if (shift) el.scrollTop += shift
-		measure(el)
 	}
 }
 // `slide`: the transcript's window may move; called as the view moves,
@@ -150,7 +141,14 @@ function init(el: HTMLElement, slide: () => void) {
 			el.scrollTop = end
 		}
 		if ('following' in position) return follow()
-		align(el)
+		let shift = anchor?.row.isConnected
+			? anchor.row.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.y
+			: 0
+		if (shift) {
+			el.style.overflow = 'hidden'
+			el.scrollTop += shift
+			requestAnimationFrame(() => (el.style.overflow = ''))
+		}
 		measure(el)
 	}
 	let observer = new ResizeObserver(resized)
