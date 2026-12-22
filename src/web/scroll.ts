@@ -40,6 +40,7 @@ function navigated(el = scroll.state.el, cause: DiagnosticDetail = 'link') {
 function moved(el: HTMLElement, cause: DiagnosticDetail = 'movement') {
 	let end = el.scrollHeight - el.clientHeight
 	let top = el.scrollTop
+	if (following() && top < lastTop && !scroll.state.moving?.()) return follow()
 	let towardBottom = 'following' in position && position.following === 0 && top > lastTop
 	if (!towardBottom && end === lastEnd && top !== lastTop && top >= 0 && top <= end + 1) return navigated(el, cause)
 	measure(el)
@@ -160,7 +161,7 @@ function init(el: HTMLElement, slide: () => void) {
 	scroll.state.el = el
 	let rows = el.querySelector(':scope > .rows')!
 	let commits = new MutationObserver(() => {
-		if ('following' in position && el.scrollTop < lastTop && el.scrollHeight - el.clientHeight >= lastEnd)
+		if (moving && following() && el.scrollTop < lastTop && el.scrollHeight - el.clientHeight >= lastEnd)
 			navigated(el, 'mutation')
 		follow()
 	})
@@ -193,11 +194,23 @@ function init(el: HTMLElement, slide: () => void) {
 	}
 	let arm = () => {
 		clearTimeout(timer)
-		if (!('onscrollend' in el)) timer = setTimeout(settled, 200)
+		timer = setTimeout(settled, 200)
 	}
 	let release = () => {
 		moving = true
 		arm()
+	}
+	let key = (e: KeyboardEvent) => {
+		if (e.defaultPrevented || !['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', ' '].includes(e.key)) return
+		let target = e.target as HTMLElement
+		if (
+			target === el.ownerDocument.body ||
+			(el.contains(target) && !target.closest('input, textarea, select, [contenteditable]'))
+		)
+			release()
+	}
+	let mouse = (e: MouseEvent) => {
+		if (e.buttons) release()
 	}
 	let touch = () => {
 		touching = true
@@ -214,6 +227,9 @@ function init(el: HTMLElement, slide: () => void) {
 	}
 	scroll.state.moving = () => moving
 	scroll.state.pageReady = slide
+	el.ownerDocument.addEventListener('keydown', key)
+	el.addEventListener('mousedown', mouse)
+	el.addEventListener('mousemove', mouse)
 	el.addEventListener('touchend', lift, { passive: true })
 	el.addEventListener('touchcancel', lift, { passive: true })
 	el.addEventListener('scrollend', settled)
@@ -223,6 +239,9 @@ function init(el: HTMLElement, slide: () => void) {
 	bottom(false, 'start')
 	return () => {
 		clearTimeout(timer)
+		el.ownerDocument.removeEventListener('keydown', key)
+		el.removeEventListener('mousedown', mouse)
+		el.removeEventListener('mousemove', mouse)
 		el.removeEventListener('touchend', lift)
 		el.removeEventListener('touchcancel', lift)
 		el.removeEventListener('scrollend', settled)

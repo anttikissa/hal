@@ -218,8 +218,33 @@ browserTest('a bottom reader stays at the bottom as content and composer change'
 		}
 		let transcript = `document.querySelector('.Transcript')`
 		let distance = `((t) => t.scrollHeight - t.clientHeight - t.scrollTop)(${transcript})`
+		for (let append of [false, true]) {
+			await b.evaluate(`(() => {
+				let t = ${transcript}, card = t.querySelector('.Card:last-of-type')
+				card.style.minHeight = '3940px'
+				void t.scrollTop
+				card.style.minHeight = '4000px'
+				if (${append}) card.append(document.createElement('br'))
+			})()`)
+			await b.evaluate(frames)
+			expect(await b.evaluate(distance)).toBe(0)
+		}
+		let point = await b.evaluate(`(() => {
+			let r = ${transcript}.getBoundingClientRect()
+			return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+		})()`)
+		for (let type of ['mousePressed', 'mouseReleased'])
+			await b.call('Input.dispatchMouseEvent', { type, ...point, button: 'left', clickCount: 1 })
+		await Bun.sleep(250)
+		expect(await b.evaluate('document.activeElement.tagName')).toBe('BODY')
+		for (let type of ['rawKeyDown', 'keyUp'])
+			await b.call('Input.dispatchKeyEvent', { type, key: 'PageUp', code: 'PageUp', windowsVirtualKeyCode: 33 })
+		await Bun.sleep(350)
+		expect(await b.evaluate(distance)).toBeGreaterThan(50)
 		for (let offset of [3, 50, 51]) {
-			await b.evaluate(`${transcript}.scrollTop += ${distance} - ${offset}`)
+			await b.evaluate(
+				`${transcript}.dispatchEvent(new WheelEvent('wheel', {deltaY: -1})); ${transcript}.scrollTop += ${distance} - ${offset}`,
+			)
 			await b.evaluate(frames)
 			let top = await b.evaluate(`${transcript}.scrollTop`)
 			await b.evaluate(`${transcript}.querySelector('.Card:last-of-type').style.minHeight = '${4500 + offset}px'`)
@@ -350,6 +375,8 @@ browserTest(
 			await b.waitFor(
 				`(() => { let t = document.querySelector('textarea'); t.value = 'go'; t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return !document.querySelector('#notice').textContent })()`,
 			)
+			await b.evaluate('document.activeElement?.blur?.()')
+			await b.waitFor('scrollY === 1')
 			await b.waitFor(`document.querySelector('.Transcript').innerText.includes('Line 8 ')`)
 			await b.evaluate(`(() => {
 			window.events = []
@@ -363,7 +390,7 @@ browserTest(
 				else events.push('removed ' + String(html).slice(0, 100) + ' from ' + (m.target.className?.baseVal ?? m.target.className))
 			} }).observe(t, { childList: true, subtree: true })
 			document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) events.push('collapsed; focus ' + (document.activeElement?.tagName)) })
-			document.activeElement?.blur?.()
+			t.dispatchEvent(new WheelEvent('wheel', {deltaY: -1}))
 			t.scrollTop = 0
 			t.firstChild.append(document.createTextNode(''))
 			window.first = t.querySelector('.Card')

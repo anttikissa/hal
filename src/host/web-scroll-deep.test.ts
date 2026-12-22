@@ -40,7 +40,7 @@ browserTest(
 			await b.waitFor(`document.querySelectorAll('.rows > [data-scroll-key]').length === 120`)
 			expect(await b.evaluate(`getComputedStyle(document.querySelector('.Transcript')).overflowAnchor`)).toBe('none')
 			let before = await b.evaluate(`(async () => {
-				let main = document.querySelector('.Transcript'); main.scrollTop -= 300;
+				let main = document.querySelector('.Transcript'); main.dispatchEvent(new WheelEvent('wheel', {deltaY: -300})); main.scrollTop -= 300;
 				await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 				window.readingPlace = () => {
 					let rect = main.getBoundingClientRect();

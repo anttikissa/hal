@@ -1,0 +1,159 @@
+// Following the live end without a browser. A fake transcript does what
+// browsers do: it lowers scrollTop when the scrollable range shrinks, runs
+// mutation callbacks before the next frame, and sends scroll and resize
+// events in that frame.
+import { afterEach, beforeEach, expect, test } from 'bun:test'
+import { scroll } from './scroll.ts'
+
+let saved = { MutationObserver: globalThis.MutationObserver, ResizeObserver: globalThis.ResizeObserver }
+let mutated = () => {},
+	resized = () => {},
+	stop = () => {}
+
+class Transcript extends EventTarget {
+	ownerDocument = new EventTarget()
+	style = {}
+	heights: number[] = Array(30).fill(80)
+	view = 400
+	top = 0
+	seenTop = 0
+	seenSize = ''
+	firstElementChild = { style: { marginTop: '' } }
+	get scrollHeight() {
+		return this.heights.reduce((a, b) => a + b, 0)
+	}
+	get clientHeight() {
+		return this.view
+	}
+	get scrollTop() {
+		return (this.top = Math.max(0, Math.min(this.top, this.scrollHeight - this.view)))
+	}
+	set scrollTop(top: number) {
+		this.top = top
+	}
+	scrollTo({ top }: { top: number }) {
+		this.top = top
+	}
+	getBoundingClientRect() {
+		return { top: 0, bottom: this.view }
+	}
+	querySelector() {
+		return this.firstElementChild
+	}
+	querySelectorAll() {
+		let y = -this.scrollTop
+		return this.heights.map((h, i) => {
+			let top = y
+			y += h
+			return {
+				isConnected: true,
+				dataset: { scrollKey: String(i) },
+				getBoundingClientRect: () => ({ top, bottom: top + h }),
+			}
+		})
+	}
+	// The browser lays out the page, so a shrink takes effect.
+	layout() {
+		void this.scrollTop
+	}
+	append(height: number) {
+		this.heights.push(height)
+		mutated()
+	}
+	frame() {
+		if (this.scrollTop !== this.seenTop) this.dispatchEvent(new Event('scroll'))
+		let size = `${this.scrollHeight} ${this.view}`
+		if (size !== this.seenSize) resized()
+		this.seenSize = size
+		this.seenTop = this.scrollTop
+	}
+}
+
+let el: Transcript
+beforeEach(() => {
+	globalThis.MutationObserver = class {
+		constructor(run: () => void) {
+			mutated = run
+		}
+		observe() {}
+		disconnect() {}
+	} as any
+	globalThis.ResizeObserver = class {
+		constructor(run: () => void) {
+			resized = run
+		}
+		observe() {}
+		disconnect() {}
+	} as any
+	el = new Transcript()
+	scroll.state.atEnd = () => true
+	stop = scroll.init(el as any, () => {})
+	el.frame()
+	expect(scroll.gap(el)).toBe(0)
+})
+afterEach(() => {
+	stop()
+	scroll.state.atEnd = undefined
+	Object.assign(globalThis, saved)
+})
+
+function followsOutput() {
+	el.frame()
+	expect(scroll.gap(el)).toBe(0)
+	el.append(300)
+	el.frame()
+	expect(scroll.gap(el)).toBe(0)
+}
+
+test('the message box shrinks, then a message appears: still at the bottom', () => {
+	el.view += 40
+	el.layout()
+	el.append(97)
+	followsOutput()
+})
+
+test('the message box shrinks, then a short row appears: no leftover gap', () => {
+	el.view += 40
+	el.layout()
+	el.append(40)
+	followsOutput()
+})
+
+test('the keyboard closes, then a message appears: still at the bottom', () => {
+	el.view += 396
+	el.layout()
+	el.append(97)
+	followsOutput()
+})
+
+test('the keyboard closes, then much output appears: still at the bottom', () => {
+	el.view += 396
+	el.layout()
+	el.append(700)
+	followsOutput()
+})
+
+test('a live card shrinks, then more cards appear: still at the bottom', () => {
+	el.heights[29] = 30
+	el.layout()
+	el.append(400)
+	followsOutput()
+})
+
+test('a card shrinks and grows back within a frame: still at the bottom', () => {
+	el.heights[29] = 20
+	el.layout()
+	el.heights[29] = 80
+	followsOutput()
+})
+
+test('the reader scrolls up while output arrives: the view stays there', () => {
+	el.dispatchEvent(new Event('touchmove'))
+	el.scrollTop -= 200
+	let top = el.scrollTop
+	el.append(100)
+	el.frame()
+	el.append(300)
+	el.frame()
+	expect(el.scrollTop).toBe(top)
+})

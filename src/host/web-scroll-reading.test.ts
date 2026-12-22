@@ -69,6 +69,7 @@ for (let anchoring of [true, false])
 				await b.evaluate(`(async () => {
 				let t = document.querySelector('.Transcript');
 				window.reading = [...t.querySelectorAll('td span')].find(e => e.textContent === 'Row 25');
+				t.dispatchEvent(new WheelEvent('wheel', {deltaY: -1}));
 				t.scrollTop += reading.getBoundingClientRect().top - t.getBoundingClientRect().top - t.clientHeight / 2;
 				await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 				window.readingTop = reading.getBoundingClientRect().top;
