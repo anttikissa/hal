@@ -364,6 +364,23 @@ test('overlapping searches iterate SQLite candidates independently', () => {
 	db.close()
 })
 
+test('recent tabs leave out scripted runs, which a query still finds', async () => {
+	let mine = sessions.create({ cwd: '/example', model: 'example/model', name: 'My project' })
+	let kept = sessions.create({ cwd: '/example', model: 'example/model', name: 'Kept run', interactive: false })
+	let batch = sessions.create({
+		cwd: '/example',
+		model: 'example/model',
+		name: 'Batch run',
+		interactive: false,
+		autoclose: true,
+	})
+	let ready = caughtUp()
+	find.init()
+	await ready
+	expect((await find.top('')).map((r) => r.sessionId).sort()).toEqual([mine.id, kept.id].sort())
+	expect((await find.top('batch')).map((r) => r.sessionId)).toEqual([batch.id])
+}, 10000)
+
 test('recency boosts recent tabs over stale titles without letting chatter beat authorship', async () => {
 	let ago = (ms: number) => new Date(Date.now() - ms).toISOString()
 	let day = 86_400_000

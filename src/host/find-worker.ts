@@ -237,9 +237,12 @@ async function search(c: Search): Promise<void> {
 			let m = findIndex.state.meta.get(id)
 			return m ? Math.max(0, now - active(m)) : 0
 		}
-		// No query: the tabs active last (task 6m).
+		// No query: the tabs active last (task 6m), without scripted runs
+		// (hal -p): one batch job would push every real tab off the list.
 		if (!c.query.trim()) {
-			let recent = [...findIndex.state.meta.values()].map((m) => ({ m, at: active(m) }))
+			let recent = [...findIndex.state.meta.values()]
+				.filter((m) => !(m.interactive === false && m.autoclose))
+				.map((m) => ({ m, at: active(m) }))
 			recent.sort((a, b) => b.at - a.at)
 			send(
 				recent.slice(0, limit).map(({ m, at }) => ({
