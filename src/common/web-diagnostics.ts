@@ -24,6 +24,7 @@ export const diagnosticKinds = [
 	'touchstart',
 	'touchend',
 	'touchcancel',
+	'scroll',
 ] as const
 // Most entries in one report; the page drops the oldest beyond it.
 export const diagnosticLimit = 128
@@ -105,6 +106,13 @@ export const diagnosticDetails = [
 	'submitted',
 	'refused',
 	'empty',
+	'edited',
+	'movement',
+	'mutation',
+	'restore',
+	'bottom',
+	'first',
+	'start',
 ] as const
 export type DiagnosticKind = (typeof diagnosticKinds)[number]
 export type DiagnosticDetail = (typeof diagnosticDetails)[number]
@@ -120,6 +128,9 @@ export type Breadcrumb = {
 	x?: number
 	y?: number
 	target?: string
+	following?: boolean
+	gap?: number
+	viewportHeight?: number
 }
 // heap: the page's JS heap in MiB (Chrome only, coarse: web/memory.ts).
 export const diagnosticNumbers = [
@@ -140,6 +151,7 @@ export const diagnosticNumbers = [
 ] as const
 export const diagnosticBooleans = [
 	'live',
+	'following',
 	'modal',
 	'form',
 	'connected',

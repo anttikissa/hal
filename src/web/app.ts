@@ -471,7 +471,10 @@ function send(delivery: Delivery = 'steer'): void {
 	// An edit's text is not the draft: the draft stays.
 	if (c?.type === 'submit') drafts.submit(c.sessionId, c.text!, st.view.editing ? { ...c, aside: true } : c)
 	else if (c) connection.send(c)
-	diagnostics.record('outcome', c?.type === 'submit' ? 'submitted' : c ? 'command' : keep ? 'refused' : 'empty')
+	diagnostics.record(
+		'outcome',
+		c?.type === 'submit' ? (st.view.editing ? 'edited' : 'submitted') : c ? 'command' : keep ? 'refused' : 'empty',
+	)
 	if (!keep) {
 		editPrompt.finish(st.view.editing, st.text)
 		// A recalled entry or an edit was sent: the user's own text comes back.

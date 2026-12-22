@@ -18,6 +18,13 @@ const report = () => ({
 	entries: [{ at: Date.now(), kind: 'error', detail: 'TypeError', line: 4, column: 12 }],
 })
 
+test('scroll transitions keep the mode at the event even when the report follows again', () => {
+	let event = { at: 1, kind: 'scroll', detail: 'mutation', following: false, gap: 97, viewportHeight: 793 } as const
+	let input = { ...report(), context: { following: true }, entries: [event] }
+	expect(webDiagnostics.clean(input)).toEqual(input)
+	expect(webDiagnostics.clean({ ...input, entries: [{ ...event, following: 'private' }] })).toBeUndefined()
+})
+
 test('browser diagnostics enforce auth/origin, filter private data and rotate bounded owner-only logs', async () => {
 	let saved = paths.state.home,
 		port = web.port

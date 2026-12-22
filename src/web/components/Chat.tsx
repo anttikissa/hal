@@ -118,7 +118,7 @@ function redraw(before: Snap, set: (s: Snap) => void): void {
 		return set(next)
 	set(next)
 	flush()
-	if (next.pending.length > before.pending.length) scroll.bottom()
+	if (next.pending.length > before.pending.length) scroll.bottom(false, 'send')
 }
 
 // The linked block's card came: scroll to it once (the redraw that

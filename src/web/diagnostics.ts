@@ -44,11 +44,17 @@ function record(
 	column?: number,
 ): Breadcrumb | undefined {
 	if (!read) return
+	let context = kind === 'event' ? undefined : read()
 	let e: Breadcrumb = {
 		at: Date.now(),
 		kind,
 		detail: diagnosticDetails.includes(detail as any) ? (detail as Breadcrumb['detail']) : 'other',
-		tab: kind === 'event' ? undefined : read().tab,
+		tab: context?.tab,
+	}
+	if (context && (kind === 'scroll' || kind === 'visibility' || kind === 'send' || kind === 'outcome')) {
+		e.following = context.following
+		e.gap = context.scrollTop
+		e.viewportHeight = context.viewportHeight
 	}
 	if (Number.isFinite(line) && line! >= 0) e.line = line
 	if (Number.isFinite(column) && column! >= 0) e.column = column

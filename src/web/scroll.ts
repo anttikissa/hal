@@ -1,6 +1,9 @@
 /// <reference lib="dom" />
 // Follow the live end until the reader leaves it. In normal document flow,
 // output below a reader cannot displace the text above it.
+import type { DiagnosticDetail } from '../common/web-diagnostics.ts'
+import { diagnostics } from './diagnostics.ts'
+
 type Box = Pick<HTMLElement, 'scrollTop' | 'clientHeight' | 'scrollHeight'>
 type Place = { key: string | undefined; offset: number; fallback: number }
 type Following = { following: number }
@@ -17,24 +20,35 @@ function measure(el: HTMLElement) {
 	let row = 'reading' in position ? seen(el) : undefined
 	anchor = row && { row, y: row.getBoundingClientRect().top - el.getBoundingClientRect().top }
 }
-function navigated(el = scroll.state.el) {
+function following() {
+	return 'following' in position
+}
+function setPosition(next: Position, cause: DiagnosticDetail) {
+	let was = following()
+	position = next
+	if (was !== following() && diagnostics.enabled()) {
+		diagnostics.record('scroll', cause)
+		diagnostics.report()
+	}
+}
+function navigated(el = scroll.state.el, cause: DiagnosticDetail = 'link') {
 	if (!el) return
 	let distance = gap(el)
-	position = distance <= 50 && scroll.state.atEnd?.() ? { following: distance } : { reading: true }
+	setPosition(distance <= 50 && scroll.state.atEnd?.() ? { following: distance } : { reading: true }, cause)
 	measure(el)
 }
-function moved(el: HTMLElement) {
+function moved(el: HTMLElement, cause: DiagnosticDetail = 'movement') {
 	let end = el.scrollHeight - el.clientHeight
 	let top = el.scrollTop
 	let towardBottom = 'following' in position && position.following === 0 && top > lastTop
-	if (!towardBottom && end === lastEnd && top !== lastTop && top >= 0 && top <= end + 1) return navigated(el)
+	if (!towardBottom && end === lastEnd && top !== lastTop && top >= 0 && top <= end + 1) return navigated(el, cause)
 	measure(el)
 }
 function gap(el: Box) {
 	return Math.max(0, el.scrollHeight - el.clientHeight - el.scrollTop)
 }
-function bottom(smooth = false) {
-	position = { following: 0 }
+function bottom(smooth = false, cause: DiagnosticDetail = 'bottom') {
+	setPosition({ following: 0 }, cause)
 	follow(smooth)
 }
 function follow(smooth = false) {
@@ -75,7 +89,7 @@ function land(jump: () => void) {
 	})
 }
 function reading() {
-	position = { reading: true }
+	setPosition({ reading: true }, 'first')
 }
 function atTop() {
 	let el = scroll.state.el
@@ -146,7 +160,8 @@ function init(el: HTMLElement, slide: () => void) {
 	scroll.state.el = el
 	let rows = el.querySelector(':scope > .rows')!
 	let commits = new MutationObserver(() => {
-		if ('following' in position && el.scrollTop < lastTop && el.scrollHeight - el.clientHeight >= lastEnd) navigated(el)
+		if ('following' in position && el.scrollTop < lastTop && el.scrollHeight - el.clientHeight >= lastEnd)
+			navigated(el, 'mutation')
 		follow()
 	})
 	commits.observe(rows, { childList: true, subtree: true, characterData: true })
@@ -205,7 +220,7 @@ function init(el: HTMLElement, slide: () => void) {
 	el.addEventListener('wheel', release, { passive: true })
 	el.addEventListener('touchmove', touch, { passive: true })
 	el.addEventListener('scroll', scrolled, { passive: true })
-	bottom()
+	bottom(false, 'start')
 	return () => {
 		clearTimeout(timer)
 		el.removeEventListener('touchend', lift)
@@ -228,7 +243,7 @@ function savedReading(id: string) {
 function save(id: string) {
 	let el = scroll.state.el
 	if (!el) return
-	moved(el)
+	moved(el, 'save')
 	if ('following' in position) {
 		if (position.following) scroll.state.places.set(id, position)
 		else scroll.state.places.delete(id)
@@ -247,10 +262,10 @@ function restore(id: string) {
 	if (!el) return
 	;(el.firstElementChild as HTMLElement).style.marginTop = ''
 	if (!place || 'following' in place) {
-		position = place ?? { following: 0 }
+		setPosition(place ?? { following: 0 }, 'restore')
 		return follow()
 	}
-	reading()
+	setPosition({ reading: true }, 'restore')
 	let row = place.key && el.querySelector<HTMLElement>(`[data-scroll-key="${CSS.escape(place.key)}"]`)
 	if (row) el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top - place.offset
 	else el.scrollTop = place.fallback
@@ -270,6 +285,7 @@ export const scroll = {
 		places: new Map<string, Place | Following>(),
 	},
 	gap,
+	following,
 	headroom,
 	reserve,
 	bottom,

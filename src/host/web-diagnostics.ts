@@ -54,7 +54,9 @@ function clean(v: unknown): BrowserReport | undefined {
 		// A page newer than this host may know labels it does not: skip them.
 		if (!diagnosticKinds.includes(e.kind) || !diagnosticDetails.includes(e.detail)) continue
 		let entry = { at: e.at, kind: e.kind, detail: e.detail } as BrowserReport['entries'][number]
-		for (let key of ['line', 'column', 'ms', 'bytes', 'tab', 'x', 'y'] as const) {
+		if (e.following !== undefined && typeof e.following !== 'boolean') return
+		if (e.following !== undefined) entry.following = e.following
+		for (let key of ['line', 'column', 'ms', 'bytes', 'tab', 'x', 'y', 'gap', 'viewportHeight'] as const) {
 			if (e[key] !== undefined && !number(e[key])) return
 			if (e[key] !== undefined) entry[key] = e[key]
 		}

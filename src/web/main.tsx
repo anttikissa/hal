@@ -48,6 +48,7 @@ if (typeof document !== 'undefined') {
 				cached: st.cached.size,
 				items: t?.items.length ?? 0,
 				live: !!t?.live,
+				following: scroll.following(),
 				modal: !!st.view.modal,
 				form: !!st.view.form,
 				connected: connection.connected(),
