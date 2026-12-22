@@ -365,6 +365,7 @@ browserTest(
 			document.addEventListener('selectionchange', () => { if (getSelection().isCollapsed) events.push('collapsed; focus ' + (document.activeElement?.tagName)) })
 			document.activeElement?.blur?.()
 			t.scrollTop = 0
+			t.firstChild.append(document.createTextNode(''))
 			window.first = t.querySelector('.Card')
 			window.firstTop = first.getBoundingClientRect().top
 			getSelection().selectAllChildren(document.body)

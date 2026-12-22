@@ -79,7 +79,7 @@ function reading() {
 }
 function atTop() {
 	let el = scroll.state.el
-	return !!el && el.scrollTop < scroll.nearTop
+	return !!el && el.scrollTop - headroom(el) < scroll.nearTop
 }
 function quiet(change: () => void): void {
 	scroll.state.quiet = true
@@ -97,9 +97,27 @@ function seen(el: HTMLElement) {
 		(r) => r.getBoundingClientRect().bottom > top,
 	)
 }
-// Rows change above the reader: the row in view keeps its exact place,
-// measured. The write holds scrolling for a frame, since iOS momentum
-// outlives scrollTop writes.
+function headroom(el: HTMLElement) {
+	return parseFloat((el.firstElementChild as HTMLElement).style.marginTop) || 0
+}
+function reserve(el: HTMLElement, remaining: number) {
+	if (scroll.state.moving?.()) return
+	let pixels = Math.min(remaining * 20, el.clientHeight * 8)
+	let shift = pixels - headroom(el)
+	if (!shift) return
+	let rows = el.firstElementChild as HTMLElement
+	let top = el.scrollTop
+	rows.style.marginTop = `${pixels}px`
+	el.scrollTop = top + shift
+	measure(el)
+}
+function compensate(el: HTMLElement, shift: number) {
+	if (!shift) return
+	if (scroll.state.moving?.()) {
+		let rows = el.firstElementChild as HTMLElement
+		rows.style.marginTop = `${headroom(el) - shift}px`
+	} else el.scrollTop += shift
+}
 function keep(change: () => void) {
 	let el = scroll.state.el,
 		row = el && seen(el)
@@ -107,22 +125,19 @@ function keep(change: () => void) {
 	let y = row.getBoundingClientRect().top
 	quiet(change)
 	let shift = row.isConnected ? row.getBoundingClientRect().top - y : 0
-	if (!shift) return
-	el.style.overflow = 'hidden'
-	el.scrollTop += shift
+	compensate(el, shift)
 	measure(el)
-	requestAnimationFrame(() => (el.style.overflow = ''))
 }
 function prepend(change: () => void) {
 	let el = scroll.state.el,
 		row = el?.querySelector('.rows > [data-scroll-key]')
-	if (!el || !row || 'following' in position || (el.scrollTop > 0 && CSS.supports('overflow-anchor', 'auto')))
-		return quiet(change)
+	if (!el || !row || 'following' in position) return quiet(change)
 	let y = row.getBoundingClientRect().top
 	quiet(change)
 	if (row.isConnected) {
 		let shift = row.getBoundingClientRect().top - y
-		if (shift) el.scrollTop += shift
+		compensate(el, shift)
+		measure(el)
 	}
 }
 // `slide`: the transcript's window may move; called as the view moves,
@@ -130,7 +145,10 @@ function prepend(change: () => void) {
 function init(el: HTMLElement, slide: () => void) {
 	scroll.state.el = el
 	let rows = el.querySelector(':scope > .rows')!
-	let commits = new MutationObserver(() => follow())
+	let commits = new MutationObserver(() => {
+		if ('following' in position && el.scrollTop < lastTop && el.scrollHeight - el.clientHeight >= lastEnd) navigated(el)
+		follow()
+	})
 	commits.observe(rows, { childList: true, subtree: true, characterData: true })
 	// iOS keeps the scroll position past the end when the view grows (the
 	// keyboard closes): blank space stays under the last line until a
@@ -142,13 +160,9 @@ function init(el: HTMLElement, slide: () => void) {
 		}
 		if ('following' in position) return follow()
 		let shift = anchor?.row.isConnected
-			? anchor.row.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.y
+			? anchor.row.getBoundingClientRect().top - el.getBoundingClientRect().top - anchor.y + (el.scrollTop - lastTop)
 			: 0
-		if (shift) {
-			el.style.overflow = 'hidden'
-			el.scrollTop += shift
-			requestAnimationFrame(() => (el.style.overflow = ''))
-		}
+		compensate(el, shift)
 		measure(el)
 	}
 	let observer = new ResizeObserver(resized)
@@ -231,6 +245,7 @@ function restore(id: string) {
 	let el = scroll.state.el,
 		place = scroll.state.places.get(id)
 	if (!el) return
+	;(el.firstElementChild as HTMLElement).style.marginTop = ''
 	if (!place || 'following' in place) {
 		position = place ?? { following: 0 }
 		return follow()
@@ -255,6 +270,8 @@ export const scroll = {
 		places: new Map<string, Place | Following>(),
 	},
 	gap,
+	headroom,
+	reserve,
 	bottom,
 	follow,
 	near,

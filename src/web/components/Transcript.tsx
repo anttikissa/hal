@@ -96,22 +96,18 @@ export function Transcript(props: {
 			let key = all()[i]?.key
 			if (key !== undefined && starts().get(id()) !== key) setStarts(new Map(starts()).set(id(), key))
 		})
-	// The window slides as the reader nears either end of it. Heights are
-	// never estimated: the row in view keeps its exact place, measured
-	// (scroll.keep). That measured write stops iOS momentum, so while the
-	// view moves it slides only within 2 screens of the window's edge,
-	// where the fling would hit the last mounted row.
+	const buffer = 120
 	// Only the reader turns it back, so two slides never undo each other.
 	let prior = { up: false, top: NaN }
 	let slide = () => {
 		if (props.target && !props.target.shown) return
-		let i = start(),
-			top = el.scrollTop,
-			ahead = Math.min(el.clientHeight * 8, el.scrollHeight / 4),
+		let i = start()
+		scroll.reserve(el, i)
+		let room = scroll.headroom(el),
+			top = el.scrollTop - room,
+			ahead = Math.min(el.clientHeight * 8, (el.scrollHeight - room) / 4),
 			up = top < ahead
 		if (up && i <= page) app.older()
-		let edge = 2 * el.clientHeight
-		if (scroll.state.moving?.() && top > edge && scroll.gap(el) > edge) return
 		if (up !== prior.up && Math.abs(top - prior.top) < 1) return
 		let next = up ? Math.max(0, i - step) : Math.min(i + step, all().length - limit)
 		if (up ? next >= i : next <= i || scroll.gap(el) > ahead || cut(next) > top - ahead) return
@@ -119,7 +115,7 @@ export function Transcript(props: {
 			setStart(next)
 			flush()
 		})
-		prior = { up, top: el.scrollTop }
+		prior = { up, top: el.scrollTop - scroll.headroom(el) }
 		requestAnimationFrame(slide)
 	}
 	// Pixels the rows above row `next` take; sliding down past them must
@@ -294,6 +290,17 @@ export function Transcript(props: {
 			}),
 	)
 	let shown = createMemo(() => all().slice(start(), start() + limit))
+	let fill = () => {
+		if (!el.isConnected || scroll.state.moving?.() || (props.target && !props.target.shown)) return
+		let i = start(),
+			count = all().length - i
+		if (!i || count >= buffer) return
+		scroll.keep(() => {
+			setStart(Math.max(0, i - Math.min(step, buffer - count)))
+			flush()
+		})
+		scroll.reserve(el, start())
+	}
 	// Pin the first shown row once the tab has rows.
 	createEffect(
 		() => (all().length && !starts().has(id()) ? start() : -1),
@@ -324,6 +331,7 @@ export function Transcript(props: {
 		frame ||= requestAnimationFrame(() => {
 			frame = 0
 			check()
+			if (shown().length < buffer && start()) requestAnimationFrame(fill)
 		})
 	})
 	let open = (row: Row) => (row.item.type === 'question' && shared.formId === row.item.id ? row.item : undefined)

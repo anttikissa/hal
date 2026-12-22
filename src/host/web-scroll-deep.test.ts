@@ -34,12 +34,11 @@ browserTest(
 				deviceScaleFactor: 1,
 				mobile: true,
 			})
-			await b.call('Page.addScriptToEvaluateOnNewDocument', {
-				source: `{ let s = CSS.supports.bind(CSS); CSS.supports = (...a) => a[0] === 'overflow-anchor' ? false : s(...a); addEventListener('DOMContentLoaded', () => { let st = document.createElement('style'); st.textContent = '* { overflow-anchor: none !important }'; document.head.append(st) }) }`,
-			})
 			await b.call('Network.setCookie', { ...(await cookieParts()), url: base() })
 			await b.call('Page.navigate', { url: `${base()}/${id}` })
 			await b.waitFor(`document.querySelector('main')?.innerText.includes('reply 149')`)
+			await b.waitFor(`document.querySelectorAll('.rows > [data-scroll-key]').length === 120`)
+			expect(await b.evaluate(`getComputedStyle(document.querySelector('.Transcript')).overflowAnchor`)).toBe('none')
 			let before = await b.evaluate(`(async () => {
 				let main = document.querySelector('.Transcript'); main.scrollTop -= 300;
 				await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -57,6 +56,28 @@ browserTest(
 				let at = readingPlace(); delete visualViewport.height; visualViewport.dispatchEvent(new Event('resize')); return at;
 			})()`)
 			expect(after).toEqual(before)
+			let stops = await b.evaluate(`(async () => {
+				let el = document.querySelector('.Transcript'), rows = el.firstElementChild
+				let first = rows.querySelector('[data-scroll-key]'), writes = [], top = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')
+				let errors = []
+				Object.defineProperty(el, 'scrollTop', { ...top, set(value) { writes.push(value); top.set.call(this, value) } })
+				el.dispatchEvent(new Event('touchmove'))
+				let frame = () => new Promise(r => requestAnimationFrame(r))
+				for (let i=0; i<120 && first === rows.querySelector('[data-scroll-key]'); i++) {
+					let row = [...rows.children].find(r=>r.getBoundingClientRect().bottom > el.getBoundingClientRect().top)
+					let y = row.getBoundingClientRect().top
+					top.set.call(el, el.scrollTop-160)
+					await frame()
+					let delta = row.getBoundingClientRect().top-y
+					if (delta !== 160 || getComputedStyle(el).overflowY === 'hidden') errors.push(delta)
+				}
+				let advanced = first !== rows.querySelector('[data-scroll-key]')
+				delete el.scrollTop
+				el.dispatchEvent(new Event('touchend'))
+				el.dispatchEvent(new Event('scrollend'))
+				return { advanced, writes, errors }
+			})()`)
+			expect(stops).toEqual({ advanced: true, writes: [], errors: [] })
 			let walk = (dir: number) =>
 				b.evaluate(`(async () => {
 				let main = document.querySelector('.Transcript'), frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
