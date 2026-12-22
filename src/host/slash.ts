@@ -17,6 +17,7 @@ import { liveFiles } from './live-file.ts'
 import { models as modelList } from './models.ts'
 import { prompts } from './prompts.ts'
 import { queueEdits } from './queue-edits.ts'
+import { recentModels } from './recent-models.ts'
 import { sessions } from './sessions.ts'
 import { status } from './status.ts'
 import { host } from './host.ts'
@@ -293,6 +294,7 @@ async function listing(id: string): Promise<Event & { type: 'models' }> {
 		capabilities,
 		unavailable,
 		items,
+		recent: recentModels.list(items.filter((model) => !unavailable?.[model])),
 		names: modelList.names(items),
 	}
 }

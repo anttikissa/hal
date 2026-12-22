@@ -194,7 +194,31 @@ function selection(st: ModalState, previous?: number): ModalState {
 	return { ...st, title, ...(values && { values }), hint: `${hint} · esc: close` }
 }
 
-function receive(event: Event & { type: 'models' }, previous?: ModalState) {
+function receive(event: Event & { type: 'models' }, previous?: ModalState): ModalState {
+	let st = received(event, previous)
+	return { ...st, tree: { ...st.tree!, recent: recent(event) } }
+}
+
+// The buttons: each model's short name, with its provider when two share
+// one.
+function recent(event: Event & { type: 'models' }): { id: string; name: string }[] {
+	let list = (event.recent ?? [])
+		.filter((id) => !event.question || !id.startsWith('hal/'))
+		.map((id) => ({ id, name: titles.shortName(id, event.names?.[id] ?? id) }))
+	return list.map(({ id, name }) => ({
+		id,
+		name: list.some((r) => r.id !== id && r.name === name) ? `${name} (${id.slice(0, id.indexOf('/'))})` : name,
+	}))
+}
+
+// Selects model `id`, its categories open.
+function reveal(st: ModalState, id: string, ids: string[], names: Record<string, string> = {}): ModalState {
+	let t = st.tree!
+	let open = [...t.open, ...modelTree.ancestors(modelTree.tree(ids, t.current, t.unavailable), id)]
+	return picker.refilter({ ...st, tree: { ...t, open } }, ids, names, id)
+}
+
+function received(event: Event & { type: 'models' }, previous?: ModalState): ModalState {
 	if (event.refresh && previous?.tree)
 		return picker.refresh(
 			{ ...previous, tree: { ...previous.tree, unavailable: event.unavailable } },
@@ -393,6 +417,7 @@ function canAdjust(st: ModalState, direction: 'left' | 'right'): boolean {
 }
 export const picker = {
 	receive,
+	reveal,
 	rank,
 	refilter,
 	selection,

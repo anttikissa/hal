@@ -12,6 +12,7 @@ import { backfill, type Backfill } from '../common/backfill.ts'
 import { connection, type LinkState } from '../common/connection.ts'
 import { drafts, type Sending } from '../common/drafts.ts'
 import { forms, type FormAction, type Key } from '../common/forms.ts'
+import { picker } from '../common/picker.ts'
 import type { Delivery, Event, Tab } from '../common/protocol.ts'
 import { transcript, type Transcript } from '../common/transcript.ts'
 import { recall } from '../common/recall.ts'
@@ -441,6 +442,13 @@ function modalPick(index: number): void {
 	app.state.view = tap.state
 	app.modalKey(tap.key)
 }
+// A tap on a recent model's button: picks it like its row in the list.
+function modalRecent(id: string): void {
+	let st = app.state.view
+	if (!st.modal?.tree) return
+	app.state.view = { ...st, modal: picker.reveal(st.modal, id, st.models ?? [], st.names) }
+	app.modalKey({ key: 'enter' })
+}
 // Sends what the box holds (Enter, or the Send button) as `delivery`
 // says (task csn); a command runs at once.
 function send(delivery: Delivery = 'steer'): void {
@@ -598,6 +606,7 @@ export const app = {
 	sendForm,
 	modalKey,
 	modalPick,
+	modalRecent,
 	search: (text: string, edit = false): void => {
 		if (app.state.view.modal?.find) find.input(text)
 		else app.setView(view.search(app.state.view, text, edit))

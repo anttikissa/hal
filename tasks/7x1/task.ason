@@ -1,0 +1,8 @@
+{
+	title: 'Recent models as buttons in the web picker',
+	spec: `The web model picker shows up to six buttons between the search field and the list: the models the user works with, best first, each by its short name (task r7r; the provider follows when two share a name), ✓ on the current one. A tap picks the model as its row in the list would, with the same effort draft, and closes the picker. The buttons are 44px tall, wrap 8px apart and hide while a search is typed. The terminal has none: there the user types (user decision, 2026-12-22).
+
+state/recent-models.ason (src/host/recent-models.ts) keeps, per model line, the last used model and the local days the human prompted it; commands, other sessions and models do not count. A line is the id without version numbers, so a new version replaces its predecessor's button and keeps its rank at first use. Rank is the sum over days of a weight that halves each week: days count, prompts do not. A line needs two days of use within 30 days, so a one-day trial never shows and a weekly model stays. Unavailable and unlisted models are left out.`,
+	status: 'done',
+	needs: ['r7r', 'zg']
+}

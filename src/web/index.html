@@ -2884,6 +2884,20 @@
 			.Picker .invalid {
 				color: var(--warning-fg);
 			}
+			.Picker .recent {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 8px;
+				flex: none;
+				margin: 0.25lh 0 0.5lh;
+			}
+			.Picker .recent button {
+				min-height: 44px;
+				padding: 0 1.25ch;
+			}
+			.Picker .recent button[aria-current] {
+				color: var(--title-fg);
+			}
 			.Picker .effort-controls {
 				display: flex;
 				gap: 1ch;

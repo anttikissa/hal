@@ -367,6 +367,7 @@ export type Event =
 	// follower when /model runs alone. `names`: display names models.dev
 	// gives some of them, which the search matches too. `refresh`: lists
 	// arrived later; update a picker that is open, never open one.
+	// `recent`: the models the user works with, for the web's buttons.
 	| {
 			type: 'models'
 			sessionId: string
@@ -376,6 +377,7 @@ export type Event =
 			effort?: string
 			capabilities?: Record<string, EffortCapability>
 			items: string[]
+			recent?: string[]
 			names?: Record<string, string>
 			refresh?: true
 	  }

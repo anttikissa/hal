@@ -35,6 +35,8 @@ export type FlaggedCall = { block: string; href?: string; title: string; ms: num
 export type TreeRow = { reason?: string; id?: string; path?: string; parent?: string; default?: string; open?: boolean }
 export type Tree = {
 	rows: TreeRow[]
+	/** The web's buttons for the models the user works with. */
+	recent?: { id: string; name: string }[]
 	question?: string
 	unavailable?: Record<string, string>
 	open: string[]

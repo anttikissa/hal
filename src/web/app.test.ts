@@ -145,6 +145,16 @@ test('Ctrl-M asks for models; the picker takes the keys and a click picks', () =
 	expect(app.state.view.modal).toBeUndefined()
 })
 
+test('a recent model button picks a model whose category is closed', () => {
+	app.onEvent(snapshot({ type: 'idle' }))
+	let items = ['fake/m', 'openai/gpt-6-sol', 'openai/gpt-5.5', 'openai/gpt-5.2']
+	app.onEvent({ type: 'models', sessionId, current: 'fake/m', items, recent: ['openai/gpt-5.2'] })
+	expect(app.state.view.modal!.tree!.rows.some((r) => r.id === 'openai/gpt-5.2')).toBe(false)
+	app.modalRecent('openai/gpt-5.2')
+	expect(fx.sent.at(-1)).toMatchObject({ type: 'submit', text: '/model openai/gpt-5.2' })
+	expect(app.state.view.modal).toBeUndefined()
+})
+
 test('settings arrows adjust values but leave inline editing native', () => {
 	app.onEvent(snapshot({ type: 'idle' }))
 	app.onEvent({ type: 'settings', sessionId, values: { subagentSlots: '3' }, stored: {} })

@@ -194,6 +194,24 @@ export function Picker(props: { modal: ModalState | undefined }) {
 			</Show>
 			<Show when={!props.modal?.find && props.modal?.question}>{(q) => <p class="question">{q()}</p>}</Show>
 			<Show when={!props.modal?.find && props.modal?.form}>{field()}</Show>
+			<Show when={!props.modal?.query && !!props.modal?.tree?.recent?.length && props.modal.tree}>
+				{(t) => (
+					<div class="recent" role="group" aria-label="Recent models">
+						<For each={t().recent}>
+							{(r) => (
+								<button
+									type="button"
+									aria-current={r.id === t().current ? 'true' : undefined}
+									onClick={() => app.modalRecent(r.id)}
+								>
+									{r.id === t().current ? '✓ ' : ''}
+									{r.name}
+								</button>
+							)}
+						</For>
+					</div>
+				)}
+			</Show>
 			<Show when={props.modal?.find?.failed && props.modal.find}>
 				{(f) => (
 					<div class="blocks-hint refused" role="alert">

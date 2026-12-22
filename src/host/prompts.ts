@@ -44,6 +44,8 @@ import { tabs } from './tabs.ts'
 import { queueEdits } from './queue-edits.ts'
 import { turns } from './turns.ts'
 import { projectContext } from './project-context.ts'
+import { recentModels } from './recent-models.ts'
+import { sessions } from './sessions.ts'
 import { approval } from './approval.ts'
 import { saveSecret } from './tools/save_secret.ts'
 
@@ -75,14 +77,10 @@ function submit(
 ): string | undefined {
 	let call = commands.parse(text)
 	// A command (/model, /pause) is not a prompt: the tab stays the parent's.
-	if (
-		!call &&
-		delivery !== 'queue' &&
-		sender?.interactive !== false &&
-		sender?.from === undefined &&
-		sender?.origin !== 'model'
-	)
-		autoclose.promote(id)
+	if (!call && sender?.interactive !== false && sender?.from === undefined && sender?.origin !== 'model') {
+		if (delivery !== 'queue') autoclose.promote(id)
+		recentModels.used(sessions.open(id).model)
+	}
 	if (call) return slash.command(id, text, call, command, sender?.from, undefined, sender?.origin, sender)
 	text = literal.strip(text)
 	let state = status.stateOf(id)
