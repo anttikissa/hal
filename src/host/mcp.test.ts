@@ -79,7 +79,7 @@ beforeAll(() => {
 	writeFileSync(
 		`${home}/mcp.ason`,
 		`{ mcpServers: {
-			fake: { command: '${process.execPath}', args: ['${home}/fake.js'], timeout: 0.5 },
+			fake: { command: '${process.execPath}', args: ['${home}/fake.js'], cwd: '${home}', timeout: 0.5 },
 			web: { url: 'http://127.0.0.1:${server.port}/mcp', headers: { Authorization: '\${HAL_MCP_TEST_TOKEN}' } },
 			off: { command: 'false', enabled: false },
 		} }`,

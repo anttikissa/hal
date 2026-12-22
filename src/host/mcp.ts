@@ -96,7 +96,8 @@ async function start(name: string, s: Server, config: ServerConfig): Promise<Pee
 		args: config.args && [...config.args].map(String),
 		env: mcp.expand(name, config.env),
 		headers: mcp.expand(name, config.headers),
-		cwd: config.cwd && paths.expand(config.cwd),
+		// Not Hal's own directory: npx reads a package.json it finds there.
+		cwd: config.cwd ? paths.expand(config.cwd) : paths.userHome(),
 		...(config.url &&
 			mcpOauth.store()[name]?.url === config.url && {
 				authorize: (stale: boolean) => mcpOauth.token(name, config.url!, stale),
