@@ -95,8 +95,8 @@ function mapEffort(model: string, effort?: string): { effort?: Options['effort']
 	}
 }
 
-function classifyError(text: string, retryAt?: number): { status?: number; retryAt?: number } {
-	if (retryAt || /\b429\b|rate[ _-]?limit|usage limit|hit your limit|quota exceeded/i.test(text))
+function classifyError(text: string, retryAt?: number, status?: unknown): { status?: number; retryAt?: number } {
+	if (retryAt || status === 429 || /\b429\b|rate[ _-]?limit|usage limit|hit your limit|quota exceeded/i.test(text))
 		return { status: 429, retryAt }
 	if (
 		/\b401\b|not logged in|please run \/login|authentication_error|invalid[_ ]grant|unauthorized|oauth token|expired/i.test(
@@ -410,7 +410,7 @@ async function runRound(agent: Agent, send: (chunk: string) => void, signal?: Ab
 					closeAgent(agent)
 					return sendErr(
 						message,
-						classifyError(message, rejectedUntil),
+						classifyError(message, rejectedUntil, (msg as { api_error_status?: unknown }).api_error_status),
 						tail ? `${JSON.stringify(msg)}\n${tail}` : JSON.stringify(msg),
 					)
 				}

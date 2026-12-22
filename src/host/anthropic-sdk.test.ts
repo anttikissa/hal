@@ -117,6 +117,31 @@ describe('anthropic-sdk transport', () => {
 		}
 	})
 
+	test("a 5-hour limit reply limits the account by its status, whatever the message's wording", async () => {
+		addSdkAccount('personal')
+		let load = anthropicSdk.loadSdk
+		anthropicSdk.loadSdk = async () =>
+			({
+				async *query() {
+					yield {
+						type: 'result',
+						is_error: true,
+						api_error_status: 429,
+						api_error: 'usage_limit_reached',
+						result: "You've hit your 5-hour limit · resets 5:40am (UTC) · out of usage credits",
+					}
+				},
+			}) as any
+		try {
+			let messages: Message[] = [{ role: 'user', blocks: [{ type: 'text', text: 'Hello' }] }]
+			let events = await collect(provider.stream('anthropic/claude-opus-5-5', { messages }))
+			let error = events.find((e) => e.type === 'error')
+			expect(error).toMatchObject({ failure: 'limited', limited: { account: 'personal' } })
+		} finally {
+			anthropicSdk.loadSdk = load
+		}
+	})
+
 	test('streams parallel Hal tool calls, reuses the live process across rounds and turns, and re-seeds on history rewrite', async () => {
 		let seenBodies: any[] = []
 		let turn = 0

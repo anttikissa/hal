@@ -147,6 +147,9 @@ export type ErrorEvent = {
 	failure?: 'temporary' | 'limited' | 'auth'
 	// When to try again (epoch ms), if the provider said.
 	retryAt?: number
+	// The rate-limited account (email, else name) and when its limit lifts
+	// (epoch ms), when another account may take over at once.
+	limited?: { account: string; until: number }
 }
 
 // A stream ends with exactly one terminal event: done or error.

@@ -115,7 +115,18 @@ export type HistoryRecord = Numbered &
 		// The turn goes on after a pause, a failure or a host that went away.
 		| { type: 'continue'; reason?: string; ts: string }
 		// A provider answered with a limit; waiting is progress, not a crash.
-		| { type: 'rate_limit'; provider: string; model: string; until: string; text: string; ts: string }
+		// `account`: the limited account, when another takes over at once.
+		// `body`: the provider's complete reply, stored but not shown.
+		| {
+				type: 'rate_limit'
+				provider: string
+				model: string
+				account?: string
+				until: string
+				text: string
+				body?: string
+				ts: string
+		  }
 		// A durable question (tasks/w4/forms.md): the turn waits, blocked,
 		// with nothing in memory, until an answer re-runs whoever asked.
 		// `call`: the tool call it asks approval for (host/approval.ts).

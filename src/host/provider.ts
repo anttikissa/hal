@@ -309,10 +309,14 @@ function failed(p: Provider, modelId: string, account: string | undefined, e: Er
 			// A subscription's models share one quota, except a model with
 			// its own credits (Anthropic credits_required: Fable).
 			let own = /credits_required/.test(e.body ?? '') ? modelId : modelId.split('/')[0]!
-			limits.set(
-				limits.key(own, account),
-				reset ?? spentUntil(modelId.split('/')[0]!, account) ?? now + provider.accountLimitMs,
-			)
+			let kind = modelId.split('/')[0]!
+			let until = reset ?? spentUntil(kind, account) ?? now + provider.accountLimitMs
+			limits.set(limits.key(own, account), until)
+			let entry =
+				kind === 'openai' || kind === 'anthropic'
+					? auth.all(kind).list.find((a) => a.name === account)?.entry
+					: undefined
+			e.limited = { account: entry?.email ?? account, until }
 			e.retryAt = now
 		} else if (reset !== undefined) {
 			limits.set(limits.key(modelId), reset)

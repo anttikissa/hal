@@ -255,6 +255,9 @@ provider body, raw input, path. Store it with the session and show it
 where it happened. A failure is never reduced to a headline or dropped
 between layers. A failure the model can act on also goes to the model
 as a tool error, so the turn continues.
+<!-- TODO - to be reviewed by a human -82-oqb -->
+A rate limit Hal waits out or rotates past is not an error: show one
+short neutral line and keep the provider's reply in history (task 0h).
 
 Show everything relevant once: identifiers users act on, file paths,
 failures and complete output. Omit what nobody reads, such as tool call

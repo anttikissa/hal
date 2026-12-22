@@ -192,6 +192,31 @@ test("a rotation to another account retries at once and keeps the provider's rep
 	expect(kept.map((r: any) => r.text)).toEqual(['fake/m1: HTTP 400 from fake (a@x)\n{"detail":"model not supported"}'])
 })
 
+test('a rate-limited account leaves one short notice, no error, and the full reply in history', async () => {
+	let a = client()
+	let limited: StreamEvent = {
+		type: 'error',
+		message: "You've hit your 5-hour limit (a@x, pro)",
+		status: 429,
+		body: '{"type":"result","is_error":true}',
+		failure: 'limited',
+		retryAt: now,
+		limited: { account: 'a@x', until: now + 2 * 3600_000 },
+	}
+	let all: StreamEvent = { type: 'error', message: 'all accounts limited', failure: 'limited', retryAt: now + 3600_000 }
+	script = [[limited], [all], [limited], done]
+	let id = start(a)
+	await until(() => a.ends().length)
+	let records = history.readSync(id)
+	expect(records.some((r) => r.type === 'output' && r.error)).toBe(false)
+	let notes = records.filter((r) => r.type === 'rate_limit') as any[]
+	expect(notes.map((r) => r.text)).toEqual([
+		'Rate limited for 2h 0m: fake/m1 on a@x. Trying another account.',
+		'Rate limited for 1h 0m: fake/m1\nall accounts limited',
+	])
+	expect(notes[0].body).toContain('{"type":"result","is_error":true}')
+})
+
 test('switching model while blocked on a login tries the new model at once', async () => {
 	let a = client()
 	auth.changed = (signal) => new Promise<void>((r) => signal?.addEventListener('abort', () => r()))

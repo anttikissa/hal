@@ -95,7 +95,8 @@ async function waitOut(id: string, error: ErrorEvent, failures: number, outer: A
 }
 
 // What the model reads when a provider error cut its response off and
-// the host retries: status, kind and the complete error.
+// the host retries: status, kind and the complete error (a rate limit's
+// message only: the model can do nothing about it).
 function retryNotice(error: ErrorEvent): string {
 	let kind = [
 		error.status && !error.message.includes(`${error.status}`) && `HTTP ${error.status}`,
@@ -103,7 +104,7 @@ function retryNotice(error: ErrorEvent): string {
 	]
 		.filter(Boolean)
 		.join(', ')
-	let body = error.body && !error.message.includes(error.body) ? `\n${error.body}` : ''
+	let body = error.failure !== 'limited' && error.body && !error.message.includes(error.body) ? `\n${error.body}` : ''
 	return `Your response was cut off by an error${kind ? ` (${kind})` : ''}: ${error.message}${body}\nRetrying. Continue without repeating what you already wrote.`
 }
 
@@ -121,6 +122,39 @@ function keepFailure(id: string, text: string): void {
 	host.broadcast(id, { type: 'output', sessionId: id, text, error: true, ts: r.ts, n: r.n })
 }
 
+// Notes a rate limit in a short line, not as an error: Hal goes on by
+// itself. The provider's reply is stored beside it. A limit already noted
+// in this run of failures adds nothing: the status line shows each new
+// deadline.
+function noteLimit(id: string, model: string, error: ErrorEvent, at: number): void {
+	let name = turns.state.running.get(id)?.provider ?? model.split('/')[0]!
+	let { account, until } = error.limited ?? { account: undefined, until: at }
+	let records = history.readSync(id)
+	for (let i = records.length - 1; i >= 0; i--) {
+		let r = records[i]!
+		if (r.type !== 'rate_limit' && !(r.type === 'output' && r.error)) break
+		if (r.type === 'rate_limit' && r.provider === name && r.model === model && r.account === account) return
+	}
+	let left = until - clock.now()
+	let text = `Rate limited${left > 0 ? ` for ${states.duration(left)}` : ''}: ${model}`
+	if (!account) text += `\n${error.message}`
+	else {
+		text += ` on ${account}.`
+		if (provider.state.providers[name]?.rotateAccounts !== false) text += ' Trying another account.'
+	}
+	let body = history.errorText(error)
+	let r = history.append(id, {
+		type: 'rate_limit',
+		provider: name,
+		model,
+		...(account && { account }),
+		until: new Date(until).toISOString(),
+		text,
+		...(!text.includes(body) && { body }),
+	})
+	host.broadcast(id, { type: 'output', sessionId: id, text, ts: r.ts, n: r.n })
+}
+
 async function waitFor(id: string, error: ErrorEvent, failures: number, signal: AbortSignal): Promise<void> {
 	// Partial output can be followed by usage/bookkeeping, not only an assistant record.
 	if (
@@ -130,23 +164,12 @@ async function waitFor(id: string, error: ErrorEvent, failures: number, signal: 
 		history.append(id, { type: 'continue', reason: turnPolicy.retryNotice(error) })
 	let model = sessions.open(id).model
 	let at = error.retryAt ?? clock.now() + turnPolicy.backoffMs(failures)
-	let waits = error.failure === 'limited' && at > clock.now()
-	if (!waits) turnPolicy.keepFailure(id, `${model}: ${history.errorText(error)}`)
+	if (error.failure === 'limited') turnPolicy.noteLimit(id, model, error, at)
+	else turnPolicy.keepFailure(id, `${model}: ${history.errorText(error)}`)
 	if (error.failure === 'auth' && error.retryAt === undefined) {
 		status.transition(id, { type: 'block', reason: `log in: ${error.message}` })
 		await auth.changed(signal)
 		return
-	}
-	if (waits) {
-		let provider = turns.state.running.get(id)?.provider ?? model.split('/')[0]!
-		let until = new Date(at).toISOString()
-		let text = `Rate limited for ${states.duration(at - clock.now())}: ${model}\n${history.errorText(error)}`
-		// One record per run of waits: the status line shows each new deadline.
-		let last = history.readSync(id).at(-1)
-		if (last?.type !== 'rate_limit' || last.provider !== provider || last.model !== model) {
-			let r = history.append(id, { type: 'rate_limit', provider, model, until, text })
-			host.broadcast(id, { type: 'output', sessionId: id, text, ts: r.ts, n: r.n })
-		}
 	}
 	status.transition(id, { type: 'retry', at: new Date(at).toISOString(), reason: error.message })
 	if (error.failure !== 'limited' || at <= clock.now()) return clock.until(at, signal)
@@ -187,6 +210,7 @@ export const turnPolicy = {
 	parkedUsage,
 	waitOut,
 	keepFailure,
+	noteLimit,
 	waitFor,
 	retryNotice,
 	backoffMs,
