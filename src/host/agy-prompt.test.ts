@@ -15,6 +15,7 @@ import { fileChanges } from './file-changes.ts'
 import { history } from './history.ts'
 import { historyInput } from './history-input.ts'
 import { paths } from './paths.ts'
+import { pages } from './pages.ts'
 import { prompts } from './prompts.ts'
 import { provider, type ProviderRequest } from './provider.ts'
 import { provider as agyProvider } from './providers/agy.ts'
@@ -50,6 +51,10 @@ afterEach(() => {
 	auth.close()
 	sessions.closeAll()
 	history.state.running.clear()
+	// Ids repeat within an hour: a stale cache would misread the next home's file.
+	history.state.cache.clear()
+	history.state.next.clear()
+	pages.reset()
 	agyPrompt.maxSeedChars = origMaxSeed
 	agyPrompt.maxHostedSeedChars = origMaxHosted
 	agyPrompt.maxToolSeedChars = origMaxTool
