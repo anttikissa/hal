@@ -1,5 +1,5 @@
 {
-	version: 100,
+	version: 101,
 	changes: [
 		{
 			version: 2,
@@ -1880,6 +1880,16 @@
 					target: 'common/forms.forms.step',
 					description: 'Shared initials no longer select the first matching option',
 					port: 'Use distinct initials or select with arrows and Enter'
+				}
+			]
+		},
+		{
+			version: 101,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'host/history.state.cache',
+					description: 'Entries expire and gain `used`'
 				}
 			]
 		}

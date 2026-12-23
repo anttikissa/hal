@@ -1,0 +1,9 @@
+{
+	title: 'Unused histories leave memory',
+	spec: 'A session history read in full stays in memory (history.state.cache) only while useful: it is dropped when its session closes, after 1 hour without a full read, or, least recently used first, when all cached histories exceed 64 MB of file bytes (about 200 MB of memory). A session with a running turn keeps its history, since every round reads it; so does the one just read. The derived page cache (pages.state.rebased) goes with it. Nothing on disk changes; the next full read loads the file again. The limits are fields of historyCache, so local.ts can change them. Checked on every full read and by the 30 s resource check. Code: src/host/history-cache.ts, called by history.local and resources.init; tests: src/host/history-cache.test.ts.',
+	status: 'done',
+	notes: [
+		'Invariant: memory held by histories does not grow with the number of open tabs. Before, INSPECT on each of 295 open tabs held 2.2 GB until the tabs closed; with the limits the same run over 327 sessions peaked at 756 MB and settled at 305 MB after GC. Reloading a 25 MB history takes about 0.5 s. The user chose 1 hour.'
+	],
+	needs: ['1wa', '7a']
+}

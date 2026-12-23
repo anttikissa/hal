@@ -91,6 +91,7 @@ function write(id: string, offset: number, records: HistoryRecord[], before = hi
 		let at = cached.records.findIndex((r) => r.n === first)
 		if (at >= 0)
 			history.state.cache.set(id, {
+				...cached,
 				size: offset + bytes.length,
 				records: [...cached.records.slice(0, at), ...records],
 			})

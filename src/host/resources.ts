@@ -8,6 +8,7 @@
 // decides when to resume. Task: fwk.
 import { readFileSync, statfsSync } from 'fs'
 import { freemem, totalmem } from 'os'
+import { historyCache } from './history-cache.ts'
 import { host } from './host.ts'
 import { paths } from './paths.ts'
 import { serverLog } from './server-log.ts'
@@ -104,6 +105,7 @@ function init(): void {
 	if (st.timer) return
 	let run = () => {
 		try {
+			historyCache.trim()
 			resources.check()
 		} catch (e) {
 			for (let client of host.state.clients)

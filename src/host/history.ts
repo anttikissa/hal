@@ -7,6 +7,7 @@
 // reported and the file is left untouched. A turn with no end record is
 // unfinished, not broken: the host continues it (turns.recover).
 import { appendFileSync, existsSync, statSync, truncateSync } from 'fs'
+import { historyCache, type Cached } from './history-cache.ts'
 import { historyCheck } from './history-check.ts'
 import { historyLines } from './history-lines.ts'
 import { toolPresentation } from '../common/tool-presentation.ts'
@@ -180,8 +181,8 @@ function submit(id: string, prompt: string | UserBlock[], command?: string): His
 // Every record, for callers that must not yield, such as a snapshot taken
 // in the same step as its live events. Appends are synchronous, so within
 // this process only a crash leaves a partial line; it is skipped. An
-// open session's records stay in memory (provider input is rebuilt from
-// them every round): only what was appended since is read.
+// open session's records stay in memory for a while (history-cache.ts):
+// only what was appended since is read.
 function readSync(id: string): HistoryRecord[] {
 	return generations.list(id).at(-1)?.continues ? generations.read(id) : history.local(id)
 }
@@ -197,15 +198,15 @@ function context(id: string): HistoryRecord[] {
 
 function local(id: string): HistoryRecord[] {
 	let path = history.file(id)
-	for (let key of history.state.cache.keys()) if (!sessions.state.open.has(key)) history.state.cache.delete(key)
+	historyCache.trim()
 	if (!existsSync(path)) return []
 	let size = statSync(path).size
 	let cached = history.state.cache.get(id)
-	if (!cached || cached.size > size) cached = { size: 0, records: [] }
+	if (!cached || cached.size > size) cached = { size: 0, records: [], used: 0 }
 	let buf = pages.readBytes(path, cached.size, size)
 	let end = buf.lastIndexOf(10) + 1
 	let records = [...cached.records, ...pages.lines(path, buf.subarray(0, end), cached.size).map((l) => l.record)]
-	if (sessions.state.open.has(id)) history.state.cache.set(id, { size: cached.size + end, records })
+	historyCache.keep(id, cached.size + end, records)
 	let last = buf.toString('utf8', end)
 	let tail = last.trim() && historyLines.tail(path, last, cached.size + end)
 	return tail ? [...records, tail] : records.slice()
@@ -460,12 +461,11 @@ function started(id: string): string | undefined {
 
 export const history = {
 	// Sessions with a turn running in this host, and its current round.
-	// `cache`: each open session's complete records and the bytes they
-	// fill, kept while it is open. `next`: by history file, the next
+	// `cache`: see history-cache.ts. `next`: by history file, the next
 	// record number not given out yet. `listeners`: see onAppend.
 	state: {
 		running: new Map<string, Running>(),
-		cache: new Map<string, { size: number; records: HistoryRecord[] }>(),
+		cache: new Map<string, Cached>(),
 		next: new Map<string, number>(),
 		listeners: new Set<(id: string, record: HistoryRecord) => void>(),
 		blockListeners: new Set<(id: string, callId: string, n?: number) => void>(),
