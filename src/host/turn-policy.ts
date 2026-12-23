@@ -122,13 +122,23 @@ function keepFailure(id: string, text: string): void {
 	host.broadcast(id, { type: 'output', sessionId: id, text, error: true, ts: r.ts, n: r.n })
 }
 
+// Raw 429 reply from a non-rotating provider, carried to the follow-up wait card.
+const limitBodies = new WeakMap<object, string>()
+
 // Notes a rate limit in a short line, not as an error: Hal goes on by
 // itself. The provider's reply is stored beside it. A limit already noted
 // in this run of failures adds nothing: the status line shows each new
 // deadline.
 function noteLimit(id: string, model: string, error: ErrorEvent, at: number): void {
-	let name = turns.state.running.get(id)?.provider ?? model.split('/')[0]!
+	let running = turns.state.running.get(id)
+	let name = running?.provider ?? model.split('/')[0]!
 	let { account, until } = error.limited ?? { account: undefined, until: at }
+	// Non-rotating providers immediately re-check the same account to build the
+	// wait message; keep the raw reply for that card instead of emitting two.
+	if (account && at <= clock.now() && provider.state.providers[name]?.rotateAccounts === false) {
+		if (running) limitBodies.set(running, history.errorText(error))
+		return
+	}
 	let records = history.readSync(id)
 	for (let i = records.length - 1; i >= 0; i--) {
 		let r = records[i]!
@@ -142,7 +152,8 @@ function noteLimit(id: string, model: string, error: ErrorEvent, at: number): vo
 		text += ` on ${account}.`
 		if (provider.state.providers[name]?.rotateAccounts !== false) text += ' Trying another account.'
 	}
-	let body = history.errorText(error)
+	let body = (running && limitBodies.get(running)) ?? history.errorText(error)
+	if (running) limitBodies.delete(running)
 	let r = history.append(id, {
 		type: 'rate_limit',
 		provider: name,

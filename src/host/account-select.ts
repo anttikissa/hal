@@ -46,8 +46,8 @@ function select<T, R = string>(
 	return { entries, usable, limited, wait, next: usable[0] ?? wait?.account }
 }
 
-// Formats the waiting-on-quota error for `limited` accounts, appending
-// `/account <slot> switches to <name>` for any account that is free now.
+// Formats the waiting-on-quota error for `limited` accounts, with a blank line
+// before `/account` switch instructions for any account that is free now.
 function waitMessage<T extends { name: string }>(opts: {
 	headline: string
 	all: T[]
@@ -62,11 +62,16 @@ function waitMessage<T extends { name: string }>(opts: {
 		(l) =>
 			`${opts.slot(l.account)} ${l.account.name} until ${usageWindows.reset(new Date(l.until).toISOString(), clock.now(), zone)}`,
 	)
+	let head = `${opts.headline}: ${when.join(', ')}`
 	let out = new Set(opts.limited.map((l) => l.account))
-	let hints = opts.all
-		.filter((a) => !out.has(a) && opts.free(a))
-		.map((a) => `/account ${opts.slot(a)} switches to ${a.name}`)
-	return [`${opts.headline}: ${when.join(', ')}`, ...hints].join('; ')
+	let avail = opts.all.filter((a) => !out.has(a) && opts.free(a))
+	if (!avail.length) return head
+	if (avail.length === 1) {
+		let a = avail[0]!
+		return `${head}\n\n/account switches to ${opts.slot(a)} ${a.name}`
+	}
+	let lines = avail.map((a) => `/account ${opts.slot(a)} switches to ${a.name}`)
+	return `${head}\n\n${lines.join('\n')}`
 }
 
 // Copies a parent session's account choice onto a new child session (new tab,

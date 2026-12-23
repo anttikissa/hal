@@ -10,6 +10,7 @@ import { auth } from './auth.ts'
 import { clock } from './clock.ts'
 import { history } from './history.ts'
 import { host } from './host.ts'
+import { provider } from './provider.ts'
 import { status } from './status.ts'
 import { turns } from './turns.ts'
 import { liveFiles } from './live-file.ts'
@@ -215,6 +216,41 @@ test('a rate-limited account leaves one short notice, no error, and the full rep
 		'Rate limited for 1h 0m: fake/m1\nall accounts limited',
 	])
 	expect(notes[0].body).toContain('{"type":"result","is_error":true}')
+})
+
+test('a non-rotating provider leaves one rate-limit card and keeps the raw 429 reply in history', async () => {
+	let a = client()
+	provider.state.providers.fake = {
+		rotateAccounts: false,
+		request: () => ({ url: '', headers: {}, body: null }),
+		parse: async function* () {},
+	}
+	try {
+		let hit: StreamEvent = {
+			type: 'error',
+			message: 'Individual quota reached. Resets in 1h. (a@x)',
+			status: 429,
+			failure: 'limited',
+			retryAt: now,
+			limited: { account: 'a@x', until: now + 3600_000 },
+		}
+		let wait: StreamEvent = {
+			type: 'error',
+			message: 'fake is out of quota for m1: y1 a@x until 13:00\n\n/account switches to y2 b@x',
+			failure: 'limited',
+			retryAt: now + 3600_000,
+		}
+		script = [[hit], [wait], done]
+		let id = start(a)
+		await until(() => a.ends().length)
+		let notes = history.readSync(id).filter((r) => r.type === 'rate_limit') as any[]
+		expect(notes.map((r) => r.text)).toEqual([
+			'Rate limited for 1h 0m: fake/m1\nfake is out of quota for m1: y1 a@x until 13:00\n\n/account switches to y2 b@x',
+		])
+		expect(notes[0].body).toBe('Individual quota reached. Resets in 1h. (a@x)')
+	} finally {
+		delete provider.state.providers.fake
+	}
 })
 
 test('switching model while blocked on a login tries the new model at once', async () => {

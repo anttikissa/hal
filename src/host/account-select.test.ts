@@ -91,12 +91,14 @@ test('with rotateAccounts false a session stays on its account for requests and 
 	let e: any = await auth.anthropic('m', { session: 's' }).catch((err) => err)
 	expect(e.failure).toBe('limited')
 	expect(Math.abs(e.retryAt - (now + 7200_000))).toBeLessThan(1000)
-	expect(e.message).toContain('/account a2 switches to b@x')
+	expect(e.message).toContain('\n\n/account switches to a2 b@x')
 	expect(auth.next('anthropic', 'm', { session: 's' })?.name).toBe('a@x')
 	expect(stats.plan('s', 'anthropic/m')).toMatchObject({ account: 'a1' })
 	// Even when the other account resets sooner, status stays on the session's account.
 	limits.set(limits.key('anthropic/m', 'b@x'), now + 3600_000)
 	expect(stats.plan('s', 'anthropic/m')).toMatchObject({ account: 'a1' })
+	let noneFree: any = await auth.anthropic('m', { session: 's' }).catch((err) => err)
+	expect(noneFree.message).not.toContain('/account')
 	limits.forget('anthropic', 'a@x')
 	limits.forget('anthropic', 'b@x')
 	// Broken login fails instead of rotating.
@@ -107,4 +109,20 @@ test('with rotateAccounts false a session stays on its account for requests and 
 	// /account moves the session to the other account.
 	auth.state.picked.set('anthropic s', 'b@x')
 	expect((await auth.anthropic('m', { session: 's' })).account).toBe('b@x')
+})
+
+test('waitMessage separates fixes with a blank line and names slots when 2+ accounts are free', () => {
+	let now = Date.now()
+	let a = { name: 'a@x' }
+	let b = { name: 'b@x' }
+	let c = { name: 'c@x' }
+	let all = [a, b, c]
+	let msg = accountSelect.waitMessage({
+		headline: 'agy is out of quota for m',
+		all,
+		limited: [{ account: a, until: now + 3600_000 }],
+		slot: (x) => `y${all.indexOf(x) + 1}`,
+		free: () => true,
+	})
+	expect(msg).toContain('\n\n/account y2 switches to b@x\n/account y3 switches to c@x')
 })

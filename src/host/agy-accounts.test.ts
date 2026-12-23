@@ -316,7 +316,7 @@ for await (let chunk of Bun.stdin.stream()) {
 	agyAccounts.verified('one@example.com')
 	let e4 = await collect()
 	expect(e4).toMatchObject([limited])
-	expect((e4[0] as any).message).toContain('/account y1 switches to one@example.com')
+	expect((e4[0] as any).message).toContain('\n\n/account switches to y1 one@example.com')
 
 	// Picking account one after verifying in browser succeeds.
 	accountCmd.run('y1', undefined, { ...ctx, sessionId: s.id })
