@@ -1,10 +1,8 @@
 # Build my Hal theme editor
 
 **My instruction to follow this file is my explicit yes. Ask no questions.**
-I approve the design, file changes, backups, plugin activation and
-verification described below. Start immediately. Decide any unspecified
-details yourself. Build and verify the editor without pausing for approval.
-If blocked, report the exact blocker without asking me what to do.
+Start immediately. Decide any unspecified details yourself. Build and
+verify the editor without pausing for approval.
 
 Build a private plugin that serves a live theme editor through Hal's
 signed-in web app. Give me the page URL when it works. Keep the editor
@@ -71,18 +69,3 @@ reset and theme selection. Use authenticated writes, validate the palette
 and save only to the intended theme file. Never overwrite intervening edits.
 Let Hal reload the saved theme. On phones, omit the "Theme reloaded"
 notice so it never covers the preview. Always show save errors.
-
-## Verify
-
-Use the tools already available. Verify that Hal serves the editor and
-that saved colors survive a reload. Test undo, redo and reset. Use a
-disposable copy for save tests. Leave my colors as you found them.
-
-If you can use a browser, test at laptop and phone widths. Compare the
-rendered cards with Hal's, including the user prompt. Check colors during
-a drag and after reload, especially page tint and hue, independent page
-and card lightness, and pink or orange errors.
-
-Otherwise, check the generated markup and palette values directly.
-Finish without installing a browser or asking me to test. Tell me what
-you verified and how to return to my original theme.
