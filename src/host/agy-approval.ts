@@ -3,6 +3,7 @@
 // question UI ('ask'). Task xbp.
 
 import { existsSync } from 'fs'
+import type { SessionMeta } from '../common/session.ts'
 import { settings } from '../common/settings.ts'
 import { forms, type Answers, type Form } from '../common/forms.ts'
 import { toolDetails } from '../common/tool-details.ts'
@@ -248,15 +249,18 @@ function cancelSession(sessionId: string): void {
 
 // agy's own shell and file tools ignore Hal's tool list, and agy reads
 // <cwd>/AGENTS.md and GEMINI.md itself: refuse what Hal cannot enforce.
-function refusal(sessionId: string, cwd: string): string | undefined {
-	let session = sessions.open(sessionId)
+function refuse(session: Pick<SessionMeta, 'tools' | 'spawn' | 'projectTrust'>, cwd: string): string | undefined {
 	if (session.tools && (!session.spawn || !session.tools.includes('bash')))
-		return `agy runs its own shell and file tools, which Hal cannot restrict to this session's list (tools: ${session.tools.join(', ') || 'none'}). Use another model for it.`
+		return `agy runs its own shell and file tools, which Hal cannot restrict to this session's list (tools: ${session.tools.join(', ') || 'none'}). Omit tools or use another model.`
 	if (projectContext.allowed(cwd, session.projectTrust)) return undefined
 	let file = ['AGENTS.md', 'GEMINI.md'].map((name) => `${cwd}/${name}`).find((path) => existsSync(path))
 	if (file)
 		return `agy reads ${file} on its own, and this project is not trusted. Trust it with /trust, or use another model here.`
 	return undefined
+}
+
+function refusal(sessionId: string, cwd: string): string | undefined {
+	return refuse(sessions.open(sessionId), cwd)
 }
 
 export const agyApproval = {
@@ -270,5 +274,6 @@ export const agyApproval = {
 	answer,
 	dismiss,
 	cancelSession,
+	refuse,
 	refusal,
 }

@@ -18,6 +18,7 @@ import { summary } from '../common/summary.ts'
 import { usageWindows } from '../common/usage-windows.ts'
 import { work } from './work.ts'
 import { accountSelect } from './account-select.ts'
+import { agyApproval } from './agy-approval.ts'
 import { blobs } from './blobs.ts'
 import { clients } from './clients.ts'
 import { clock } from './clock.ts'
@@ -76,6 +77,10 @@ function spawn(parent: string, s: Spawn): string {
 	if (s.fork && s.systemPrompt !== undefined)
 		throw new Error('mode fork cannot take systemPrompt: the copied history assumes Hal’s system prompt')
 	let allowed = allowedTools(meta, s.tools)
+	if (selected.id.startsWith('agy/')) {
+		let refused = agyApproval.refuse({ tools: allowed, spawn: s.kind, projectTrust: meta.projectTrust }, s.cwd)
+		if (refused) throw new Error(refused)
+	}
 	let charged: SessionMeta[] = []
 	let left = meta.slots ?? settings.subagentSlots()
 	if (s.kind !== 'interactive' && s.budget > left - 1)

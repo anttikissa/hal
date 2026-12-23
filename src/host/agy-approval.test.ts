@@ -18,6 +18,8 @@ import { paths } from './paths.ts'
 import { provider } from './provider.ts'
 import { provider as agyProvider } from './providers/agy.ts'
 import { sessions } from './sessions.ts'
+import { subagents } from './subagents.ts'
+import { tabs } from './tabs.ts'
 
 let home = ''
 let priorHome = paths.state.home
@@ -41,6 +43,7 @@ afterEach(() => {
 	agy.command = origCmd
 	agyApproval.retryDelaysMs = origRetryDelays
 	auth.close()
+	tabs.reset()
 	sessions.closeAll()
 	history.state.running.clear()
 	agyAccounts.state.chosen.clear()
@@ -57,6 +60,41 @@ test('agy refuses explicit print tool lists even when bash is allowed', () => {
 		let session = sessions.create({ cwd: home, model: 'agy/gemini-4-neon', tools })
 		expect(agyApproval.refusal(session.id, home)).toContain('cannot restrict')
 	}
+})
+
+test('spawn fails immediately for agy models with restricted tools or untrusted AGENTS.md without spending a slot', () => {
+	let parent = sessions.create({ cwd: home, model: 'agy/gemini-4-neon', projectTrust: 'allow' })
+	tabs.insert(parent.id, 0)
+	let slotsBefore = parent.slots
+	for (let tools of [[], ['read', 'grep']]) {
+		expect(() =>
+			subagents.spawn(parent.id, {
+				kind: 'subagent',
+				prompt: 'review copy',
+				fork: false,
+				cwd: home,
+				model: 'agy/gemini-4-neon',
+				budget: 0,
+				tools,
+			}),
+		).toThrow(/cannot restrict/)
+	}
+	expect(parent.slots).toBe(slotsBefore)
+	expect(tabs.file().open).toEqual([parent.id])
+
+	let untrusted = sessions.create({ cwd: home, model: 'agy/gemini-4-neon', projectTrust: 'deny' })
+	writeFileSync(`${home}/AGENTS.md`, '# untrusted\n')
+	expect(() =>
+		subagents.spawn(untrusted.id, {
+			kind: 'subagent',
+			prompt: 'review copy',
+			fork: false,
+			cwd: home,
+			model: 'agy/gemini-4-neon',
+			budget: 0,
+		}),
+	).toThrow(/not trusted/)
+	expect(tabs.file().open).toEqual([parent.id])
 })
 
 function readRpcLog(path: string): any[] {
