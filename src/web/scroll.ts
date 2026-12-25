@@ -185,7 +185,8 @@ function quiet(change: () => void): void {
 }
 function reserve(el: HTMLElement, remaining: number) {
 	if (moving()) return
-	let pixels = Math.min(remaining * 20, el.clientHeight * 8)
+	let content = el.scrollHeight - headroom(el)
+	let pixels = content <= el.clientHeight ? 0 : Math.min(remaining * 30, el.clientHeight * 24)
 	let shift = pixels - headroom(el)
 	if (!shift) return
 	let top = el.scrollTop

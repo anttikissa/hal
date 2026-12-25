@@ -20,7 +20,7 @@ class Transcript extends EventTarget {
 	seenSize = ''
 	firstElementChild = { style: { marginTop: '' } }
 	get scrollHeight() {
-		return this.heights.reduce((a, b) => a + b, 0)
+		return this.heights.reduce((a, b) => a + b, 0) + (parseFloat(this.firstElementChild.style.marginTop) || 0)
 	}
 	get clientHeight() {
 		return this.view
@@ -277,4 +277,27 @@ test('far-jump fade transitions handle cancel mid-dim, cancel during land, and s
 		globalThis.requestAnimationFrame = savedRaf.r
 		globalThis.cancelAnimationFrame = savedRaf.c
 	}
+})
+
+test('reserve budgets up to 24 screens for tall history, skips short views, and holds off mid-fling', () => {
+	// Short content that fits in the viewport reserves no headroom.
+	el.heights = Array(4).fill(50)
+	el.scrollTop = 0
+	scroll.reserve(el as any, Infinity)
+	expect(scroll.headroom(el as any)).toBe(0)
+
+	// Tall content with unloaded server history reserves 24 screens without moving the view.
+	el.heights = Array(30).fill(80)
+	scroll.bottom()
+	let gapBefore = scroll.gap(el)
+	scroll.reserve(el as any, Infinity)
+	expect(scroll.headroom(el as any)).toBe(el.view * 24)
+	expect(scroll.gap(el)).toBe(gapBefore)
+
+	// Finite remaining rows bound headroom proportionally and never run mid-fling.
+	scroll.reserve(el as any, 10)
+	expect(scroll.headroom(el as any)).toBe(300)
+	input('touchmove')
+	scroll.reserve(el as any, Infinity)
+	expect(scroll.headroom(el as any)).toBe(300)
 })

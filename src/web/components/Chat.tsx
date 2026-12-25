@@ -107,7 +107,7 @@ function redraw(before: Snap, set: (s: Snap) => void): void {
 			set(next)
 			flush()
 		})
-		if (!app.state.target && scroll.atTop()) scroll.state.pageReady?.()
+		if (!app.state.target) scroll.state.pageReady?.()
 		return
 	}
 	if (

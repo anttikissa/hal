@@ -4,6 +4,7 @@
 
 import { expect } from 'bun:test'
 import { history } from './history.ts'
+import { pages } from './pages.ts'
 import { server } from './server.ts'
 import { sessions } from './sessions.ts'
 import { tabs } from './tabs.ts'
@@ -109,4 +110,74 @@ browserTest(
 		}
 	},
 	240000,
+)
+
+browserTest(
+	'paged history prefills and flings upward without hitting a top wall or negative headroom',
+	async () => {
+		let savedBudget = pages.budget
+		pages.budget = 4000
+		let id = sessions.create({ cwd: '/tmp', model: 'example/model' }).id
+		tabs.insert(id, 0)
+		for (let t = 0; t < 160; t++) {
+			history.append(id, { type: 'user', blocks: [{ type: 'text', text: `turn ${t}` }] })
+			history.append(id, {
+				type: 'assistant',
+				block: { type: 'text', text: `body ${t}\n\n`.repeat(3 + (t % 5)) },
+			})
+			history.append(id, { type: 'turn_end', status: 'completed', usage: {} })
+		}
+		let b = await browser()
+		try {
+			await server.serve()
+			web.start()
+			await b.call('Emulation.setDeviceMetricsOverride', {
+				width: 393,
+				height: 793,
+				deviceScaleFactor: 1,
+				mobile: true,
+			})
+			await b.call('Network.setCookie', { ...(await cookieParts()), url: base() })
+			await b.call('Page.navigate', { url: `${base()}/${id}` })
+			// Snapshot holds only a small tail; idle fill fetches earlier history and reserves headroom.
+			await b.waitFor(`document.querySelectorAll('.rows > [data-scroll-key]').length >= 100`)
+			await b.waitFor(`(parseFloat(document.querySelector('.Transcript > .rows').style.marginTop) || 0) >= 8000`)
+			let res = await b.evaluate(`(async () => {
+				let el = document.querySelector('.Transcript'), rows = el.firstElementChild
+				let topDesc = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')
+				let blockSE = e => e.stopImmediatePropagation()
+				let writes = 0, walls = 0, minMargin = Infinity, internal = false
+				for (let fling = 0; fling < 4; fling++) {
+					el.addEventListener('scrollend', blockSE, true)
+					Object.defineProperty(el, 'scrollTop', {
+						...topDesc,
+						set(v) { if (!internal) writes++; topDesc.set.call(this, v) },
+					})
+					el.dispatchEvent(new Event('touchmove', { bubbles: true }))
+					for (let f = 0; f < 25; f++) {
+						let step = Math.round(320 * Math.pow(0.92, f))
+						internal = true
+						el.scrollTop = Math.max(0, el.scrollTop - step)
+						internal = false
+						if (el.scrollTop <= 1) walls++
+						minMargin = Math.min(minMargin, parseFloat(rows.style.marginTop) || 0)
+						if (f === 3) el.dispatchEvent(new Event('touchend', { bubbles: true }))
+						await new Promise(r => requestAnimationFrame(r))
+					}
+					delete el.scrollTop
+					el.removeEventListener('scrollend', blockSE, true)
+					el.dispatchEvent(new Event('scrollend'))
+					await new Promise(r => setTimeout(r, 250))
+				}
+				return { writes, walls, minMargin: Math.round(minMargin), first: rows.querySelector('[data-scroll-key]')?.dataset.scrollKey }
+			})()`)
+			expect(res.writes).toBe(0)
+			expect(res.walls).toBe(0)
+			expect(res.minMargin).toBeGreaterThanOrEqual(0)
+		} finally {
+			pages.budget = savedBudget
+			await b.close()
+		}
+	},
+	60000,
 )

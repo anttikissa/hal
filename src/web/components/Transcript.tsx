@@ -23,6 +23,7 @@ import type { SessionMeta } from '../../common/session.ts'
 import type { Sending } from '../../common/drafts.ts'
 import type { Tab } from '../../common/protocol.ts'
 import { amend } from '../../common/amend.ts'
+import { backfill } from '../../common/backfill.ts'
 import { forms } from '../../common/forms.ts'
 import { toolDetails } from '../../common/tool-details.ts'
 import { transcript, type Item } from '../../common/transcript.ts'
@@ -57,7 +58,7 @@ type Shared = { session: string; blocks?: SessionMeta['blocks']; formId?: string
 // rows only add below: a row once shown never leaves the top, and text
 // a reader is reading or selecting never moves.
 const first = 40
-const page = 100
+const page = 200
 // Rows the window moves at a time: 64 cards took over 150 ms to build,
 // a visible stall mid-fling; 16 cost about a quarter.
 const step = 16
@@ -97,20 +98,29 @@ export function Transcript(props: {
 			if (key !== undefined && starts().get(id()) !== key) setStarts(new Map(starts()).set(id(), key))
 		})
 	const buffer = 120
+	let hasMore = () => !!id() && !backfill.complete(app.state.older, id())
+	let reserve = () => {
+		if (!el?.isConnected || (props.target && !props.target.shown)) return
+		scroll.reserve(el, hasMore() ? Infinity : start())
+	}
 	// Only the reader turns it back, so two slides never undo each other.
 	let prior = { up: false, top: NaN }
 	let slide = () => {
 		if (props.target && !props.target.shown) return
 		let i = start()
-		scroll.reserve(el, i)
+		reserve()
 		let room = scroll.headroom(el),
 			top = el.scrollTop - room,
 			ahead = Math.min(el.clientHeight * 8, (el.scrollHeight - room) / 4),
 			up = top < ahead
 		if (up && i <= page) app.older()
+		if (up && scroll.moving() && room <= 0) return
 		if (up !== prior.up && Math.abs(top - prior.top) < 1) return
 		let next = up ? Math.max(0, i - step) : Math.min(i + step, all().length - limit)
-		if (up ? next >= i : next <= i || scroll.gap(el) > ahead || cut(next) > top - ahead) return
+		if (up ? next >= i : next <= i || scroll.gap(el) > ahead || cut(next) > top - ahead) {
+			if (!scroll.moving() && shown().length < buffer && (i || hasMore())) requestAnimationFrame(fill)
+			return
+		}
 		scroll.keep(() => {
 			setStart(next)
 			flush()
@@ -294,12 +304,16 @@ export function Transcript(props: {
 		if (!el.isConnected || scroll.moving() || (props.target && !props.target.shown)) return
 		let i = start(),
 			count = all().length - i
-		if (!i || count >= buffer) return
+		if (count >= buffer) return reserve()
+		if (!i) {
+			if (hasMore()) app.older()
+			return reserve()
+		}
 		scroll.keep(() => {
 			setStart(Math.max(0, i - Math.min(step, buffer - count)))
 			flush()
 		})
-		scroll.reserve(el, start())
+		reserve()
 	}
 	// Pin the first shown row once the tab has rows.
 	createEffect(
@@ -331,7 +345,8 @@ export function Transcript(props: {
 		frame ||= requestAnimationFrame(() => {
 			frame = 0
 			check()
-			if (shown().length < buffer && start()) requestAnimationFrame(fill)
+			reserve()
+			if (shown().length < buffer && (start() || hasMore())) requestAnimationFrame(fill)
 		})
 	})
 	let open = (row: Row) => (row.item.type === 'question' && shared.formId === row.item.id ? row.item : undefined)
