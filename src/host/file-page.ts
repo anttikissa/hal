@@ -139,6 +139,7 @@ function listing(rel: string, path: string, css: string): Response {
 		.map((n) => `<li><a href="${escape(n)}">${escape(n)}</a></li>`)
 		.join('')
 	let html = `<!doctype html><html class="page"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>${escape(rel)}/</title><style>${css}
+:where(*) { touch-action: manipulation; }
 html { color-scheme: dark; background: var(--canvas); color: var(--text); }
 body { margin: 0; padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
@@ -184,6 +185,7 @@ function page(
 			: `<p>Binary file. Use the host path above or download the original.</p>`
 	let html = `<!doctype html><html class="page"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${escape(name)}</title><style>${css}
+:where(*) { touch-action: manipulation; }
 * { box-sizing: border-box; }
 html { color-scheme: dark; background: var(--canvas); color: var(--text); }
 body { margin: 0; background: var(--canvas); color: var(--text); font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }

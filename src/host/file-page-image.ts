@@ -194,6 +194,7 @@ function escape(s: string): string {
 function render(name: string, rawUrl: string, alt: string, headerHtml: string, css: string): Response {
 	let html = `<!doctype html><html class="page"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${escape(name)}</title><style>${css}
+:where(*) { touch-action: manipulation; }
 * { box-sizing: border-box; }
 html { color-scheme: dark; background: var(--canvas); color: var(--text); overscroll-behavior: none; }
 body { margin: 0; background: var(--canvas); color: var(--text); font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow: hidden; height: 100dvh; }

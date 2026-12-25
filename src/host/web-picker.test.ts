@@ -50,6 +50,19 @@ browserTest('a category opened at the bottom scrolls its rows into view', async 
 				`document.querySelector('.Picker li:last-child').getBoundingClientRect().bottom <= document.querySelector('.Picker ul').getBoundingClientRect().bottom + 1`,
 			),
 		).toBe(true)
+		// No button, dialog or scroller allows Safari double-tap zoom (touch-action: auto).
+		expect(
+			await b.evaluate(
+				`[...document.querySelectorAll('button, a, input, textarea, dialog, .Picker ul, .Picker .effort-controls button')].filter((el) => getComputedStyle(el).touchAction === 'auto').map((el) => el.tagName + '.' + el.className)`,
+			),
+		).toEqual([])
+		// Even in a short dialog where .split shrinks to zero, the listbox stays clipped clear of .effort-controls.
+		await b.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 220, deviceScaleFactor: 1, mobile: false })
+		expect(
+			await b.evaluate(
+				`(() => { let s = document.querySelector('.Picker .split'), e = document.querySelector('.Picker .effort-controls'); return getComputedStyle(s).overflowY === 'hidden' && s.getBoundingClientRect().bottom <= e.getBoundingClientRect().top + 1 })()`,
+			),
+		).toBe(true)
 	} finally {
 		await b.close()
 	}

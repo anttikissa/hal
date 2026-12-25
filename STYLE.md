@@ -84,3 +84,12 @@ just be careful when introducing new colors.
 Status lines start with a capital letter unless there is an overwhelming
 reason not to. A line after a destructive command says what happened
 and how to go back: ``Context cleared. `/clear undo` to go back.``
+
+## Touch (web)
+
+Double-tapping a button (enabled or disabled) or any other surface must
+never trigger Safari's zoom gesture. Every web page, modal, standalone
+host page, and demo sets `:where(*) { touch-action: manipulation; }` as
+its baseline (never only on `html` or `body`, because `touch-action` is
+not inherited), never resets it to `auto`, and keeps scrolling, pinch
+zoom, and explicit custom gesture surfaces intact.

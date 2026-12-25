@@ -243,6 +243,19 @@ should change too, and always ask the user; never assume either way.
 Colors are the exception: they match everywhere, so change both without
 asking.
 
+<!-- TODO - to be reviewed by a human -86-pat -->
+Two non-negotiable UI invariants apply everywhere on the web (app,
+dialogs, standalone HTML pages, demos, and previews):
+1. Scroll position is sacred: once the user has scrolled somewhere,
+   nothing (loads, media, new content, refreshes, resizes) may move it.
+2. Never allow Safari double-tap zoom: double-tapping a button (enabled
+   or disabled) or any other surface must never trigger Safari's zoom
+   gesture. Set `:where(*) { touch-action: manipulation; }` as the
+   baseline (never only on `html` or `body`, because `touch-action` is
+   not inherited across buttons, dialogs, and nested scrollers), never
+   set `touch-action: auto`, and preserve scrolling, pinch zoom, and
+   explicit custom gesture surfaces.
+
 # UI: visible plumbing
 
 <!-- TODO - to be reviewed by a human -183-lcd -->

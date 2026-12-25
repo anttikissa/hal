@@ -87,6 +87,9 @@
 				justify-content: center;
 				gap: 0.75ch;
 			}
+			:where(*) {
+				touch-action: manipulation;
+			}
 			* {
 				box-sizing: border-box;
 			}
@@ -281,7 +284,6 @@
 				border: 1px solid var(--btn-color);
 				color: var(--btn-color);
 				background-color: var(--btn-fill);
-				touch-action: manipulation;
 				transition:
 					scale 120ms var(--ease-out),
 					color 450ms ease,
@@ -2020,7 +2022,6 @@
 				text-decoration: underline;
 				text-decoration-color: var(--line);
 				text-underline-offset: 0.2em;
-				touch-action: manipulation;
 			}
 			@media (hover: hover) and (pointer: fine) {
 				.StatusDetails a:hover {
@@ -3157,6 +3158,7 @@
 				flex: 1;
 				min-height: 0;
 				min-width: 0;
+				overflow: hidden;
 			}
 			.Picker .preview {
 				display: none;
@@ -3875,10 +3877,6 @@
 				.Tabs .tab:hover {
 					background: color-mix(in oklab, currentColor var(--mix-hover), transparent);
 				}
-			}
-			.Tabs .tab,
-			.Tabs button {
-				touch-action: manipulation;
 			}
 			.Tabs .close {
 				color: var(--quiet);
@@ -4789,7 +4787,6 @@
 				color: var(--error-fg);
 				border: 1px solid var(--error-fg);
 				cursor: pointer;
-				touch-action: manipulation;
 			}
 			.GuruMeditation .guru-actions button.guru-reload {
 				background: var(--error-fg);

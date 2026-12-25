@@ -1,0 +1,10 @@
+{
+	title: 'Prevent Safari double-tap zoom across web UI',
+	spec: 'Every Hal web view, modal, standalone host page (file-page, file-page-image, context-page, sync), and demo sets :where(*) { touch-action: manipulation; } as its baseline so double-tapping buttons (enabled or disabled) or any other surface never triggers Safari double-tap zoom while preserving scrolling, pinch zoom, and explicit custom gesture surfaces. Non-compact Picker .split clips overflow so the listbox cannot paint over .effort-controls on short viewports.',
+	status: 'done',
+	notes: [
+		'Added :where(*) { touch-action: manipulation; } in src/web/index.html (replacing four per-selector manipulation rules while preserving pan-y, pan-x pinch-zoom, pan-y pinch-zoom and none), src/host/file-page.ts, src/host/file-page-image.ts, src/host/context-page.ts, src/web/demo/ticks.html and ui-review.html. Added overflow: hidden on .Picker:not(.compact) .split so ul padding-bottom cannot paint over .effort-controls. Verified in web-picker.test.ts and web-touch.test.ts.'
+	],
+	needs: [],
+	foldInto: ['65', 'zg']
+}

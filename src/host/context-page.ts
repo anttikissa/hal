@@ -123,7 +123,8 @@ function graph(id: string): string {
 	return `<div class="plot">${svg(id, pts)}</div><p class="key"><span class="status-cool">■</span> cache read <span class="status-warm">■</span> cache write <span class="status-hot">■</span> uncached input · ${win ? `dashed line: context window ${kilo(win)} · ` : ''}C compaction, X clear, P pruning checkpoint, M cache miss · t = turn</p>${events(id, pts)}`
 }
 
-const style = `body { margin: 0; background: var(--canvas); color: var(--text); font: 16px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+const style = `:where(*) { touch-action: manipulation; }
+body { margin: 0; background: var(--canvas); color: var(--text); font: 16px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 main { padding: 16px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); max-width: 1000px; }
 a { color: inherit; text-decoration: underline; overflow-wrap: anywhere; }
 nav { display: flex; flex-wrap: wrap; gap: 16px; }
