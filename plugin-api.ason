@@ -1,5 +1,5 @@
 {
-	version: 101,
+	version: 102,
 	changes: [
 		{
 			version: 2,
@@ -1890,6 +1890,16 @@
 					kind: 'compatible',
 					target: 'host/history.state.cache',
 					description: 'Entries expire and gain `used`'
+				}
+			]
+		},
+		{
+			version: 102,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'common/blocks.ImageBlock',
+					description: 'Adds optional width and height'
 				}
 			]
 		}
