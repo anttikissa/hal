@@ -18,6 +18,7 @@ let lag = 0,
 	dropped = 0
 let page = '',
 	timer: ReturnType<typeof setTimeout> | undefined,
+	timerUrgent = false,
 	busy = false,
 	last = 0
 // Keeps the newest entries, dropping host events and loads before taps;
@@ -67,15 +68,50 @@ function record(
 	return e
 }
 
-function report(): void {
-	if (!read || timer || busy || !entries.length) return
+function report(urgent = false): void {
+	if (!read || busy || !entries.length) return
+	if (timer && (!urgent || timerUrgent)) return
+	if (timer) clearTimeout(timer)
+	timerUrgent = urgent
+	let interval = urgent ? 500 : 5000
 	timer = setTimeout(
 		() => {
 			timer = undefined
+			timerUrgent = false
 			void send()
 		},
-		Math.max(250, last + 5000 - Date.now()),
+		Math.max(250, last + interval - Date.now()),
 	)
+}
+
+function payload(batch: Breadcrumb[]): string {
+	return JSON.stringify({
+		page,
+		version: document.documentElement.dataset.version ?? 'unknown',
+		at: Date.now(),
+		context: { ...read!(), lag, dropped },
+		entries: batch,
+	})
+}
+
+function flush(): void {
+	if (!read || !entries.length) return
+	if (timer) {
+		clearTimeout(timer)
+		timer = undefined
+		timerUrgent = false
+	}
+	let batch = entries.splice(0)
+	let body = payload(batch)
+	if (
+		typeof navigator !== 'undefined' &&
+		navigator.sendBeacon?.('/web-diagnostics', new Blob([body], { type: 'application/json' }))
+	) {
+		last = Date.now()
+		return
+	}
+	entries = [...batch, ...entries]
+	void send()
 }
 
 async function send(): Promise<void> {
@@ -84,13 +120,7 @@ async function send(): Promise<void> {
 	last = Date.now()
 	let batch = entries.splice(0)
 	try {
-		let body = JSON.stringify({
-			page,
-			version: document.documentElement.dataset.version ?? 'unknown',
-			at: Date.now(),
-			context: { ...read(), lag, dropped },
-			entries: batch,
-		})
+		let body = payload(batch)
 		let res = await fetch('/web-diagnostics', {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
@@ -168,9 +198,9 @@ function init(context: () => DiagnosticContext): void {
 					setTimeout(() => {
 						lag = Math.max(0, Math.round(performance.now() - start))
 						record('settled', detail)
-						report()
+						report(true)
 					}, 0)
-				} else report()
+				} else report(true)
 			},
 			{ capture: true, passive: true },
 		)
@@ -209,8 +239,10 @@ function init(context: () => DiagnosticContext): void {
 	)
 	document.addEventListener('visibilitychange', () => {
 		record('visibility', document.visibilityState)
-		report()
+		if (document.visibilityState === 'hidden') flush()
+		else report()
 	})
+	addEventListener('pagehide', () => flush())
 	addEventListener('pageshow', () => {
 		record('pageshow')
 		report()

@@ -2,5 +2,8 @@
 	title: 'Web diagnostics record every tap',
 	spec: 'When web diagnostics are on, the page records every pointerdown, pointerup, pointercancel, click, touchstart, touchend and touchcancel, wherever it lands, with its viewport position and the target as a tag.class chain of the element and two ancestors (structure only, never text; the host accepts only [a-z0-9 ._<-], at most 200 characters). A report holds up to 128 entries and 64 KiB; when the page buffer overflows it drops host events and loads before taps. Reason: an invisible element over Send swallowed taps, and the log skipped taps outside known areas and lost taps among streaming events, so the blocker was untraceable. Taps that iOS never delivers to a frozen page cannot be recorded. Record the actual transcript follow mode in reports and at visibility changes, sends and outcomes, with the bottom gap and viewport height. Record mode transitions with their triggering code path, including restore, content changes and scroll events. Distinguish edited sends. Do not infer the mode from the gap or live turn state, or log every frame.',
 	status: 'done',
+	notes: [
+		'Tap events flush within 500 ms (instead of 5 s) and pagehide/visibilitychange(hidden) flushes via sendBeacon so force-closing the phone app does not lose buffered taps; host rate limit raised to 120/min.'
+	],
 	needs: []
 }

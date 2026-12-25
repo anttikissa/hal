@@ -12,6 +12,7 @@ import {
 	diagnosticTarget,
 	type BrowserReport,
 } from '../common/web-diagnostics.ts'
+import { diag } from './diag.ts'
 import { paths } from './paths.ts'
 import { settings } from '../common/settings.ts'
 
@@ -76,12 +77,21 @@ async function receive(req: Request): Promise<Response> {
 		windowAt = now
 		received = 0
 	}
-	if (++received > 30) return new Response(null, { status: 429 })
-	if (Number(req.headers.get('content-length')) > 65_536) return new Response(null, { status: 413 })
+	if (++received > 120) {
+		diag.log('web-diagnostics: rejected 429 (rate limit)')
+		return new Response(null, { status: 429 })
+	}
+	if (Number(req.headers.get('content-length')) > 65_536) {
+		diag.log('web-diagnostics: rejected 413 (content-length)')
+		return new Response(null, { status: 413 })
+	}
 	let reader = req.body?.getReader(),
 		chunks: Uint8Array[] = [],
 		size = 0
-	if (!reader) return new Response(null, { status: 400 })
+	if (!reader) {
+		diag.log('web-diagnostics: rejected 400 (no body)')
+		return new Response(null, { status: 400 })
+	}
 	try {
 		while (true) {
 			let { done, value } = await reader.read()
@@ -89,15 +99,20 @@ async function receive(req: Request): Promise<Response> {
 			size += value.length
 			if (size > 65_536) {
 				await reader.cancel()
+				diag.log('web-diagnostics: rejected 413 (body too large)')
 				return new Response(null, { status: 413 })
 			}
 			chunks.push(value)
 		}
 		let report = clean(JSON.parse(Buffer.concat(chunks).toString('utf8')))
-		if (!report) return new Response(null, { status: 400 })
+		if (!report) {
+			diag.log(`web-diagnostics: rejected 400 (validation failed, ${size} bytes)`)
+			return new Response(null, { status: 400 })
+		}
 		webDiagnostics.write(report)
 		return new Response(null, { status: 204 })
 	} catch {
+		diag.log(`web-diagnostics: rejected 400 (bad JSON, ${size} bytes)`)
 		return new Response(null, { status: 400 })
 	}
 }

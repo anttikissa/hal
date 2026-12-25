@@ -83,7 +83,7 @@ test('browser diagnostics enforce auth/origin, filter private data and rotate bo
 		expect((await post(body, headers)).status).toBe(204)
 		expect(statSync(`${file}.1`).size).toBe(1024 * 1024)
 		expect(statSync(file).size).toBeLessThan(16_384)
-		for (let i = 0; i < 30; i++) await post(body, headers)
+		for (let i = 0; i < 120; i++) await post(body, headers)
 		expect((await post(body, headers)).status).toBe(429)
 	} finally {
 		await server.stop()
