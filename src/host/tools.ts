@@ -271,13 +271,7 @@ async function run(call: ToolCallBlock, ctx: ToolContext): Promise<ToolResultBlo
 			for (let image of [...(out.image ? [out.image] : []), ...(out.images ?? [])]) {
 				try {
 					let saved = blobs.store(ctx.sessionId, image.mediaType, image.data)
-					images.push({
-						type: 'image' as const,
-						blob: saved.blob,
-						mediaType: saved.mediaType,
-						bytes: saved.bytes,
-						...blobs.imageSize(ctx.sessionId, saved.blob),
-					})
+					images.push({ type: 'image' as const, blob: saved.blob, mediaType: saved.mediaType, bytes: saved.bytes })
 				} catch (e: any) {
 					result.output += `\nError${image.source ? ` reading ${image.source}` : ''}: ${e?.message ?? e}`
 					result.isError = true

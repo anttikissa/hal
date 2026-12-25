@@ -2,7 +2,7 @@
 // browsers do: it lowers scrollTop when the scrollable range shrinks, runs
 // mutation callbacks before the next frame, and sends scroll and resize
 // events in that frame.
-import { afterEach, beforeEach, expect, jest, test } from 'bun:test'
+import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { scroll } from './scroll.ts'
 
 let saved = { MutationObserver: globalThis.MutationObserver, ResizeObserver: globalThis.ResizeObserver }
@@ -35,7 +35,7 @@ class Transcript extends EventTarget {
 		this.top = top
 	}
 	getBoundingClientRect() {
-		return { top: 0, bottom: this.view, right: 300 }
+		return { top: 0, bottom: this.view }
 	}
 	querySelector() {
 		return this.firstElementChild
@@ -71,7 +71,6 @@ class Transcript extends EventTarget {
 
 let el: Transcript
 beforeEach(() => {
-	jest.useFakeTimers()
 	globalThis.MutationObserver = class {
 		constructor(run: () => void) {
 			mutated = run
@@ -94,7 +93,6 @@ beforeEach(() => {
 })
 afterEach(() => {
 	stop()
-	jest.useRealTimers()
 	scroll.state.atEnd = undefined
 	Object.assign(globalThis, saved)
 })
@@ -158,58 +156,4 @@ test('the reader scrolls up while output arrives: the view stays there', () => {
 	el.append(300)
 	el.frame()
 	expect(el.scrollTop).toBe(top)
-})
-
-function input(type: string, fields: object = {}, target: EventTarget = el) {
-	target.dispatchEvent(Object.assign(new Event(type), fields))
-}
-function shrinkAndStream() {
-	el.heights[29] = 20
-	el.layout()
-	el.append(300)
-	followsOutput()
-}
-
-test('a click in the transcript, then a card shrinks: still at the bottom', () => {
-	input('mousedown', { buttons: 1, clientX: 100, clientY: 200 })
-	input('mouseup', { buttons: 0 }, el.ownerDocument)
-	shrinkAndStream()
-})
-
-for (let [name, type, fields] of [
-	['wheel down', 'wheel', { deltaY: 120 }],
-	['sideways wheel', 'wheel', { deltaY: 0, deltaX: 120 }],
-] as const)
-	test(`a ${name} at the bottom, then a card shrinks: still at the bottom`, () => {
-		input(type, fields)
-		shrinkAndStream()
-	})
-
-test('the scrollbar held still, then dragged up: the view stays there', () => {
-	input('mousedown', { buttons: 1, clientX: 295, clientY: 390 })
-	jest.advanceTimersByTime(1000)
-	el.scrollTop -= 500
-	let top = el.scrollTop
-	el.frame()
-	input('mouseup', { buttons: 0 }, el.ownerDocument)
-	jest.advanceTimersByTime(1000)
-	el.append(300)
-	el.frame()
-	expect(el.scrollTop).toBe(top)
-	expect(scroll.following()).toBe(false)
-})
-
-test('a browser that stops short of the end is pulled back only once', () => {
-	let pulls = 0
-	el.scrollTo = ({ top }) => {
-		pulls++
-		el.top = top
-	}
-	for (let i = 0; i < 10; i++) {
-		el.top = el.scrollHeight - el.view - 5
-		el.dispatchEvent(new Event('scroll'))
-	}
-	expect(pulls).toBe(1)
-	el.append(300)
-	expect(scroll.gap(el)).toBe(0)
 })

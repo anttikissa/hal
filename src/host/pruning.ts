@@ -115,8 +115,18 @@ function imageTokens(width: number, height: number, model?: string): number {
 	return patches + 3
 }
 
+// Blobs are immutable, so a header is parsed once per host process. The parser
+// loads only when an image is estimated, keeping it off host startup.
+const imageSizes = new Map<string, { width: number; height: number } | null>()
 function imageCost(id: string, blob: string, model?: string): number {
-	let size = blobs.imageSize(id, blob)
+	let key = `${id}/${blob}`
+	let size = imageSizes.get(key)
+	if (size === undefined) {
+		let found = blobs.read(id, blob)
+		let { imageDimensions } = require('../common/image-dimensions.ts') as typeof import('../common/image-dimensions.ts')
+		size = (found && imageDimensions.read(found.bytes, found.mediaType)) || null
+		imageSizes.set(key, size)
+	}
 	return size ? pruning.imageTokens(size.width, size.height, model) : pruning.maxImageTokens
 }
 

@@ -9,19 +9,8 @@ type Place = { key: string | undefined; offset: number; fallback: number }
 type Following = { following: number }
 type Position = Following | { reading: true }
 let position: Position = { following: 0 }
-// The reader's hand on the scroller. Only a hand can leave the end: a
-// lower offset with none is the browser's own (a card or the view shrank).
-// held: a finger, the scrollbar or a selection dragged past the edge.
-// coasting: a wheel, key, fling or released drag that may still scroll.
-let hand: 'none' | 'held' | 'coasting' = 'none'
-function moving() {
-	return hand !== 'none'
-}
 let lastTop = 0,
 	lastEnd = 0
-// The end a scroll event last pulled the view back to. A browser that
-// keeps stopping short of it is pulled only once, or the two would fight.
-let pulled: number | undefined
 // The row the reader sees and its place, as of the last measure: rows
 // above it that resize later (an image loads) must not move it.
 let anchor: { row: HTMLElement; y: number } | undefined
@@ -51,12 +40,7 @@ function navigated(el = scroll.state.el, cause: DiagnosticDetail = 'link') {
 function moved(el: HTMLElement, cause: DiagnosticDetail = 'movement') {
 	let end = el.scrollHeight - el.clientHeight
 	let top = el.scrollTop
-	if (following() && top < lastTop && !moving() && pulled !== end) {
-		pulled = end
-		return follow()
-	}
-	if ('following' in position && gap(el) <= position.following + 1) pulled = undefined
-	if (following() && !moving() && top < lastTop) return measure(el)
+	if (following() && top < lastTop && !scroll.state.moving?.()) return follow()
 	let towardBottom = 'following' in position && position.following === 0 && top > lastTop
 	if (!towardBottom && end === lastEnd && top !== lastTop && top >= 0 && top <= end + 1) return navigated(el, cause)
 	measure(el)
@@ -82,7 +66,7 @@ function follow(smooth = false) {
 let dimmed: Animation | undefined
 function near(distance: number) {
 	let el = scroll.state.el
-	return !!el && !moving() && Math.abs(distance) < 2 * el.clientHeight
+	return !!el && !scroll.state.moving?.() && Math.abs(distance) < 2 * el.clientHeight
 }
 function dim(ms = 150) {
 	dimmed?.cancel()
@@ -132,7 +116,7 @@ function headroom(el: HTMLElement) {
 	return parseFloat((el.firstElementChild as HTMLElement).style.marginTop) || 0
 }
 function reserve(el: HTMLElement, remaining: number) {
-	if (moving()) return
+	if (scroll.state.moving?.()) return
 	let pixels = Math.min(remaining * 20, el.clientHeight * 8)
 	let shift = pixels - headroom(el)
 	if (!shift) return
@@ -144,7 +128,7 @@ function reserve(el: HTMLElement, remaining: number) {
 }
 function compensate(el: HTMLElement, shift: number) {
 	if (!shift) return
-	if (moving()) {
+	if (scroll.state.moving?.()) {
 		let rows = el.firstElementChild as HTMLElement
 		rows.style.marginTop = `${headroom(el) - shift}px`
 	} else el.scrollTop += shift
@@ -177,7 +161,7 @@ function init(el: HTMLElement, slide: () => void) {
 	scroll.state.el = el
 	let rows = el.querySelector(':scope > .rows')!
 	let commits = new MutationObserver(() => {
-		if (moving() && following() && el.scrollTop < lastTop && el.scrollHeight - el.clientHeight >= lastEnd)
+		if (moving && following() && el.scrollTop < lastTop && el.scrollHeight - el.clientHeight >= lastEnd)
 			navigated(el, 'mutation')
 		follow()
 	})
@@ -187,7 +171,7 @@ function init(el: HTMLElement, slide: () => void) {
 	// touch snaps it back. Not during a fling or bounce, which overshoot.
 	let resized = () => {
 		let end = el.scrollHeight - el.clientHeight
-		if (!moving() && el.scrollTop > end + 1) {
+		if (!moving && el.scrollTop > end + 1) {
 			el.scrollTop = end
 		}
 		if ('following' in position) return follow()
@@ -200,29 +184,21 @@ function init(el: HTMLElement, slide: () => void) {
 	let observer = new ResizeObserver(resized)
 	observer.observe(rows)
 	observer.observe(el)
-	let timer: ReturnType<typeof setTimeout> | undefined
+	let touching = false,
+		moving = false,
+		timer: ReturnType<typeof setTimeout> | undefined
 	let settled = () => {
-		if (hand !== 'coasting') return
-		hand = 'none'
+		if (touching || !moving) return
+		moving = false
 		slide()
 	}
-	let coast = () => {
-		hand = 'coasting'
+	let arm = () => {
 		clearTimeout(timer)
 		timer = setTimeout(settled, 200)
 	}
-	let hold = () => {
-		hand = 'held'
-	}
-	let lift = () => {
-		if (moving()) coast()
-	}
-	// At the end, input that scrolls down or sideways moves nothing.
-	let push = (down: boolean) => {
-		if (hand !== 'held' && !(down && gap(el) <= 1)) coast()
-	}
-	let wheel = (e: WheelEvent) => {
-		if (e.deltaY) push(e.deltaY > 0)
+	let release = () => {
+		moving = true
+		arm()
 	}
 	let key = (e: KeyboardEvent) => {
 		if (e.defaultPrevented || !['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', ' '].includes(e.key)) return
@@ -231,56 +207,50 @@ function init(el: HTMLElement, slide: () => void) {
 			target === el.ownerDocument.body ||
 			(el.contains(target) && !target.closest('input, textarea, select, [contenteditable]'))
 		)
-			push(e.key.endsWith('Down') || (e.key === ' ' && !e.shiftKey))
+			release()
 	}
-	// Browsers send no mouse moves while the native scrollbar is dragged.
-	let press = (e: MouseEvent) => {
-		if (e.target === el && e.clientX >= el.getBoundingClientRect().right - 20) hold()
+	let mouse = (e: MouseEvent) => {
+		if (e.buttons) release()
 	}
-	// A transcript selection dragged past the edge scrolls. A move without buttons ends
-	// a drag whose release the page never saw.
-	let drag = (e: MouseEvent) => {
-		if (!e.buttons) return hand === 'held' ? lift() : undefined
-		let { top, bottom } = el.getBoundingClientRect()
-		if ((e.clientY < top || e.clientY > bottom) && el.contains(el.ownerDocument.getSelection()?.anchorNode ?? null))
-			hold()
+	let touch = () => {
+		touching = true
+		release()
 	}
-	let drop = () => {
-		if (hand === 'held') lift()
+	let lift = () => {
+		touching = false
+		arm()
 	}
 	let scrolled = () => {
 		moved(el)
-		if (hand === 'coasting') coast()
+		if (moving) arm()
 		slide()
 	}
+	scroll.state.moving = () => moving
 	scroll.state.pageReady = slide
 	el.ownerDocument.addEventListener('keydown', key)
-	el.addEventListener('mousedown', press)
-	el.ownerDocument.addEventListener('mousemove', drag)
-	el.ownerDocument.addEventListener('mouseup', drop)
+	el.addEventListener('mousedown', mouse)
+	el.addEventListener('mousemove', mouse)
 	el.addEventListener('touchend', lift, { passive: true })
 	el.addEventListener('touchcancel', lift, { passive: true })
 	el.addEventListener('scrollend', settled)
-	el.addEventListener('wheel', wheel, { passive: true })
-	el.addEventListener('touchmove', hold, { passive: true })
+	el.addEventListener('wheel', release, { passive: true })
+	el.addEventListener('touchmove', touch, { passive: true })
 	el.addEventListener('scroll', scrolled, { passive: true })
 	bottom(false, 'start')
 	return () => {
 		clearTimeout(timer)
 		el.ownerDocument.removeEventListener('keydown', key)
-		el.removeEventListener('mousedown', press)
-		el.ownerDocument.removeEventListener('mousemove', drag)
-		el.ownerDocument.removeEventListener('mouseup', drop)
+		el.removeEventListener('mousedown', mouse)
+		el.removeEventListener('mousemove', mouse)
 		el.removeEventListener('touchend', lift)
 		el.removeEventListener('touchcancel', lift)
 		el.removeEventListener('scrollend', settled)
 		commits.disconnect()
 		observer.disconnect()
-		el.removeEventListener('wheel', wheel)
-		el.removeEventListener('touchmove', hold)
+		el.removeEventListener('wheel', release)
+		el.removeEventListener('touchmove', touch)
 		el.removeEventListener('scroll', scrolled)
-		hand = 'none'
-		pulled = undefined
+		scroll.state.moving = undefined
 		scroll.state.pageReady = undefined
 		scroll.state.el = null
 	}
@@ -327,6 +297,7 @@ export const scroll = {
 		atEnd: undefined as (() => boolean) | undefined,
 		showEnd: undefined as (() => void) | undefined,
 		end: undefined as (() => void) | undefined,
+		moving: undefined as (() => boolean) | undefined,
 		pageReady: undefined as (() => void) | undefined,
 		el: null as HTMLElement | null,
 		quiet: false,
@@ -334,7 +305,6 @@ export const scroll = {
 	},
 	gap,
 	following,
-	moving,
 	headroom,
 	reserve,
 	bottom,

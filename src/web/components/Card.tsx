@@ -19,7 +19,6 @@ import { interruption } from '../../common/interruption.ts'
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from 'solid-js'
 import { CardActivity } from './CardActivity.tsx'
 import { LinkedText } from './LinkedText.tsx'
-import { CardPicture } from './CardPicture.tsx'
 import { CardText } from './CardText.tsx'
 import { CardReceipt } from './CardReceipt.tsx'
 import { cardMotion } from '../card-motion.ts'
@@ -43,6 +42,7 @@ import { target } from '../target.ts'
 import { view } from '../view.ts'
 import type { Row } from '../transcript-rows.ts'
 import { hrefs } from '../hrefs.ts'
+import { app } from '../app.ts'
 import { folds } from '../folds.ts'
 import { toggle as blockToggle } from '../../common/toggle.ts'
 import type { Verbosity } from '../../common/card.ts'
@@ -389,7 +389,17 @@ export function Card(props: {
 					<div class="content">
 						<div>
 							<Show when={props.row.item.type === 'image' && props.row.item} fallback={md() ? markdown() : parts()}>
-								{(img) => <CardPicture session={props.session} picture={img()} alt={s().text} />}
+								{(img) => (
+									<a href={hrefs.blobUrl(props.session, img().blob)} target="_blank" rel="noopener">
+										<img
+											src={hrefs.blobUrl(props.session, img().blob)}
+											alt={s().text}
+											loading="lazy"
+											decoding="async"
+											onError={app.imageFailed}
+										/>
+									</a>
+								)}
 							</Show>
 							<Show when={props.cursor && !md()}>{cursor()}</Show>
 						</div>

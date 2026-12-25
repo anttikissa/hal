@@ -31,7 +31,6 @@ import {
 } from 'fs'
 import { attachments, type Marker } from '../common/attachments.ts'
 import type { ImageBlock, UserBlock } from '../common/blocks.ts'
-import type { HistoryRecord } from '../common/replay.ts'
 import { paths } from './paths.ts'
 
 export type Stored = { blob: string; mediaType: string; bytes: number; marker: string }
@@ -258,54 +257,6 @@ function read(sessionId: string, blob: string): { bytes: Buffer; mediaType: stri
 	return found && { bytes: readFileSync(found.path), mediaType: found.mediaType }
 }
 
-// A picture's size as displayed. Blobs are immutable, so each header is
-// read at most once per host process; the parser loads with the first one,
-// off host startup.
-const imageSizes = new Map<string, { width: number; height: number } | null>()
-function imageSize(sessionId: string, blob: string): { width: number; height: number } | undefined {
-	let key = `${sessionId}/${blob}`
-	let size = imageSizes.get(key)
-	if (size === undefined) {
-		let found = blobs.find(sessionId, blob)
-		if (!found) return undefined
-		let { imageDimensions } = require('../common/image-dimensions.ts') as typeof import('../common/image-dimensions.ts')
-		let head = Buffer.alloc(65536)
-		let fd = openSync(found.path, 'r')
-		try {
-			head = head.subarray(0, readSync(fd, head, 0, head.length, 0))
-		} finally {
-			closeSync(fd)
-		}
-		size =
-			imageDimensions.read(head, found.mediaType) ??
-			(head.length === 65536 ? imageDimensions.read(readFileSync(found.path), found.mediaType) : undefined) ??
-			null
-		imageSizes.set(key, size)
-	}
-	return size ?? undefined
-}
-
-// Records for a client, every picture with its size: history from before
-// pictures stored it has none (task tzg). The records may be cached, so
-// changed ones are copies.
-function sized(sessionId: string, records: HistoryRecord[]): HistoryRecord[] {
-	let image = (b: ImageBlock): ImageBlock => (b.width ? b : { ...b, ...blobs.imageSize(sessionId, b.blob) })
-	return records.map((r) =>
-		r.type === 'user' && r.blocks.some((b) => b.type === 'image' || (b.type === 'tool_result' && (b.image || b.images)))
-			? {
-					...r,
-					blocks: r.blocks.map((b) =>
-						b.type === 'image'
-							? image(b)
-							: b.type === 'tool_result'
-								? { ...b, ...(b.image && { image: image(b.image) }), ...(b.images && { images: b.images.map(image) }) }
-								: b,
-					),
-				}
-			: r,
-	)
-}
-
 // A text blob's content, such as a thinking signature (task s1). History
 // naming a missing blob is corrupt.
 function text(sessionId: string, blob: string): string {
@@ -380,13 +331,7 @@ function resolve(sessionId: string, texts: string[]): { blocks: UserBlock[]; unk
 			let found = blobs.named(sessionId, m)
 			if (!found) unknown.push(m.text)
 			else if (m.kind === 'image' && !images.some((b) => b.blob === m.blob))
-				images.push({
-					type: 'image',
-					blob: m.blob,
-					mediaType: found.mediaType,
-					bytes: statSync(found.path).size,
-					...blobs.imageSize(sessionId, m.blob),
-				})
+				images.push({ type: 'image', blob: m.blob, mediaType: found.mediaType, bytes: statSync(found.path).size })
 		}
 	}
 	return { blocks: [...texts.map((text) => ({ type: 'text' as const, text })), ...images], unknown }
@@ -445,8 +390,6 @@ function pasteText(sessionId: string, name: string): Event & { type: 'paste-text
 
 export const blobs = {
 	pasteMax: 1_000_000,
-	imageSize,
-	sized,
 	pasteText,
 	dir,
 	looksLike,

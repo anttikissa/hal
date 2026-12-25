@@ -291,7 +291,7 @@ export function Transcript(props: {
 	)
 	let shown = createMemo(() => all().slice(start(), start() + limit))
 	let fill = () => {
-		if (!el.isConnected || scroll.moving() || (props.target && !props.target.shown)) return
+		if (!el.isConnected || scroll.state.moving?.() || (props.target && !props.target.shown)) return
 		let i = start(),
 			count = all().length - i
 		if (!i || count >= buffer) return

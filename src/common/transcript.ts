@@ -35,7 +35,7 @@ export type Shown = { originSession?: string } &
 	(
 		| ({ type: 'prompt'; text: string; waiting?: true; edited?: true; ts?: string } & Sender)
 		// An image attached to the prompt before it (task 2a).
-		| (ImageBlock & { ts?: string })
+		| { type: 'image'; blob: string; mediaType: string; bytes?: number; ts?: string }
 		// `ts`: when the block started; `model`, `effort`: what wrote it
 		// (task hp). Records from before hp have none of them.
 		| {
@@ -224,7 +224,6 @@ function keyed(shown: Shown[], n: number | undefined, at: number): Item[] {
 function imageItem(b: ImageBlock, ts?: string): Shown {
 	let item: Shown = { type: 'image', blob: b.blob, mediaType: b.mediaType }
 	if (b.bytes !== undefined) item.bytes = b.bytes
-	if (b.width && b.height) Object.assign(item, { width: b.width, height: b.height })
 	if (ts !== undefined) item.ts = ts
 	return item
 }

@@ -9,7 +9,6 @@ import { uploads } from '../common/uploads.ts'
 import { config } from '../host/config.ts'
 import { paths } from '../host/paths.ts'
 import { webPage } from '../host/web-page.ts'
-import { attachments } from '../common/attachments.ts'
 import { app } from './app.ts'
 import { attach } from './attach.ts'
 
@@ -191,7 +190,7 @@ test('a file is an image, text by extension or type, or opaque binary', () => {
 })
 
 test('an oversized image gets a marker immediately and uploads as a fitted JPEG', async () => {
-	let image = new File([new Uint8Array(attachments.maxBytes + 1)], 'big.png', { type: 'image/png' })
+	let image = new File([new Uint8Array(5 * 1024 * 1024 + 1)], 'big.png', { type: 'image/png' })
 	let fit = attach.fit
 	let fitted: Blob | undefined
 	attach.fit = async (blob) => {
