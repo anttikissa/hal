@@ -18,7 +18,7 @@ roots=(src)
 if [ -d extras ]; then roots+=(extras); fi
 while IFS= read -r -d '' path; do
 	case "$path" in
-		src/web/*|src/host/web*.test.ts) kind=web ;;
+		src/host/web*.test.ts) kind=web ;;
 		*) kind=normal ;;
 	esac
 	if [ "$kind" != "$suite" ]; then

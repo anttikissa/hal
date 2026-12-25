@@ -163,6 +163,11 @@ test('a paste outside any field goes into the box; in a field it stays native', 
 
 test('Terms ignore Escape and Ctrl-C leaves without answering', () => {
 	app.onEvent({
+		type: 'snapshot',
+		sessionId,
+		snapshot: { meta, history: [], state: { type: 'blocked', reason: 'question' } },
+	})
+	app.onEvent({
 		type: 'question',
 		sessionId,
 		id: 'q',
