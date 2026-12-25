@@ -223,10 +223,7 @@ function fetch(req: Request, srv: Server<Data>): Response | Promise<Response | u
 		})
 	if (pathname === '/login' && req.method === 'POST') return web.login(req, srv.requestIP(req)?.address)
 	if (pathname === '/logout' && req.method === 'POST') {
-		if (!web.sameOrigin(req)) {
-			if (diagnostic) diag.log('web-diagnostics: rejected 403 (wrong origin)')
-			return new Response('wrong origin\n', { status: 403 })
-		}
+		if (!web.sameOrigin(req)) return new Response('wrong origin\n', { status: 403 })
 		let h = web.loginHash(req)
 		if (!h) return new Response('log in first\n', { status: 401 })
 		webAuth.list()
