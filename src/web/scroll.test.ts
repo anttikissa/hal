@@ -213,3 +213,68 @@ test('a browser that stops short of the end is pulled back only once', () => {
 	el.append(300)
 	expect(scroll.gap(el)).toBe(0)
 })
+
+test('far-jump fade transitions handle cancel mid-dim, cancel during land, and stale frames', () => {
+	let frames = new Map<number, () => void>(),
+		nextFrame = 1,
+		savedRaf = { r: globalThis.requestAnimationFrame, c: globalThis.cancelAnimationFrame }
+	globalThis.requestAnimationFrame = ((fn: () => void) => {
+		let id = nextFrame++
+		frames.set(id, fn)
+		return id
+	}) as any
+	globalThis.cancelAnimationFrame = ((id: number) => frames.delete(id)) as any
+	let anims: { playState: string; onfinish?: () => void; reversed: number; canceled: number }[] = []
+	;(el as any).animate = () => {
+		let a = {
+			playState: 'running',
+			onfinish: undefined as (() => void) | undefined,
+			reversed: 0,
+			canceled: 0,
+			reverse() {
+				a.reversed++
+			},
+			cancel() {
+				a.canceled++
+			},
+		}
+		anims.push(a)
+		return a
+	}
+	try {
+		// Cancel mid-dim drops pending land and reverses the fade.
+		let ran = 0
+		scroll.dim(150)
+		scroll.land(() => ran++)
+		scroll.undim()
+		anims[0]!.playState = 'finished'
+		anims[0]!.onfinish?.()
+		expect(ran).toBe(0)
+		expect(anims[0]!.reversed).toBe(1)
+		expect(anims[0]!.canceled).toBe(1)
+
+		// Cancel inside land restores overflow and does not double-reverse.
+		scroll.dim(150)
+		anims[1]!.playState = 'finished'
+		anims[1]!.onfinish?.()
+		scroll.land(() => scroll.undim())
+		expect((el.style as { overflow?: string }).overflow).toBe('')
+		expect(anims[1]!.reversed).toBe(1)
+		expect(frames.size).toBe(0)
+
+		// A new dim before the previous landing frame cancels the stale frame.
+		scroll.dim(150)
+		anims[2]!.playState = 'finished'
+		anims[2]!.onfinish?.()
+		scroll.land(() => ran++)
+		expect((el.style as { overflow?: string }).overflow).toBe('hidden')
+		scroll.dim(150)
+		expect((el.style as { overflow?: string }).overflow).toBe('')
+		expect(frames.size).toBe(0)
+		expect(anims[2]!.canceled).toBe(1)
+		expect(anims[3]!.reversed).toBe(0)
+	} finally {
+		globalThis.requestAnimationFrame = savedRaf.r
+		globalThis.cancelAnimationFrame = savedRaf.c
+	}
+})
