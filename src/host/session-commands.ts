@@ -125,7 +125,8 @@ function act(client: Client, c: Command & { sessionId: string }): Outcome | Prom
 			let ids = [...new Set(page.records.flatMap((r) => (r.type === 'assistant' && r.model ? [r.model] : [])))]
 			let names = models.nameEvent(ids)
 			if (names) client.deliver(names)
-			let reply: Event = { type: 'history', sessionId: c.sessionId, before: c.before, records: page.records }
+			let records = blobs.sized(c.sessionId, page.records)
+			let reply: Event = { type: 'history', sessionId: c.sessionId, before: c.before, records }
 			if (page.start > 0 && !page.records.some((r) => r.type === 'reset')) reply.older = page.start // nothing before a /clear (vh)
 			return { reply }
 		}

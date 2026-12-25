@@ -70,8 +70,16 @@ export type CommitBlock = {
 
 // An attached image (task 2a): a reference to the session's blob, never
 // its bytes; providers read those when they build a request. `bytes`:
-// its decoded size, for display.
-export type ImageBlock = { type: 'image'; blob: string; mediaType: string; bytes?: number }
+// its decoded size, for display. `width`, `height`: as displayed, in
+// pixels; clients reserve the picture's space with them (task tzg).
+export type ImageBlock = {
+	type: 'image'
+	blob: string
+	mediaType: string
+	bytes?: number
+	width?: number
+	height?: number
+}
 
 // Who sent a prompt's text (task rj): `from` is the session that sent
 // it, `label` names it for people and the model (tab, id and name as

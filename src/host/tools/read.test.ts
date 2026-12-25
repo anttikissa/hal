@@ -40,7 +40,7 @@ test('local images are detected by bytes and stored for replay after source dele
 	let images = [
 		['image/png', 'screenshot.png', Buffer.from('89504e470d0a1a0a00000000', 'hex')],
 		['image/jpeg', 'photo.jpeg', Buffer.from('ffd8ff000000', 'hex')],
-		['image/gif', 'no-extension', Buffer.from('GIF89a\0\0')],
+		['image/gif', 'no-extension', Buffer.from('GIF89a\x02\0\x03\0')],
 		['image/webp', 'misleading.txt', Buffer.from('RIFF\0\0\0\0WEBP')],
 	] as const
 	for (let [mediaType, name, bytes] of images) {
@@ -49,6 +49,7 @@ test('local images are detected by bytes and stored for replay after source dele
 		let result = await read(path, { offset: 2, limit: 1 })
 		expect(result.isError).toBeUndefined()
 		expect(result.image).toMatchObject({ type: 'image', mediaType, bytes: bytes.length })
+		if (mediaType === 'image/gif') expect(result.image).toMatchObject({ width: 2, height: 3 }) // task tzg
 		expect(result.output).toContain(path)
 		rmSync(path)
 		expect(blobs.image('s', result.image!.blob)?.data).toBe(bytes.toString('base64'))

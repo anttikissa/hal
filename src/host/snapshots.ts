@@ -6,6 +6,7 @@ import { settings } from '../common/settings.ts'
 import { rebaseDisplay } from '../common/rebase-display.ts'
 import { replay } from '../common/replay.ts'
 import type { Snapshot } from '../common/snapshot.ts'
+import { blobs } from './blobs.ts'
 import { diag } from './diag.ts'
 import { drafts } from './drafts.ts'
 import { history } from './history.ts'
@@ -21,7 +22,7 @@ function build(id: string, tail: Tail = pages.snapshot(id)): Snapshot {
 	let records = [...tail.earlier, ...tail.history]
 	let snap: Snapshot = {
 		meta: { ...sessions.open(id), slots: sessions.open(id).slots ?? settings.subagentSlots() },
-		history: tail.history,
+		history: blobs.sized(id, tail.history),
 		state: status.stateOf(id, records),
 		inbox: status.inboxOf(id, records),
 		stats: stats.of(id, records),
@@ -43,7 +44,7 @@ function build(id: string, tail: Tail = pages.snapshot(id)): Snapshot {
 	if (hold) snap.queueHold = hold.message
 	let outputs = toolOutput.of(id)
 	if (outputs.length) snap.toolOutput = outputs.map((p) => ({ ...p }))
-	if (tail.older !== undefined) Object.assign(snap, { older: tail.older, earlier: tail.earlier })
+	if (tail.older !== undefined) Object.assign(snap, { older: tail.older, earlier: blobs.sized(id, tail.earlier) })
 	try {
 		let draft = drafts.get(id)
 		if (draft.rev) snap.draft = draft
