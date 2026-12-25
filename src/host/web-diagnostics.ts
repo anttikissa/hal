@@ -21,57 +21,59 @@ const number = (v: unknown): v is number =>
 	typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= Number.MAX_SAFE_INTEGER
 const object = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v)
 
-function clean(v: unknown): BrowserReport | undefined {
-	if (
-		!object(v) ||
-		typeof v.page !== 'string' ||
-		!/^[a-z0-9]{8,32}$/.test(v.page) ||
-		typeof v.version !== 'string' ||
-		!/^[a-z0-9]{1,32}$/.test(v.version) ||
-		!number(v.at) ||
-		!object(v.context) ||
-		!Array.isArray(v.entries) ||
-		v.entries.length > diagnosticLimit
-	)
-		return
+function reject(v: unknown): { report?: BrowserReport; reason?: string } {
+	if (!object(v)) return { reason: 'root not object' }
+	if (typeof v.page !== 'string' || !/^[a-z0-9]{8,32}$/.test(v.page)) return { reason: 'bad page' }
+	if (typeof v.version !== 'string' || !/^[a-z0-9]{1,32}$/.test(v.version)) return { reason: 'bad version' }
+	if (!number(v.at)) return { reason: 'bad at' }
+	if (!object(v.context)) return { reason: 'bad context' }
+	if (!Array.isArray(v.entries) || v.entries.length > diagnosticLimit)
+		return { reason: `bad entries (${Array.isArray(v.entries) ? v.entries.length : typeof v.entries})` }
 	let context: BrowserReport['context'] = {}
 	for (let key of diagnosticNumbers) {
-		if (v.context[key] !== undefined && !number(v.context[key])) return
+		if (v.context[key] !== undefined && !number(v.context[key]))
+			return { reason: `context.${key}=${String(v.context[key])}` }
 		if (v.context[key] !== undefined) context[key] = v.context[key]
 	}
 	for (let key of diagnosticBooleans) {
-		if (v.context[key] !== undefined && typeof v.context[key] !== 'boolean') return
+		if (v.context[key] !== undefined && typeof v.context[key] !== 'boolean')
+			return { reason: `context.${key} not boolean` }
 		if (v.context[key] !== undefined) context[key] = v.context[key]
 	}
 	let entries: BrowserReport['entries'] = []
-	for (let e of v.entries) {
-		if (
-			!object(e) ||
-			!number(e.at) ||
-			(e.line !== undefined && !number(e.line)) ||
-			(e.column !== undefined && !number(e.column))
-		)
-			return
+	for (let i = 0; i < v.entries.length; i++) {
+		let e = v.entries[i]
+		if (!object(e) || !number(e.at)) return { reason: `entries[${i}] bad object/at` }
+		if (e.line !== undefined && !number(e.line)) return { reason: `entries[${i}].line` }
+		if (e.column !== undefined && !number(e.column)) return { reason: `entries[${i}].column` }
 		// A page newer than this host may know labels it does not: skip them.
 		if (!diagnosticKinds.includes(e.kind) || !diagnosticDetails.includes(e.detail)) continue
 		let entry = { at: e.at, kind: e.kind, detail: e.detail } as BrowserReport['entries'][number]
-		if (e.following !== undefined && typeof e.following !== 'boolean') return
+		if (e.following !== undefined && typeof e.following !== 'boolean') return { reason: `entries[${i}].following` }
 		if (e.following !== undefined) entry.following = e.following
 		for (let key of ['line', 'column', 'ms', 'bytes', 'tab', 'x', 'y', 'gap', 'viewportHeight'] as const) {
-			if (e[key] !== undefined && !number(e[key])) return
+			if (e[key] !== undefined && !number(e[key])) return { reason: `entries[${i}].${key}=${String(e[key])}` }
 			if (e[key] !== undefined) entry[key] = e[key]
 		}
-		if (e.target !== undefined && (typeof e.target !== 'string' || !diagnosticTarget.test(e.target))) return
+		if (e.target !== undefined && (typeof e.target !== 'string' || !diagnosticTarget.test(e.target)))
+			return { reason: `entries[${i}].target` }
 		if (e.target !== undefined) entry.target = e.target
 		entries.push(entry)
 	}
-	return { page: v.page, version: v.version, at: v.at, context, entries }
+	return { report: { page: v.page, version: v.version, at: v.at, context, entries } }
+}
+
+function clean(v: unknown): BrowserReport | undefined {
+	return reject(v).report
 }
 
 let windowAt = 0,
 	received = 0
 async function receive(req: Request): Promise<Response> {
-	if (!req.headers.get('content-type')?.startsWith('application/json')) return new Response(null, { status: 415 })
+	if (!req.headers.get('content-type')?.startsWith('application/json')) {
+		diag.log(`web-diagnostics: rejected 415 (content-type: ${req.headers.get('content-type') ?? 'none'})`)
+		return new Response(null, { status: 415 })
+	}
 	let now = Date.now()
 	if (now - windowAt > 60_000) {
 		windowAt = now
@@ -104,9 +106,9 @@ async function receive(req: Request): Promise<Response> {
 			}
 			chunks.push(value)
 		}
-		let report = clean(JSON.parse(Buffer.concat(chunks).toString('utf8')))
+		let { report, reason } = reject(JSON.parse(Buffer.concat(chunks).toString('utf8')))
 		if (!report) {
-			diag.log(`web-diagnostics: rejected 400 (validation failed, ${size} bytes)`)
+			diag.log(`web-diagnostics: rejected 400 (${reason}, ${size} bytes)`)
 			return new Response(null, { status: 400 })
 		}
 		webDiagnostics.write(report)

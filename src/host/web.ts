@@ -223,7 +223,10 @@ function fetch(req: Request, srv: Server<Data>): Response | Promise<Response | u
 		})
 	if (pathname === '/login' && req.method === 'POST') return web.login(req, srv.requestIP(req)?.address)
 	if (pathname === '/logout' && req.method === 'POST') {
-		if (!web.sameOrigin(req)) return new Response('wrong origin\n', { status: 403 })
+		if (!web.sameOrigin(req)) {
+			if (diagnostic) diag.log('web-diagnostics: rejected 403 (wrong origin)')
+			return new Response('wrong origin\n', { status: 403 })
+		}
 		let h = web.loginHash(req)
 		if (!h) return new Response('log in first\n', { status: 401 })
 		webAuth.list()
@@ -245,7 +248,10 @@ function fetch(req: Request, srv: Server<Data>): Response | Promise<Response | u
 		return new Response('not found\n', { status: 404 })
 	// A page asked for without a login gets the gate, which reloads it
 	// after the login; the API gets a bare 401.
-	if (!web.authorized(req)) return blob ? web.gate() : new Response('log in first\n', { status: 401 })
+	if (!web.authorized(req)) {
+		if (diagnostic) diag.log('web-diagnostics: rejected 401 (unauthorized)')
+		return blob ? web.gate() : new Response('log in first\n', { status: 401 })
+	}
 	if (blob && demoPage.owns(pathname)) return demoPage.serve(pathname, webPage.css())
 	if (blob)
 		return contextPage.owns(pathname)
@@ -253,7 +259,10 @@ function fetch(req: Request, srv: Server<Data>): Response | Promise<Response | u
 			: web.blob(pathname, req.headers.get('sec-fetch-dest'))
 	if (changesData) return changesPage.serve(url)
 	if (check) return new Response(null, { status: 204 })
-	if (!web.sameOrigin(req)) return new Response('wrong origin\n', { status: 403 })
+	if (!web.sameOrigin(req)) {
+		if (diagnostic) diag.log('web-diagnostics: rejected 403 (wrong origin)')
+		return new Response('wrong origin\n', { status: 403 })
+	}
 	if (upload) return webUpload.receive(req, url, clients.fromRequest(req, srv.requestIP(req)?.address))
 	if (diagnostic) return webDiagnostics.receive(req)
 	if (composerDebug) return webDiagnostics.probe(req, 'composer-debug')
