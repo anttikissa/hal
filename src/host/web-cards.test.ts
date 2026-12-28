@@ -103,9 +103,10 @@ browserTest(
 			for (let i = 0; i < 2; i++) {
 				await rotate('.Card.thinking .mark')
 				steps.push((await b.evaluate(state))[0])
+				steps.push(await b.evaluate(`getComputedStyle(document.querySelector('.Card.thinking .content')).visibility`))
 				if (i === 0) await shot('thinking-long')
 			}
-			expect(steps).toEqual(['open', 'short'])
+			expect(steps).toEqual(['open', 'visible', 'short', 'hidden'])
 			await rotate('.Card.tool .mark')
 			expect(await b.evaluate(`document.querySelector('.Card.tool .ToolCommand .command').textContent`)).toBe(
 				'seq 12\necho done',

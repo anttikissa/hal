@@ -1201,7 +1201,9 @@
 				text-overflow: ellipsis;
 			}
 			/* Open and close animate the height (a one-row grid, 0fr to 1fr);
-   closing is faster. Padding sits inside so closed is truly 0 high. */
+   closing is faster. Padding sits inside so closed is truly 0 high.
+   A closed body is hidden, not just clipped: iOS gave its scrolling
+   tables layers, and every card below them one too, 1 GB in all (task pmy). */
 			.Card .body {
 				display: grid;
 				grid-template-rows: 0fr;
@@ -1214,6 +1216,12 @@
 			.Card .contents {
 				min-height: 0;
 				overflow: hidden;
+				visibility: hidden;
+				transition: visibility calc(var(--toggle-ms) * 0.7);
+			}
+			.Card.open .contents {
+				visibility: visible;
+				transition-duration: var(--toggle-ms);
 			}
 			/* Hal's cursor: inside the card that streams, right after its last
    character (dimmed while thinking), else on a line after the last
@@ -2639,6 +2647,7 @@
 			}
 			@media (prefers-reduced-motion: reduce) {
 				.Card .body,
+				.Card .contents,
 				.entry .hint,
 				.entry > .attach,
 				.entry > .attach > .icon,
