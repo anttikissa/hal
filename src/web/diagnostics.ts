@@ -19,6 +19,7 @@ let lag = 0,
 let page = '',
 	timer: ReturnType<typeof setTimeout> | undefined,
 	timerUrgent = false,
+	pendingUrgent = false,
 	busy = false,
 	last = 0
 // Keeps the newest entries, dropping host events and loads before taps;
@@ -69,7 +70,11 @@ function record(
 }
 
 function report(urgent = false): void {
-	if (!read || busy || !entries.length) return
+	if (!read || !entries.length) return
+	if (busy) {
+		if (urgent) pendingUrgent = true
+		return
+	}
 	if (timer && (!urgent || timerUrgent)) return
 	if (timer) clearTimeout(timer)
 	timerUrgent = urgent
@@ -101,6 +106,7 @@ function flush(): void {
 		timer = undefined
 		timerUrgent = false
 	}
+	pendingUrgent = false
 	let batch = entries.splice(0)
 	let body = payload(batch)
 	if (
@@ -119,6 +125,7 @@ async function send(): Promise<void> {
 	busy = true
 	last = Date.now()
 	let batch = entries.splice(0)
+	let ok = false
 	try {
 		let body = payload(batch)
 		let res = await fetch('/web-diagnostics', {
@@ -131,11 +138,15 @@ async function send(): Promise<void> {
 		})
 		// A rejected report would be rejected again: drop it.
 		if (!res.ok && res.status !== 400) throw new Error('not accepted')
+		ok = true
 	} catch {
 		entries = [...batch, ...entries]
 		dropped += retain(entries)
 	} finally {
 		busy = false
+		let next = pendingUrgent
+		pendingUrgent = false
+		if (entries.length) report(ok && next)
 	}
 }
 
