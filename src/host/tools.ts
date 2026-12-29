@@ -20,6 +20,7 @@ import { nativeTool } from './native-tool.ts'
 import { blobs } from './blobs.ts'
 import type { ToolDef } from './provider.ts'
 import { pruning } from './pruning.ts'
+import { paths } from './paths.ts'
 import { history } from './history.ts'
 import { sessions } from './sessions.ts'
 import { systemPrompt } from './system-prompt.ts'
@@ -288,6 +289,8 @@ async function run(call: ToolCallBlock, ctx: ToolContext): Promise<ToolResultBlo
 		}
 	} catch (e: any) {
 		let text = stack && typeof e?.stack === 'string' ? e.stack : `Error: ${e?.message ?? e}`
+		let missing = paths.missingDir(ctx.cwd)
+		if (missing) text = `${missing}\n${text}`
 		result = { type: 'tool_result', id: call.id, output: text, isError: true }
 	} finally {
 		if (tools.running.get(key)?.controller === controller) tools.running.delete(key)

@@ -1,5 +1,5 @@
 {
-	version: 102,
+	version: 103,
 	changes: [
 		{
 			version: 2,
@@ -1900,6 +1900,16 @@
 					kind: 'compatible',
 					target: 'common/blocks.ImageBlock',
 					description: 'Adds optional width and height'
+				}
+			]
+		},
+		{
+			version: 103,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'host/paths.paths',
+					description: 'Adds missingDir()'
 				}
 			]
 		}

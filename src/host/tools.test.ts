@@ -132,6 +132,13 @@ test('bash runs in the session cwd and returns exit status with stdout and stder
 	expect((await bash({ command: 'pwd', description: 'Show the cwd' })).output).toContain(realpathSync(dir))
 })
 
+test('a tool failing in a deleted session folder names the folder', async () => {
+	rmSync(dir, { recursive: true })
+	let r = await bash({ command: 'true', description: 'Do nothing' })
+	expect(r.isError).toBe(true)
+	expect(r.output).toStartWith(`Folder ${dir} no longer exists. Use /cd`)
+})
+
 test('bash with an invalid description is an error and does not run the command', async () => {
 	for (let description of ['', '   ', 7]) {
 		let r = await bash({ command: 'touch ran', description })

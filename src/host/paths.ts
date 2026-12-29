@@ -2,7 +2,7 @@
 // root (git clone is the only install), or state.home, set by
 // hal --home <dir> or by a test so it never touches live data.
 
-import { chmodSync, lstatSync, mkdirSync } from 'fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync } from 'fs'
 import { homedir, tmpdir } from 'os'
 import { resolve } from 'path'
 import { attachments } from '../common/attachments.ts'
@@ -148,6 +148,12 @@ function expand(path: string): string {
 	return path.replace(/^~(?=\/|$)/, paths.userHome())
 }
 
+// Says so when a session's directory is gone. Spawning in a missing cwd
+// fails with an ENOENT that blames the program (task et).
+function missingDir(cwd: string): string | undefined {
+	return existsSync(cwd) ? undefined : `Folder ${cwd} no longer exists. Use /cd to choose another.`
+}
+
 export const paths = {
 	state: { home: undefined as string | undefined, tmp: undefined as string | undefined },
 	repoRoot: (): string => repoRoot,
@@ -168,4 +174,5 @@ export const paths = {
 	init,
 	display,
 	expand,
+	missingDir,
 }

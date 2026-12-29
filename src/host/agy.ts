@@ -13,6 +13,7 @@ import { sessions } from './sessions.ts'
 import { contextTransitions } from './context-transitions.ts'
 import { diag } from './diag.ts'
 import { jobs } from './jobs.ts'
+import { paths } from './paths.ts'
 import { turns } from './turns.ts'
 import { agyApproval } from './agy-approval.ts'
 import { agyCards } from './agy-cards.ts'
@@ -129,7 +130,8 @@ function spawn(sessionId: string, cwd: string, skipPermissions: boolean, account
 	} catch (e) {
 		mcp?.stop()
 		let detail = e instanceof Error ? e.message : String(e)
-		throw new Error(`agy failed to start (${args.join(' ')} in ${cwd}): ${detail}`)
+		let missing = paths.missingDir(cwd)
+		throw new Error(`${missing ? `${missing}\n` : ''}agy failed to start (${args.join(' ')} in ${cwd}): ${detail}`)
 	}
 	let stderrDone = Promise.resolve()
 	agent = {
