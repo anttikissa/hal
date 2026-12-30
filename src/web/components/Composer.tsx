@@ -244,7 +244,12 @@ export function Composer(props: {
 		}
 		app.send(queue ? 'queue' : 'steer')
 		let coarse = matchMedia('(pointer: coarse)').matches
-		if (coarse && !app.state.text) editor.forget()
+		if ((coarse || editor.isIOS()) && !app.state.text) {
+			editor.forget()
+			setTimeout(() => {
+				if (!input.value) editor.forget()
+			}, 0)
+		}
 		if (steer || !coarse) input.focus()
 		else input.blur()
 	}

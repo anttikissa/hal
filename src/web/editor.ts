@@ -67,16 +67,101 @@ function write(box: HTMLTextAreaElement, edit: Splice, cursor: number, anchor = 
 	box.setSelectionRange(Math.min(anchor, cursor), Math.max(anchor, cursor), anchor > cursor ? 'backward' : 'forward')
 }
 
-// WebKit keeps one page-wide NSUndoManager across sends and tab switches,
-// so any bump on iOS triggers Shake to Undo even with an empty, blurred
-// box. Detaching an empty iframe runs FrameLoader::closeURL(), which
-// clears WebKit's undo stack.
+const nonTextInputTypes = new Set([
+	'button',
+	'checkbox',
+	'color',
+	'file',
+	'hidden',
+	'image',
+	'radio',
+	'range',
+	'reset',
+	'submit',
+])
+
+function isIOS(): boolean {
+	if (typeof navigator === 'undefined') return false
+	return (
+		/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+	)
+}
+
+function isTextField(el: Element | null | undefined): boolean {
+	if (!el) return false
+	if (el.tagName === 'TEXTAREA') return true
+	if (el.tagName === 'INPUT') return !nonTextInputTypes.has(((el as HTMLInputElement).type || 'text').toLowerCase())
+	return (el as HTMLElement).isContentEditable === true
+}
+
+// WebKit keeps one page-wide NSUndoManager across sends, blurs, dialogs,
+// tab switches, and app backgrounding, so any bump on iOS triggers Shake
+// to Undo even with no focused field. Detaching a hidden about:blank
+// iframe runs FrameLoader::closeURL() -> ClearAllEditCommands().
 function forget(): void {
 	if (typeof document === 'undefined' || !document.body) return
 	let frame = document.createElement('iframe')
+	frame.src = 'about:blank'
 	frame.hidden = true
+	frame.setAttribute?.('aria-hidden', 'true')
+	frame.tabIndex = -1
 	document.body.append(frame)
+	void frame.contentDocument
 	frame.remove()
+}
+
+// Page-wide iOS undo reset covering every text input (composer, pickers,
+// search, forms, login) and late dictation/keyboard-teardown commits.
+// Clears only when no text field holds focus; when hiding with an empty
+// focused box (e.g. after steering), blurs it first so returning never
+// pops "Undo Typing".
+function installUndoReset(force = false): () => void {
+	if (typeof document === 'undefined' || (!force && !editor.isIOS())) return () => {}
+	let timers: ReturnType<typeof setTimeout>[] = []
+	let clearTimers = () => {
+		for (let t of timers) clearTimeout(t)
+		timers = []
+	}
+	let clearIfIdle = () => {
+		if (!editor.isTextField(document.activeElement)) editor.forget()
+	}
+	let schedule = (followUp = false) => {
+		clearTimers()
+		timers.push(setTimeout(clearIfIdle, 0))
+		if (followUp) timers.push(setTimeout(clearIfIdle, 350))
+	}
+	let onFocusOut = (e: FocusEvent) => {
+		if (e.target instanceof Element && editor.isTextField(e.target)) schedule(true)
+	}
+	let onDialogClose = (e: Event) => {
+		if ((e.target as Element | null)?.tagName === 'DIALOG') schedule(false)
+	}
+	let onVisibility = () => {
+		if (document.hidden) {
+			let active = document.activeElement
+			if (
+				active instanceof HTMLElement &&
+				editor.isTextField(active) &&
+				'value' in active &&
+				(active as HTMLInputElement).value === ''
+			) {
+				active.blur()
+			}
+		}
+		clearIfIdle()
+	}
+	let onPageShow = () => clearIfIdle()
+	document.addEventListener('focusout', onFocusOut, true)
+	document.addEventListener('close', onDialogClose, true)
+	document.addEventListener('visibilitychange', onVisibility)
+	addEventListener('pageshow', onPageShow)
+	return () => {
+		clearTimers()
+		document.removeEventListener('focusout', onFocusOut, true)
+		document.removeEventListener('close', onDialogClose, true)
+		document.removeEventListener('visibilitychange', onVisibility)
+		removeEventListener('pageshow', onPageShow)
+	}
 }
 
 export const editor = {
@@ -84,5 +169,8 @@ export const editor = {
 	routed,
 	splice,
 	write,
+	isIOS,
+	isTextField,
 	forget,
+	installUndoReset,
 }

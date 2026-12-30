@@ -255,6 +255,13 @@ dialogs, standalone HTML pages, demos, and previews):
    not inherited across buttons, dialogs, and nested scrollers), never
    set `touch-action: auto`, and preserve scrolling, pinch zoom, and
    explicit custom gesture surfaces.
+<!-- TODO - to be reviewed by a human -82-gab -->
+3. Never let iOS WebKit pop up "Undo Typing" outside active text editing:
+   clear the page-wide `NSUndoManager` by detaching a hidden `about:blank`
+   `<iframe>` (touching `contentDocument` first) on `focusout` (deferred
+   0 ms + 350 ms), `<dialog>` `close`, `visibilitychange` (blurring any
+   empty focused text field on hide, and clearing on both hide and return),
+   and `pageshow` whenever no text field is focused.
 
 # UI: visible plumbing
 
