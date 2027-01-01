@@ -359,6 +359,15 @@ test('question URLs preserve OAuth parameters and plain text, excluding prose pu
 		{ href: 'https://example.net/', text: 'https://example.net/' },
 		'!',
 	])
+	expect(hrefs.urlParts('At `https://a.dev/x`, "https://b.dev/y", <https://c.dev/z>')).toEqual([
+		'At `',
+		{ href: 'https://a.dev/x', text: 'https://a.dev/x' },
+		'`, "',
+		{ href: 'https://b.dev/y', text: 'https://b.dev/y' },
+		'", <',
+		{ href: 'https://c.dev/z', text: 'https://c.dev/z' },
+		'>',
+	])
 })
 
 test('legacy rename suffixes stay hidden without a naming flag', () => {

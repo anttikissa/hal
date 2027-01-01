@@ -1,5 +1,5 @@
 {
-	version: 103,
+	version: 104,
 	changes: [
 		{
 			version: 2,
@@ -1910,6 +1910,16 @@
 					kind: 'compatible',
 					target: 'host/paths.paths',
 					description: 'Adds missingDir()'
+				}
+			]
+		},
+		{
+			version: 104,
+			changes: [
+				{
+					kind: 'compatible',
+					target: 'common/markdown.markdown.urlParts',
+					description: 'Splits plain text into literal strings and http(s) URL parts'
 				}
 			]
 		}

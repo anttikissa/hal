@@ -335,7 +335,9 @@ export function Card(props: {
 					{linkedSender(unstamp(props.row.note))}
 					<Show when={!expanded()}>
 						{' '}
-						<span class="secondary">{titles.preview(text())}</span>
+						<span class="secondary">
+							<LinkedText parts={hrefs.urlParts(titles.preview(text()))} />
+						</span>
 					</Show>
 				</>
 			)

@@ -2,7 +2,9 @@
 // A tool card's command. A compact card clips it to one line and adds
 // a control to show it whole.
 import { createEffect, createSignal, onSettled, Show, untrack } from 'solid-js'
+import { hrefs } from '../hrefs.ts'
 import { Disclosure } from './Disclosure.tsx'
+import { LinkedText } from './LinkedText.tsx'
 
 export function ToolCommand(props: { lines: string[]; compact: boolean }) {
 	let line: HTMLDivElement | undefined
@@ -28,7 +30,8 @@ export function ToolCommand(props: { lines: string[]; compact: boolean }) {
 	return (
 		<div class="ToolCommand">
 			<div ref={(el) => (line = el)} class={whole() ? 'command' : 'command clipped'}>
-				{whole() ? props.lines.join('\n') : (props.lines[0] ?? '') + (props.lines.length > 1 ? '…' : '')}
+				<LinkedText parts={hrefs.urlParts(whole() ? props.lines.join('\n') : (props.lines[0] ?? ''))} />
+				<Show when={!whole() && props.lines.length > 1}>…</Show>
 			</div>
 			<Show when={props.compact && clipped()}>
 				<Disclosure

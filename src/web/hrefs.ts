@@ -1,5 +1,6 @@
 // Link targets in shown text: attachment markers, plain URLs, blobs.
 import { attachments } from '../common/attachments.ts'
+import { markdown } from '../common/markdown.ts'
 import { titles } from '../common/titles.ts'
 import type { Shown } from '../common/transcript.ts'
 
@@ -17,21 +18,9 @@ function links(text: string): (string | { href: string; text: string })[] {
 	return out
 }
 
-// Plain question text: link URLs without interpreting Markdown or HTML.
+// Plain text: link http(s) URLs without interpreting Markdown or HTML.
 function urlParts(text: string): (string | { href: string; text: string })[] {
-	let out: (string | { href: string; text: string })[] = [],
-		from = 0
-	for (let m of text.matchAll(/\bhttps?:\/\/[^\s<>"']+/g)) {
-		let href = m[0]
-		while (/[.,;:!?]$/.test(href) || (href.endsWith(')') && href.split('(').length < href.split(')').length))
-			href = href.slice(0, -1)
-		if (!/^https?:\/\/./.test(href)) continue
-		if (m.index > from) out.push(text.slice(from, m.index))
-		out.push({ href, text: href })
-		from = m.index + href.length
-	}
-	if (from < text.length) out.push(text.slice(from))
-	return out
+	return markdown.urlParts(text)
 }
 
 function headerParts(item: Shown, text: string): ReturnType<typeof urlParts> {

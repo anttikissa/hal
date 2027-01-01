@@ -9,7 +9,9 @@ import {
 	type ToolPresentation as Presentation,
 } from '../../common/tool-presentation.ts'
 import { diff } from '../../common/diff.ts'
+import { hrefs } from '../hrefs.ts'
 import { Disclosure } from './Disclosure.tsx'
+import { LinkedText } from './LinkedText.tsx'
 import { SubCalls } from './SubCalls.tsx'
 
 function BlockBody(props: { block: PresentationBlock; output?: string }) {
@@ -18,13 +20,21 @@ function BlockBody(props: { block: PresentationBlock; output?: string }) {
 			when={props.block.kind === 'diff'}
 			fallback={
 				<pre>
-					<code>{toolPresentation.text(props.block, props.output)}</code>
+					<code>
+						<LinkedText parts={hrefs.urlParts(toolPresentation.text(props.block, props.output))} />
+					</code>
 				</pre>
 			}
 		>
 			<div class="diff">
 				<For each={toolPresentation.text(props.block, props.output).split('\n')}>
-					{(line) => <div class={diff.tone(line)}>{line || '\u00a0'}</div>}
+					{(line) => (
+						<div class={diff.tone(line)}>
+							<Show when={line} fallback={'\u00a0'}>
+								<LinkedText parts={hrefs.urlParts(line)} />
+							</Show>
+						</div>
+					)}
 				</For>
 			</div>
 		</Show>

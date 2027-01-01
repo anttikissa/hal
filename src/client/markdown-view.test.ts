@@ -72,6 +72,23 @@ describe('terminal markdown', () => {
 		expect(rows.some((r) => r.includes('95% used (resets 23:39)') && !r.includes('alice'))).toBe(true)
 		expect(rows.join('')).not.toContain('<br>')
 	})
+
+	test('inline code and fenced code blocks link http(s) URLs as OSC 8', () => {
+		let text = 'Visit `https://x.dev/a`:\n```sh\ncurl "https://x.dev/b"\n```\n```diff\n+https://x.dev/c\n```'
+		let rows = markdownView.lines(text, 60)
+		let joined = rows.join('\n')
+		expect(joined).toContain('\x1b]8;;https://x.dev/a\x07')
+		expect(joined).toContain('\x1b]8;;https://x.dev/b\x07')
+		expect(joined).toContain('\x1b]8;;https://x.dev/c\x07')
+		expect(rows.map(visible)).toEqual([
+			'Visit https://x.dev/a:',
+			'sh',
+			'curl "https://x.dev/b"',
+			'',
+			'diff',
+			'+https://x.dev/c',
+		])
+	})
 })
 
 describe('high-water mark', () => {

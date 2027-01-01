@@ -89,7 +89,7 @@ test('expanded tool cards preserve wrapped headlines, complete arguments and mul
 })
 
 test('A short Bash card shows its command in its rows, with stable live and finished height', () => {
-	let ts = '2026-10-15T07:00:00.000Z'
+	let ts = new Date().toISOString()
 	let item = {
 		type: 'tool' as const,
 		name: 'bash',

@@ -66,7 +66,11 @@ export function ToolBody(props: {
 									props.row.result.output
 								}
 							>
-								{(output) => <div class={props.row.result?.isError ? 'error' : ''}>{output()}</div>}
+								{(output) => (
+									<div class={props.row.result?.isError ? 'error' : ''}>
+										<LinkedText parts={hrefs.urlParts(output())} />
+									</div>
+								)}
 							</Show>
 							<Show when={props.presentation}>
 								{(p) => <ToolPresentation presentation={p()} output={props.row.result?.output} />}
@@ -76,7 +80,13 @@ export function ToolBody(props: {
 					<Show when={!props.row.result && item.partial}>
 						{(output) => {
 							let live = toolPresentation.parseLiveCalls(output())
-							return live ? <SubCalls calls={live} /> : <div>{output()}</div>
+							return live ? (
+								<SubCalls calls={live} />
+							) : (
+								<div>
+									<LinkedText parts={hrefs.urlParts(output())} />
+								</div>
+							)
 						}}
 					</Show>
 					<div class="raw-tool">
@@ -89,9 +99,9 @@ export function ToolBody(props: {
 						</Disclosure>
 						<Show when={folds.raw().has(props.id)}>
 							<pre>
-								{item.cmd ?? toolDetails.value(item.input).join('\n')}
+								<LinkedText parts={hrefs.urlParts(item.cmd ?? toolDetails.value(item.input).join('\n'))} />
 								{'\n\n'}
-								{props.row.result?.output ?? item.partial ?? ''}
+								<LinkedText parts={hrefs.urlParts(props.row.result?.output ?? item.partial ?? '')} />
 							</pre>
 						</Show>
 					</div>
@@ -101,7 +111,13 @@ export function ToolBody(props: {
 		if (props.row.result?.diff)
 			return resultSection(
 				<div class="edit-diff diff">
-					<For each={props.result!.text.split('\n')}>{(r) => <div class={diff.tone(r)}>{r}</div>}</For>
+					<For each={props.result!.text.split('\n')}>
+						{(r) => (
+							<div class={diff.tone(r)}>
+								<LinkedText parts={hrefs.urlParts(r)} />
+							</div>
+						)}
+					</For>
 				</div>,
 			)
 		// The call once (task 8t), then its output: the result, or what
@@ -118,7 +134,13 @@ export function ToolBody(props: {
 				) : (
 					command
 				)}
-				{out ? resultSection(<span class={props.failed ? 'result-text error' : 'result-text'}>{out}</span>) : ''}
+				{out
+					? resultSection(
+							<span class={props.failed ? 'result-text error' : 'result-text'}>
+								<LinkedText parts={hrefs.urlParts(out)} />
+							</span>,
+						)
+					: ''}
 			</>
 		)
 	}

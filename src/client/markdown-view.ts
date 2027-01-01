@@ -112,6 +112,13 @@ function table(rows: Run[][][], width: number, style?: Style): string[] {
 	return out.map((r) => strings.clipVisual(r, width))
 }
 
+function linkUrls(text: string, paint: (s: string) => string): string {
+	return markdown
+		.urlParts(text)
+		.map((p) => (typeof p === 'string' ? paint(p) : `\x1b]8;;${p.href}\x07${paint(p.text)}${ansi.LINK_OFF}`))
+		.join('')
+}
+
 // `style`: the item's, whose fg the quieter rules and labels come back to.
 function block(b: Block, width: number, style?: Style, lead = 0): string[] {
 	if (b.type === 'table') return markdownView.table(b.rows, width, style)
@@ -125,12 +132,12 @@ function block(b: Block, width: number, style?: Style, lead = 0): string[] {
 			...lang,
 			...b.lines.flatMap((l) =>
 				ansi.wrap(l, width).map((r, i) => {
-					if (!diff.fenced(b.lang)) return markdownView.code(r, style)
+					if (!diff.fenced(b.lang)) return linkUrls(r, (s) => markdownView.code(s, style))
 					let combined = b.lang !== 'diff'
-					if (i) return diffView.paint(r, diff.tone(l, combined), style)
+					if (i) return linkUrls(r, (s) => diffView.paint(s, diff.tone(l, combined), style))
 					return diff
 						.parts(r, combined)
-						.map(([text, tone]) => diffView.paint(text, tone, style))
+						.map(([text, tone]) => linkUrls(text, (s) => diffView.paint(s, tone, style)))
 						.join('')
 				}),
 			),

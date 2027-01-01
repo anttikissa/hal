@@ -89,14 +89,20 @@ describe('inline', () => {
 		expect(open('see [Tabs.tsx](file:///root/h')).toBe('see **Tabs.tsx**')
 	})
 
-	test('bare http(s) URLs are links, without sentence punctuation', () => {
+	test('bare, quoted and code-span http(s) URLs are links, without delimiters or sentence punctuation', () => {
 		expect(done('see https://x.dev/a.')).toBe('see https://x.dev/a<https://x.dev/a>.')
 		expect(done('(https://x.dev/b), ok')).toBe('(https://x.dev/b<https://x.dev/b>), ok')
 		expect(done('https://w.org/F_(x)?')).toBe('https://w.org/F_(x)<https://w.org/F_(x)>?')
 		expect(done('**at http://a.b/c**<d')).toBe('**at ****http://a.b/c**<http://a.b/c><d')
-		expect(done('`https://x.dev` ftp://x javascript:alert(1) xhttps://x')).toBe(
-			'`https://x.dev` ftp://x javascript:alert(1) xhttps://x',
+		expect(done('"https://x.dev/q" \'https://x.dev/s\' <https://x.dev/a> [https://x.dev/b] “https://x.dev/c”')).toBe(
+			'"https://x.dev/q<https://x.dev/q>" \'https://x.dev/s<https://x.dev/s>\' <https://x.dev/a<https://x.dev/a>> [https://x.dev/b<https://x.dev/b>] “https://x.dev/c<https://x.dev/c>”',
 		)
+		expect(done('http://[::1]:8080/ok')).toBe('http://[::1]:8080/ok<http://[::1]:8080/ok>')
+		expect(done('`https://x.dev` ftp://x javascript:alert(1) xhttps://x')).toBe(
+			'`https://x.dev`<https://x.dev> ftp://x javascript:alert(1) xhttps://x',
+		)
+		expect(done('`curl "https://x.dev/a"`')).toBe('`curl "``https://x.dev/a`<https://x.dev/a>`"`')
+		expect(open('see `https://x.dev/live')).toBe('see `https://x.dev/live`<https://x.dev/live>')
 	})
 
 	test('entities decode outside code, backslash escapes', () => {

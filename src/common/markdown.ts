@@ -34,6 +34,38 @@ const SEPARATOR = /^\s*\|?(\s*:?-+:?\s*\|)+\s*(:?-+:?\s*)?$/
 // A block id, <session>/<block> (old: <session>#<block>) or a bare session id (tasks d92, b4b, 2kh).
 const ID = /^(?:(\d+-[a-z]{3})(?:[/#]([umartsq]\d+(?:\.\d+)?))?|#?([umartsq]\d+(?:\.\d+)?))(?![\w#])/
 const ID_ALL = new RegExp(`${ID.source}$`)
+const URL_HEAD = /^https?:\/\/[^\s<>"'`\\“”‘’]+/
+const URL_IN = /https?:\/\/[^\s<>"'`\\“”‘’]+/g
+
+function trimUrl(url: string, until = ''): string {
+	if (until && url.includes(until)) url = url.slice(0, url.indexOf(until))
+	while (url) {
+		let last = url.at(-1)!
+		if (/[.,;:!?]/.test(last)) url = url.slice(0, -1)
+		else if (last === ')' && url.split('(').length < url.split(')').length) url = url.slice(0, -1)
+		else if (last === ']' && url.split('[').length < url.split(']').length) url = url.slice(0, -1)
+		else if (last === '}' && url.split('{').length < url.split('}').length) url = url.slice(0, -1)
+		else break
+	}
+	return /^https?:\/\/./.test(url) ? url : ''
+}
+
+// Splits plain text into literal strings and http(s) URL parts.
+function urlParts(text: string): (string | { href: string; text: string })[] {
+	if (!text.includes('http://') && !text.includes('https://')) return text ? [text] : []
+	let out: (string | { href: string; text: string })[] = [],
+		from = 0
+	for (let m of text.matchAll(URL_IN)) {
+		if (WORD.test(text[m.index - 1] ?? '')) continue
+		let href = trimUrl(m[0])
+		if (!href) continue
+		if (m.index > from) out.push(text.slice(from, m.index))
+		out.push({ href, text: href })
+		from = m.index + href.length
+	}
+	if (from < text.length) out.push(text.slice(from))
+	return out
+}
 
 function same(a: Style, b: Style): boolean {
 	return a.bold === b.bold && a.italic === b.italic && a.code === b.code && a.meter === b.meter && a.href === b.href
@@ -82,11 +114,19 @@ function scan(s: string, i: number, st: Style, until: string, open: boolean): Sc
 			let j = s.indexOf('`'.repeat(n), i + n)
 			if (j < 0 && !open) add(s.slice(i, i + n), st)
 			else {
-				// A code span holding just an id links like bare text (task b4b).
+				// A code span holding just an id links like bare text (task b4b);
+				// http(s) URLs inside code spans link too.
 				let text = s.slice(i + n, j < 0 ? undefined : j)
 				let id = j >= 0 && markdown.state.links ? ID_ALL.exec(text) : null
 				let href = id ? markdown.state.links!(id[1], id[2] ?? id[3]) : undefined
-				add(text, { ...st, code: true, ...(href && { href }) })
+				if (href) add(text, { ...st, code: true, href })
+				else
+					for (let part of markdown.urlParts(text))
+						add(typeof part === 'string' ? part : part.text, {
+							...st,
+							code: true,
+							...(typeof part !== 'string' && { href: part.href }),
+						})
 			}
 			i = j < 0 ? (open ? s.length : i + n) : j + n
 			continue
@@ -132,13 +172,11 @@ function scan(s: string, i: number, st: Style, until: string, open: boolean): Sc
 				continue
 			}
 		}
-		// A bare URL ends at whitespace, <, the enclosing closer, or before
-		// sentence punctuation and an unmatched ).
-		let bare = c === 'h' && !WORD.test(s[i - 1] ?? '') ? /^https?:\/\/[^\s<]+/.exec(s.slice(i))?.[0] : undefined
-		if (bare && until && bare.includes(until)) bare = bare.slice(0, bare.indexOf(until))
-		while (bare && (/[.,;:!?]$/.test(bare) || (bare.endsWith(')') && bare.split('(').length < bare.split(')').length)))
-			bare = bare.slice(0, -1)
-		if (bare && /^https?:\/\/./.test(bare)) {
+		// A bare URL ends at whitespace, quotes/brackets, the enclosing closer,
+		// or before sentence punctuation and unmatched closing brackets.
+		let raw = c === 'h' && !WORD.test(s[i - 1] ?? '') ? URL_HEAD.exec(s.slice(i))?.[0] : undefined
+		let bare = raw ? trimUrl(raw, until) : ''
+		if (bare) {
 			add(bare, { ...st, href: bare })
 			i += bare.length
 			continue
@@ -279,6 +317,7 @@ export const markdown = {
 	blockLinks,
 	line,
 	inline,
+	urlParts,
 	closes,
 	opener,
 }

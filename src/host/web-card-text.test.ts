@@ -403,3 +403,61 @@ browserTest('Find preview closed card headers align to left padding and clear du
 		await b.close()
 	}
 })
+
+browserTest('inline code, fenced code, quoted prose and tool output link http(s) URLs cleanly', async () => {
+	let id = sessions.create({ cwd: '/tmp', model: 'example/model' }).id
+	let ts = new Date().toISOString()
+	history.append(id, {
+		type: 'assistant',
+		block: {
+			type: 'text',
+			text: [
+				'Live at `https://a.example/one`, `curl "https://a.example/two"`, "https://a.example/three" and <https://a.example/four>.',
+				'```sh',
+				'open https://a.example/five',
+				'```',
+				'```diff',
+				'+https://a.example/six',
+				'```',
+			].join('\n'),
+		},
+		ts,
+	})
+	history.append(id, {
+		type: 'assistant',
+		block: {
+			type: 'tool_call',
+			id: 'c1',
+			name: 'bash',
+			input: { description: 'Fetch live page', command: 'curl https://a.example/seven' },
+		},
+		ts,
+	})
+	history.append(id, {
+		type: 'user',
+		blocks: [{ type: 'tool_result', id: 'c1', output: 'Deployed to `https://a.example/eight`!' }],
+		ts,
+	})
+	history.append(id, { type: 'turn_end', status: 'completed', usage: {}, ts })
+	let b = await browser()
+	try {
+		await server.serve()
+		web.start()
+		await b.call('Page.navigate', { url: `${base()}/${id}?auth=${webAuth.issue()}` })
+		await b.waitFor(`document.querySelectorAll('.Card .Markdown a').length === 6`)
+		await b.evaluate(`document.querySelector('.Card.tool .mark')?.click()`)
+		await b.waitFor(`document.querySelectorAll('.Card.tool .content a').length === 2`)
+		let links = await b.evaluate(
+			`Array.from(document.querySelectorAll('.Card .content a'), a => ({ href: a.getAttribute('href'), text: a.textContent, color: getComputedStyle(a).color, parent: getComputedStyle(a.parentElement).color, code: a.classList.contains('code') }))`,
+		)
+		let expected = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'].map((n) => `https://a.example/${n}`)
+		expect(links.map((l: any) => l.href)).toEqual(expected)
+		expect(links.map((l: any) => l.text)).toEqual(expected)
+		expect(links[0].code).toBe(true)
+		expect(links[1].code).toBe(true)
+		// Non-code links inherit their container color rather than browser blue.
+		for (let l of links.slice(2)) expect(l.color).toBe(l.parent)
+	} finally {
+		await b.close()
+	}
+})

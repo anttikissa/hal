@@ -44,6 +44,10 @@ function Text(props: { value: string }) {
 export let external = (href: string) =>
 	(navigator as { standalone?: boolean }).standalone && /^https?:/.test(href) ? `x-safari-${href}` : href
 
+function urlRuns(text: string): Run[] {
+	return markdown.urlParts(text).map((p) => (typeof p === 'string' ? { text: p } : { text: p.text, href: p.href }))
+}
+
 function Runs(props: { runs: Run[] }) {
 	let cls = (r: Run) => [r.bold && 'b', r.italic && 'i', r.code && 'code', r.meter && 'meter']
 	return (
@@ -158,7 +162,7 @@ export function Markdown(props: {
 							<Match when={b().type === 'code'}>
 								<pre class={diff.fenced(c().lang) ? 'diff' : undefined} data-lang={c().lang || undefined}>
 									<code>
-										<Show when={diff.fenced(c().lang)} fallback={<Text value={c().lines.join('\n')} />}>
+										<Show when={diff.fenced(c().lang)} fallback={<Runs runs={urlRuns(c().lines.join('\n'))} />}>
 											{/* A diff fence takes the diff colors, in both clients. */}
 											<For each={c().lines} keyed={false}>
 												{(l, i) => (
@@ -169,7 +173,7 @@ export function Markdown(props: {
 														<For each={diff.parts(l(), c().lang !== 'diff')} keyed={false}>
 															{(p) => (
 																<span class={p()[1]}>
-																	<Text value={p()[0]} />
+																	<Runs runs={urlRuns(p()[0])} />
 																</span>
 															)}
 														</For>

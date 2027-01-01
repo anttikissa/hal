@@ -1,0 +1,10 @@
+{
+	title: 'Link http(s) URLs in code, quotes and tool output',
+	spec: 'Every http(s) URL in rendered transcript text links cleanly in both web and terminal: bare prose, quoted or bracketed URLs (quotes, backticks, angle brackets, parentheses, square/curly brackets), inline code spans (standalone or inside commands), fenced code blocks (including diffs), and web card/tool bodies and commands. One shared matcher (markdown.urlParts) extracts URLs without swallowing surrounding delimiters, trailing sentence punctuation or unmatched closing brackets while preserving balanced brackets (such as IPv6 hosts or Wikipedia paths). Links keep their surrounding text or code color.',
+	status: 'done',
+	notes: [
+		'Invariant: all http(s) URL detection flows through markdown.urlParts, eliminating separate regexes that skipped inline code, fenced code blocks, tool output, or swallowed closing quotes and backticks. Web card content anchors use :where(.Card .content a) { color: inherit; } so they inherit container colors without overriding .Markdown .code.'
+	],
+	needs: ['fn'],
+	foldInto: ['fn']
+}
