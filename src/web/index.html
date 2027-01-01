@@ -896,15 +896,17 @@
 					transform: translate(-50%, -50%);
 				}
 			}
-			/* A flowing header (a question): time and label are one text, wrapping to the left edge. */
+			/* A flowing header (a question): time and label are one text, wrapping to the left edge.
+			   Titles clip both ways: clipped sideways only, iOS gives each header a layer
+			   33 million px tall, gigabytes in all beside a wide table (task pmy). */
 			.Card.folds:not(.open) .CardHeader .flow {
 				display: flow-root;
-				overflow: clip visible;
+				overflow: clip;
 				text-overflow: ellipsis;
 				white-space: nowrap;
 			}
 			.CardHeader.head:not(.inline) .flow {
-				overflow-x: clip;
+				overflow: clip;
 			}
 			.CardHeader.head:not(.inline) .title::after {
 				content: '   open';
@@ -1114,7 +1116,7 @@
 			}
 			.Card.queued:not(.open) .CardHeader .flow {
 				display: flow-root;
-				overflow: clip visible;
+				overflow: clip;
 				text-overflow: ellipsis;
 				white-space: nowrap;
 			}

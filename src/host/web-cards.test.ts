@@ -74,6 +74,12 @@ browserTest(
 			await b.waitFor(`document.querySelectorAll('.Card.tool').length === 3`)
 			let state = `Array.from(document.querySelectorAll('.Card.thinking, .Card.tool, .Card.assistant'), c => c.classList.contains('open') || !c.classList.contains('folds') ? 'open' : 'short')`
 			expect(await b.evaluate(state)).toEqual(['short', 'short', 'short', 'short', 'open'])
+			// Clipped on one axis only, iOS gives it a layer 33 million px tall (task pmy).
+			expect(
+				await b.evaluate(
+					`Array.from(document.querySelectorAll('.Chat *')).filter(e => { let s = getComputedStyle(e); return (s.overflowX === 'clip') !== (s.overflowY === 'clip') }).map(e => e.className)`,
+				),
+			).toEqual([])
 			expect(
 				await b.evaluate(
 					`Array.from(document.querySelectorAll('.Card.thinking .spinner, .Card.tool .spinner, .Card.assistant .spinner')).length`,
