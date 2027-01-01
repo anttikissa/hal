@@ -3,6 +3,7 @@
 // components/ImageViewer.tsx drives the top-layer dialog from it.
 
 export type ViewerImage = {
+	key: string
 	src: string
 	originalUrl: string
 	downloadName: string
@@ -15,6 +16,7 @@ export type ViewerTransform = {
 	scale: number
 	x: number
 	y: number
+	dragX: number
 	dragY: number
 }
 
@@ -31,16 +33,35 @@ const sharedImagePath = /^\/file\/((?:[\w-][\w.-]*\/)*[\w-][\w.-]*\.(?:png|jpg|j
 const blobImagePath = /^\/blob\/([\w-]+)\/([0-9a-z]{6}|[0-9a-f]{12})$/
 const labelPattern = /^\[image(?: ([\d.]+ [kM]?B))? (png|jpe?g|gif|webp)\]$/i
 
-const state: { item?: ViewerImage } = {}
+const state: { item?: ViewerImage; items: ViewerImage[]; index: number } = { items: [], index: -1 }
 
-function open(item: ViewerImage): void {
-	imageViewer.state.item = item
+function open(item: ViewerImage, items?: ViewerImage[], index?: number): void {
+	let list = items?.length ? items : [item]
+	let at = index !== undefined && index >= 0 && index < list.length ? index : list.findIndex((x) => x.key === item.key)
+	if (at < 0) {
+		list = [item]
+		at = 0
+	}
+	imageViewer.state.items = list
+	imageViewer.state.index = at
+	imageViewer.state.item = list[at]
 	imageViewer.changed()
+}
+
+function step(delta: -1 | 1): boolean {
+	let next = imageViewer.state.index + delta
+	if (next < 0 || next >= imageViewer.state.items.length) return false
+	imageViewer.state.index = next
+	imageViewer.state.item = imageViewer.state.items[next]
+	imageViewer.changed()
+	return true
 }
 
 function close(): void {
 	if (!imageViewer.state.item) return
 	imageViewer.state.item = undefined
+	imageViewer.state.items = []
+	imageViewer.state.index = -1
 	imageViewer.changed()
 }
 
@@ -62,6 +83,7 @@ function fromLink(link: LinkLike, baseHref: string): ViewerImage | undefined {
 	if (img) {
 		let name = img[1]!
 		return {
+			key: `blob:${name.slice(0, 6).toLowerCase()}`,
 			src: `/raw/${name}`,
 			originalUrl: `/raw/${name}`,
 			downloadName: name,
@@ -73,6 +95,7 @@ function fromLink(link: LinkLike, baseHref: string): ViewerImage | undefined {
 	if (shared) {
 		let rel = shared[1]!
 		return {
+			key: `file:${rel}`,
 			src: `/raw/${rel}`,
 			originalUrl: `/raw/${rel}`,
 			downloadName: rel.split('/').pop()!,
@@ -86,6 +109,7 @@ function fromLink(link: LinkLike, baseHref: string): ViewerImage | undefined {
 		let ext = parsed?.[2]?.toLowerCase() === 'jpeg' ? 'jpg' : (parsed?.[2]?.toLowerCase() ?? 'png')
 		let downloadName = `${blob[2]!}.${ext}`
 		return {
+			key: `blob:${blob[2]!.toLowerCase()}`,
 			src: url.pathname,
 			originalUrl: url.pathname,
 			downloadName,
@@ -94,6 +118,39 @@ function fromLink(link: LinkLike, baseHref: string): ViewerImage | undefined {
 		}
 	}
 	return undefined
+}
+
+// Collects unique gallery images from a scope's links in document order,
+// deduplicating [image/<name>] links against their matching CardPicture blob
+// while keeping metadata (pageUrl, sizeText) from both.
+function collect(
+	links: LinkLike[],
+	clickedIndex: number,
+	baseHref: string,
+): { items: ViewerImage[]; index: number } | undefined {
+	let items: ViewerImage[] = []
+	let byKey = new Map<string, number>()
+	let active = -1
+	for (let i = 0; i < links.length; i++) {
+		let parsed = imageViewer.fromLink(links[i]!, baseHref)
+		if (!parsed) continue
+		let existing = byKey.get(parsed.key)
+		if (existing === undefined) {
+			byKey.set(parsed.key, items.length)
+			items.push(parsed)
+			if (i === clickedIndex) active = items.length - 1
+		} else {
+			let cur = items[existing]!
+			items[existing] = {
+				...cur,
+				pageUrl: cur.pageUrl ?? parsed.pageUrl,
+				sizeText: cur.sizeText ?? parsed.sizeText,
+			}
+			if (i === clickedIndex) active = existing
+		}
+	}
+	if (active < 0) return undefined
+	return { items, index: active }
 }
 
 function clamp(n: number, min: number, max: number): number {
@@ -139,6 +196,20 @@ function shouldDismiss(dragY: number, velocityY: number): boolean {
 	return dragY >= 96 || (dragY >= 24 && velocityY >= 0.45)
 }
 
+// Horizontal swipe feedback at 1x zoom: 1:1 toward an existing neighbor, gentle
+// rubber-band resistance at the first and last image.
+function swipeOffset(dx: number, canPrev: boolean, canNext: boolean): number {
+	return (dx > 0 && canPrev) || (dx < 0 && canNext) ? dx : dx * 0.25
+}
+
+// Horizontal swipe release: -1 for previous, 1 for next, 0 to snap back.
+function swipeStep(dragX: number, velocityX: number, vw: number, canPrev: boolean, canNext: boolean): -1 | 0 | 1 {
+	let dist = Math.min(80, Math.max(40, vw * 0.2))
+	if (dragX < 0 && canNext && (-dragX >= dist || (-dragX >= 20 && -velocityX >= 0.4))) return 1
+	if (dragX > 0 && canPrev && (dragX >= dist || (dragX >= 20 && velocityX >= 0.4))) return -1
+	return 0
+}
+
 function dragBackdrop(dragY: number): number {
 	return Math.max(0.18, 1 - Math.max(0, dragY) / 360)
 }
@@ -155,11 +226,15 @@ export const imageViewer = {
 	state,
 	changed: (): void => {},
 	open,
+	step,
 	close,
 	fromLink,
+	collect,
 	clampPan,
 	zoomAt,
 	shouldDismiss,
+	swipeOffset,
+	swipeStep,
 	dragBackdrop,
 	dragScale,
 	formatMeta,

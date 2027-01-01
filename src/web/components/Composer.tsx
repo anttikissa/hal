@@ -55,8 +55,9 @@ export function Composer(props: {
 		},
 	)
 	// The copy has height 0, so its scrollHeight is the text's height plus padding.
-	let fit = () => {
+	let fit = (force = false) => {
 		if (!input || !measure) return
+		if (!force && measure.value === input.value && input.style.height) return
 		measure.value = input.value
 		let h = `${measure.scrollHeight}px`
 		if (input.style.height !== h) input.style.height = h
@@ -142,11 +143,11 @@ export function Composer(props: {
 		let resized = new ResizeObserver(() => {
 			if (input.clientWidth !== width) {
 				width = input.clientWidth
-				fit()
+				fit(true)
 			}
 		})
 		resized.observe(input.parentElement!)
-		fit()
+		fit(true)
 		return () => {
 			resized.disconnect()
 			document.removeEventListener('close', closed, true)
@@ -157,9 +158,14 @@ export function Composer(props: {
 			document.removeEventListener('focusin', outside)
 		}
 	})
-	// Marker paths ('image/abc123.png'): strings, so For keeps each chip's
-	// node (and its loaded thumbnail) while typing elsewhere.
-	let chips = createMemo(() => [...props.text.matchAll(attachments.fileMarker)].map((m) => m[1]!))
+	// Marker paths ('image/abc123.png'): strings with array equality so typing
+	// elsewhere never re-runs For or touches loaded thumbnails.
+	let chips = createMemo(() => [...props.text.matchAll(attachments.fileMarker)].map((m) => m[1]!), {
+		equals: (a, b) => a.length === b.length && a.every((x, i) => x === b[i]),
+	})
+	let hints = createMemo(() => view.hints(props.view, props.text, props.menu), {
+		equals: (a, b) => a.length === b.length && a.every((h, i) => h[0] === b[i]![0] && h[1] === b[i]![1]),
+	})
 	// Deletes the index-th marker and one space after it, the caret kept
 	// on the same text.
 	let remove = (index: number) => {
@@ -402,7 +408,7 @@ export function Composer(props: {
 					<Show when={props.view.editing && !props.view.editing.aside && props.view.editing}>
 						{(e) => <span style={{ color: 'var(--attention-fg)' }}>{amend.hint(e(), props.text).split(']')[0]}]</span>}
 					</Show>
-					<For each={view.hints(props.view, props.text, props.menu)}>
+					<For each={hints()}>
 						{(h) => (
 							<span>
 								<b>{h[0]}</b>: {h[1]}

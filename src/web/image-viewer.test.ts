@@ -7,6 +7,7 @@ const base = 'https://hal.example/55-pad'
 
 test('fromLink opens same-origin image pages, image blobs, shared images and x-safari Hal links', () => {
 	expect(imageViewer.fromLink({ href: '/image/oiuvyp.png' }, base)).toEqual({
+		key: 'blob:oiuvyp',
 		src: '/raw/oiuvyp.png',
 		originalUrl: '/raw/oiuvyp.png',
 		downloadName: 'oiuvyp.png',
@@ -17,6 +18,7 @@ test('fromLink opens same-origin image pages, image blobs, shared images and x-s
 	expect(
 		imageViewer.fromLink({ href: '/blob/55-pad/oiuvyp', hasImg: true, imgAlt: '[image 492 kB png]' }, base),
 	).toEqual({
+		key: 'blob:oiuvyp',
 		src: '/blob/55-pad/oiuvyp',
 		originalUrl: '/blob/55-pad/oiuvyp',
 		downloadName: 'oiuvyp.png',
@@ -25,6 +27,7 @@ test('fromLink opens same-origin image pages, image blobs, shared images and x-s
 	})
 
 	expect(imageViewer.fromLink({ href: '/file/shots/screen.webp' }, base)).toEqual({
+		key: 'file:shots/screen.webp',
 		src: '/raw/shots/screen.webp',
 		originalUrl: '/raw/shots/screen.webp',
 		downloadName: 'screen.webp',
@@ -33,6 +36,7 @@ test('fromLink opens same-origin image pages, image blobs, shared images and x-s
 	})
 
 	expect(imageViewer.fromLink({ href: 'x-safari-https://hal.example/image/abc123.jpg' }, base)).toEqual({
+		key: 'blob:abc123',
 		src: '/raw/abc123.jpg',
 		originalUrl: '/raw/abc123.jpg',
 		downloadName: 'abc123.jpg',
@@ -49,6 +53,74 @@ test('fromLink skips text blobs, non-image files, downloads, external origins an
 	expect(imageViewer.fromLink({ href: '/image/oiuvyp.png', insideViewer: true }, base)).toBeUndefined()
 	expect(imageViewer.fromLink({ href: 'https://other.example/image/oiuvyp.png' }, base)).toBeUndefined()
 	expect(imageViewer.fromLink({ href: 'x-safari-https://other.example/image/oiuvyp.png' }, base)).toBeUndefined()
+})
+
+test('collect deduplicates prompt image links and matching CardPicture blobs while preserving order and metadata', () => {
+	let links = [
+		{ href: '/paste/0001ab.txt' },
+		{ href: '/image/8ycbvs.png' },
+		{ href: '/image/ircka4.png' },
+		{ href: '/blob/55-pad/8ycbvs', hasImg: true, imgAlt: '[image 120 kB png]' },
+		{ href: '/blob/55-pad/ircka4', hasImg: true, imgAlt: '[image 94 kB jpg]' },
+	]
+	let fromCard = imageViewer.collect(links, 4, base)
+	expect(fromCard?.index).toBe(1)
+	expect(fromCard?.items).toEqual([
+		{
+			key: 'blob:8ycbvs',
+			src: '/raw/8ycbvs.png',
+			originalUrl: '/raw/8ycbvs.png',
+			downloadName: '8ycbvs.png',
+			label: 'image/8ycbvs.png',
+			pageUrl: '/image/8ycbvs.png',
+			sizeText: '120 kB',
+		},
+		{
+			key: 'blob:ircka4',
+			src: '/raw/ircka4.png',
+			originalUrl: '/raw/ircka4.png',
+			downloadName: 'ircka4.png',
+			label: 'image/ircka4.png',
+			pageUrl: '/image/ircka4.png',
+			sizeText: '94 kB',
+		},
+	])
+	expect(imageViewer.collect(links, 0, base)).toBeUndefined()
+})
+
+test('open, step and close navigate within gallery bounds', () => {
+	let a = imageViewer.fromLink({ href: '/image/8ycbvs.png' }, base)!
+	let b = imageViewer.fromLink({ href: '/image/ircka4.png' }, base)!
+	imageViewer.open(a, [a, b], 0)
+	expect(imageViewer.state.index).toBe(0)
+	expect(imageViewer.state.item).toEqual(a)
+	expect(imageViewer.step(-1)).toBe(false)
+	expect(imageViewer.step(1)).toBe(true)
+	expect(imageViewer.state.index).toBe(1)
+	expect(imageViewer.state.item).toEqual(b)
+	expect(imageViewer.step(1)).toBe(false)
+	expect(imageViewer.step(-1)).toBe(true)
+	expect(imageViewer.state.item).toEqual(a)
+	imageViewer.close()
+	expect(imageViewer.state.item).toBeUndefined()
+	expect(imageViewer.state.items).toEqual([])
+})
+
+test('swipeOffset applies rubber-band resistance only at gallery edges', () => {
+	expect(imageViewer.swipeOffset(-60, false, true)).toBe(-60)
+	expect(imageViewer.swipeOffset(-60, false, false)).toBe(-15)
+	expect(imageViewer.swipeOffset(60, true, false)).toBe(60)
+	expect(imageViewer.swipeOffset(60, false, false)).toBe(15)
+})
+
+test('swipeStep advances on distance or fast horizontal flick within bounds', () => {
+	expect(imageViewer.swipeStep(-80, 0, 390, false, true)).toBe(1)
+	expect(imageViewer.swipeStep(-25, -0.5, 390, false, true)).toBe(1)
+	expect(imageViewer.swipeStep(-25, -0.1, 390, false, true)).toBe(0)
+	expect(imageViewer.swipeStep(-120, -1, 390, false, false)).toBe(0)
+	expect(imageViewer.swipeStep(80, 0, 390, true, false)).toBe(-1)
+	expect(imageViewer.swipeStep(25, 0.5, 390, true, false)).toBe(-1)
+	expect(imageViewer.swipeStep(120, 1, 390, false, true)).toBe(0)
 })
 
 test('zoomAt anchors the focal point and clamps pan inside scaled bounds', () => {

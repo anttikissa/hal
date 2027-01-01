@@ -2170,6 +2170,7 @@
    selected row is a soft tint with a lit left bar, its text unchanged. */
 			.Composer .completions {
 				position: absolute;
+				z-index: 2;
 				bottom: calc(100% + 6px);
 				left: 0;
 				right: 0;
@@ -2259,6 +2260,7 @@
 				margin: 0 0 0.25lh;
 				padding: 0;
 				list-style: none;
+				transform: translateZ(0);
 			}
 			.chips li {
 				display: flex;
@@ -2277,6 +2279,7 @@
 				width: 12ch;
 				object-fit: cover;
 				margin: 0 -1ch;
+				backface-visibility: hidden;
 			}
 			/* Until it loads (or while its upload is in flight) a thumbnail is a
    blank tile of its final size, not a broken-image icon and alt text. */
@@ -4577,6 +4580,10 @@
 				transform-origin: center center;
 				will-change: transform;
 			}
+			.ImageViewer .stage img.neighbor {
+				position: absolute;
+				pointer-events: none;
+			}
 			.ImageViewer .stage img.animated {
 				transition:
 					transform 180ms var(--ease-out),
@@ -4647,9 +4654,17 @@
 				gap: 0 1ch;
 				align-items: baseline;
 			}
-			.ImageViewer .meta .detail {
+			.ImageViewer .meta .detail,
+			.ImageViewer .meta .counter {
 				color: var(--quiet);
 			}
+			.ImageViewer .top-controls {
+				flex: none;
+				display: inline-flex;
+				align-items: center;
+				gap: 0.5ch;
+			}
+			.ImageViewer .nav,
 			.ImageViewer .close {
 				flex: none;
 				width: 44px;
@@ -4664,6 +4679,22 @@
 				justify-content: center;
 				cursor: pointer;
 			}
+			.ImageViewer .nav:disabled {
+				cursor: default;
+			}
+			.ImageViewer .nav:disabled .icon {
+				opacity: 0.4;
+			}
+			.ImageViewer .nav:focus-visible,
+			.ImageViewer .close:focus-visible,
+			.ImageViewer .actions a.download:focus-visible,
+			.ImageViewer .actions button.zoom-reset:focus-visible {
+				outline-offset: -1px;
+			}
+			.ImageViewer .stage:focus {
+				outline: none;
+			}
+			.ImageViewer .nav .icon,
 			.ImageViewer .close .icon {
 				width: 20px;
 				height: 20px;
@@ -4702,6 +4733,7 @@
 				margin-left: auto;
 			}
 			@media (hover: hover) and (pointer: fine) {
+				.ImageViewer .nav:not(:disabled):hover,
 				.ImageViewer .close:hover,
 				.ImageViewer .actions a.download:hover,
 				.ImageViewer .actions button.zoom-reset:hover {
